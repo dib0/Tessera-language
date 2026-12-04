@@ -1,0 +1,14 @@
+// std/html: helpers for `Html` values (spec section 5.7).
+
+import std/html
+
+test "escape gives the text as markup" {
+assert(to_text(html.escape("<a href=\"x\">'T&J'</a>")) == "&lt;a href=&quot;x&quot;&gt;&#39;T&amp;J&#39;&lt;/a&gt;")
+assert(html.escape("plain") == "plain")
+}
+
+test "joined puts the separator between the parts" {
+let items: List[Html] = ["<li>a</li>", html.escape("<b>"), "<li>c</li>"]
+assert(to_text(html.joined(items, "\n")) == "<li>a</li>\n&lt;b&gt;\n<li>c</li>")
+assert(html.joined([], ", ") == "")
+}

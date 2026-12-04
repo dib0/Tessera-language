@@ -128,12 +128,12 @@ set index += 1
 }
 
 note "Reads and parses the configuration file at `path`."
-pub fn load(path: Text) -> Result[Config, Text] uses fs {
+pub fn load(path: Path) -> Result[Config, Text] uses fs {
 let text = match read_text(path) {
 .Ok(t) => t
 .Error(e) => return .Error("cannot read the configuration file `\(path)`: \(file_error_text(e))")
 }
-parse(text, path)
+parse(text, to_text(path))
 }
 
 fn file_error_text(error: FileError) -> Text {

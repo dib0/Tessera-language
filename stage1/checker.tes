@@ -118,7 +118,7 @@ Builtin { name: name, params: params, return_type: return_type, effect: effect }
 }
 
 fn builtin_table() -> List[Builtin] {
-[builtin("print", [.Text], .Unit, "io"), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("slice_text", [.Text, .Int, .Int], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Text], .Result(.Text, .Named("FileError")), "fs"), builtin("write_text", [.Text, .Text], .Result(.Unit, .Named("FileError")), "fs"), builtin("read_bytes", [.Text], .Result(.Bytes, .Named("FileError")), "fs"), builtin("write_bytes", [.Text, .Bytes], .Result(.Unit, .Named("FileError")), "fs"), builtin("list_directory", [.Text], .Result(list_of(.Text), .Named("FileError")), "fs"), builtin("create_directory", [.Text], .Result(.Unit, .Named("FileError")), "fs"), builtin("remove_file", [.Text], .Result(.Unit, .Named("FileError")), "fs"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Text], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Text, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Text, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Text], .Text, "fs"), builtin("write_file", [.Text, .Text], .Unit, "fs"), builtin("args", [], list_of(.Text), "env"), builtin("exit", [.Int], .Never, "env"), builtin("exit_with", [.Int, .Text], .Never, "env"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Text], .Bool, "fs"), builtin("environment_variable", [.Text], .Text, "env"), builtin("run_process", [.Text, list_of(.Text)], .Int, "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui")] + page_builtins()
+[builtin("print", [.Text], .Unit, "io"), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("slice_text", [.Text, .Int, .Int], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "fs"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "fs"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "fs"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "fs"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "fs"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "fs"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "fs"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "fs"), builtin("write_file", [.Path, .Text], .Unit, "fs"), builtin("args", [], list_of(.Text), "env"), builtin("exit", [.Int], .Never, "env"), builtin("exit_with", [.Int, .Text], .Never, "env"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "fs"), builtin("environment_variable", [.Text], .Text, "env"), builtin("run_process", [.Text, list_of(.Text)], .Int, "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
 }
 
 note "The built-ins of the `page` effect (spec section 21.5): the web page of a browser host."
@@ -470,7 +470,7 @@ c
 
 // ---------- declarations ----------
 
-fn builtin_type_names() -> List[Text] = ["Int", "Bool", "Text", "Unit", "List", "Option", "Result", "Never", "WindowEvent", "Map", "Bytes", "Decimal", "Float", "Database", "FileError", "PageElement", "PageEvent"]
+fn builtin_type_names() -> List[Text] = ["Int", "Bool", "Text", "Unit", "List", "Option", "Result", "Never", "WindowEvent", "Map", "Bytes", "Decimal", "Float", "Database", "FileError", "PageElement", "PageEvent", "Html", "Path", "Sql"]
 
 note "The built-in types the checker declares like user types, with a canonical name without a module prefix."
 fn global_type_names() -> List[Text] = ["WindowEvent", "FileError", "PageElement", "PageEvent"]
@@ -546,6 +546,12 @@ set ty = ast.Type.Decimal
 set ty = ast.Type.Float
 } else if name == "Database" {
 set ty = ast.Type.Database
+} else if name == "Html" {
+set ty = ast.Type.Html
+} else if name == "Path" {
+set ty = ast.Type.Path
+} else if name == "Sql" {
+set ty = ast.Type.Sql
 } else {
 let lookup = lookup_type(c, name, te.span)
 match lookup.result {
@@ -1133,9 +1139,13 @@ let result_expr = match f.body.kind {
 _ => Option.Some(f.body)
 }
 let plain = source.error("E0501", span, "function `\(f.name)` must return `\(ast.type_text(signature.return_type))`, but its body produces `\(ast.type_text(body_type))`")
-let d = match result_expr {
+let d = if body_type == .Text and is_literal_kind(signature.return_type) {
+source.with_types(literal_kind_error(span, signature.return_type), ast.type_text(signature.return_type), "Text")
+} else {
+match result_expr {
 .Some(value) => conversion(plain, value, body_type, signature.return_type)
 .None => source.with_types(plain, ast.type_text(signature.return_type), ast.type_text(body_type))
+}
 }
 set c = report(c, d with { label: "this is `\(ast.type_text(body_type))`" })
 }
@@ -1186,11 +1196,50 @@ check_function(start, f, sig)
 
 // ---------- expressions ----------
 
+note "`Html`, `Path` and `Sql`: text that is only made from a text literal (spec section 5.7)."
+fn is_literal_kind(ty: ast.Type) -> Bool = ty == .Html or ty == .Path or ty == .Sql
+
+fn literal_kind_error(span: source.Span, expected: ast.Type) -> source.Diagnostic {
+let help = match expected {
+.Html => "write the markup as a text literal where `Html` is expected, e.g. `\"<p>\\(name)</p>\"`: inserted values are escaped. For markup you hold as text and trust, use `trusted_html(text)`"
+.Path => "write the path as a text literal where `Path` is expected, e.g. `\"data/\\(name)\"`: each inserted value must be one file name. For a path the user of the program chooses, such as a command-line argument, use `trusted_path(text)`"
+_ => "write the statement as a text literal with `?1`, `?2` and pass the values in the parameter list: `db_query(db, \"SELECT name FROM items WHERE id = ?1\", [id])`"
+}
+source.error_help("E0519", span, "a `Text` value cannot be used as `\(ast.type_text(expected))`", help) with { label: "this is `Text`" }
+}
+
+note "`\\(value)` inside a literal that is `Html` or `Path`: escaped, or checked to be one file name. Only an `Int` may be inserted into `Sql`."
+fn check_inserted(c: Checker, e: ast.Expr, name_span: source.Span, value: ast.Expr, expected: ast.Type) -> Checked {
+let inner = check_expr(c, value, .Unknown)
+let ty = inner.expr.ty
+if ty == expected or ty == .Unknown {
+return checked(inner.checker, inner.expr, expected)
+}
+if expected == .Sql and ty == .Int {
+// A number cannot change what a statement means, and `PRAGMA` and `LIMIT` take no parameters.
+return checked(inner.checker, e with { kind: .Call("to_text", name_span, [inner.expr]) }, expected)
+}
+if expected == .Sql {
+let d = source.error_help("E0520", value.span, "a `\(ast.type_text(ty))` value cannot be inserted into SQL text", "write `?1`, `?2` in its place and pass the values in the parameter list: `db_query(db, \"SELECT name FROM items WHERE id = ?1\", [id])`")
+return checked(report(inner.checker, d with { label: "this is `\(ast.type_text(ty))`" }), e, expected)
+}
+let simple = ty == .Text or ty == .Int or (expected == .Html and (ty == .Bool or ty == .Decimal or ty == .Float))
+if not simple {
+let d = source.error_help("E0520", value.span, "a `\(ast.type_text(ty))` value cannot be inserted into `\(ast.type_text(expected))` text", if expected == .Html { "insert `Text`, a number, a `Bool` or `Html`" } else { "insert `Text` (one file name), an `Int` or a `Path`" })
+return checked(report(inner.checker, d), e, expected)
+}
+let as_text = ast.Expr { kind: .Call("to_text", name_span, [inner.expr]), span: e.span, ty: .Text }
+checked(inner.checker, e with { kind: .Call(if expected == .Html { "#html_escape" } else { "#path_segment" }, name_span, [as_text]) }, expected)
+}
+
 fn expect_expr(c: Checker, e: ast.Expr, expected: ast.Type) -> Checked {
 let result = check_expr(c, e, expected)
 let actual = result.expr.ty
 if fits(actual, expected) {
 return result
+}
+if actual == .Text and is_literal_kind(expected) {
+return Checked { checker: report(result.checker, source.with_types(literal_kind_error(e.span, expected), ast.type_text(expected), "Text")), expr: result.expr }
 }
 let d = source.error("E0501", e.span, "expected `\(ast.type_text(expected))`, found `\(ast.type_text(actual))`")
 Checked { checker: report(result.checker, conversion(d with { label: "this is `\(ast.type_text(actual))`" }, e, actual, expected)), expr: result.expr }
@@ -1209,6 +1258,25 @@ CheckedArgs { checker: c, args: out }
 
 note "`expected` is `Type.Unknown` when the context does not require a type."
 fn check_expr(c: Checker, e: ast.Expr, expected: ast.Type) -> Checked {
+if is_literal_kind(expected) {
+// A text literal written where `Html`, `Path` or `Sql` is expected is a value of that type (spec section 5.7).
+match e.kind {
+.TextLiteral(_) => return checked(c, e, expected)
+.Binary(op, op_span, left, right) => {
+if op == .Add {
+let left_result = expect_expr(c, left, expected)
+let right_result = expect_expr(left_result.checker, right, expected)
+return checked(right_result.checker, e with { kind: .Binary(op, op_span, left_result.expr, right_result.expr) }, expected)
+}
+}
+.Call(name, name_span, args) => {
+if name == "to_text" and length(args) == 1 and find_local(c, name) == .None {
+return check_inserted(c, e, name_span, args[0], expected)
+}
+}
+_ => {}
+}
+}
 match e.kind {
 .IntLiteral(_) => checked(c, e, .Int)
 .BoolLiteral(_) => checked(c, e, .Bool)
@@ -1533,6 +1601,9 @@ match join_types(then_result.ty, else_result.expr.ty) {
 .Some(joined) => return checked(else_result.checker, typed, joined)
 .None => {}
 }
+if is_literal_kind(then_result.ty) and else_result.expr.ty == .Text {
+return checked(report(else_result.checker, literal_kind_error(else_expr.span, then_result.ty)), typed, then_result.ty)
+}
 let else_text = ast.type_text(else_result.expr.ty)
 let d = source.error("E0506", else_expr.span, "`if` and `else` have different types: `\(ast.type_text(then_result.ty))` and `\(else_text)`")
 checked(report(else_result.checker, d with { label: "this is `\(else_text)`" }), typed, .Unknown)
@@ -1836,6 +1907,9 @@ return checked(after, typed, .Float)
 }
 if left_type == .Bytes and right_type == .Bytes {
 return checked(after, typed, .Bytes)
+}
+if is_literal_kind(left_type) and right_type == left_type {
+return checked(after, typed, left_type)
 }
 if is_list_type(left_type) and is_list_type(right_type) {
 match join_types(left_type, right_type) {
@@ -2476,7 +2550,7 @@ _ => false
 if name == "length" and length(args) == 1 and (is_map or first_type == .Bytes) {
 return call_result(first.checker, e, name, name_span, [first.expr], .Int)
 }
-if name == "to_text" and length(args) == 1 and (first_type == .Decimal or first_type == .Float) {
+if name == "to_text" and length(args) == 1 and (first_type == .Decimal or first_type == .Float or is_literal_kind(first_type)) {
 return call_result(first.checker, e, name, name_span, [first.expr], .Text)
 }
 if name == "contains" and length(args) == 2 and is_map {
@@ -2819,7 +2893,7 @@ return source.with_fix(typed, "write the number with a decimal point", [source.r
 let name = if expected == .Float { "float" } else { "decimal" }
 return wrap_fix(typed, e.span, "\(name)(", ")", "convert with `\(name)(...)`")
 }
-if expected == .Text and (actual == .Int or actual == .Bool or actual == .Decimal or actual == .Float) {
+if expected == .Text and (actual == .Int or actual == .Bool or actual == .Decimal or actual == .Float or is_literal_kind(actual)) {
 return wrap_fix(typed, e.span, "to_text(", ")", "convert with `to_text(...)`")
 }
 match expected {

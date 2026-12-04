@@ -1,0 +1,5 @@
+fn page(names: List[Text]) -> Html = "<p>\(names)</p>"
+
+fn main() -> Unit uses io {
+print(to_text(page(["a"])))
+}

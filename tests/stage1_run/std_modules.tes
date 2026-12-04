@@ -21,5 +21,5 @@ print(url.percent_encode("a b&c/é"))
 print(value_or(url.percent_decode("a%20b%26c%2F%C3%A9"), "bad"))
 let q = url.parse_query("name=Ada+L&x=1&x=2&empty")
 print("\(value_or(get(q, "name"), "")) \(value_or(get(q, "x"), "")) [\(value_or(get(q, "empty"), "?"))]")
-print(html.escape("<a href=\"x\">'T&J'</a>"))
+print(to_text(html.escape("<a href=\"x\">'T&J'</a>")))
 }

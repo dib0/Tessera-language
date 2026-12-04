@@ -1,6 +1,6 @@
 # Tessera language reference
 
-Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.26 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
+Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.27 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
 
 ## Program structure
 
@@ -45,6 +45,7 @@ print("Hello, \(name)")
 | `Decimal` | Exact number with 9 decimal places, literal `19.99`; overflow is a runtime error |
 | `Float` | 64-bit floating point, always finite (overflow, division by zero and `sqrt(-1.0)` are runtime errors); literal `0.5` where a `Float` is expected, or with an exponent: `1e-9` |
 | `Bytes` | Bytes 0 to 255, from `to_bytes(text)` or `bytes([1, 2])`; `b[i]` is an `Int`, `length(b)` |
+| `Html`, `Path`, `Sql` | Markup, a file path, an SQL statement: written as a text literal where that type is expected, never made from a `Text` value (see Html, Path and Sql) |
 | `fn(A, B) -> C` | A function value, e.g. `fn(Int) -> Text`; with effects `fn(Text) -> Unit uses io` |
 
 There are no implicit conversions, and conditions must be `Bool`. `Decimal`, `Float` and `Int` do not mix: `price * decimal(quantity)`, `speed * float(count)`, `to_int(x)`.
@@ -258,12 +259,46 @@ return .Some(word)
 - `try value` unwraps `.Ok`/`.Some`, or returns the error/`.None` from the current function, which must return a matching `Result`/`Option`.
 - `value_or(option, default)` returns the value inside an `Option` or the default: `value_or(parse_int(text), 0)`.
 
+## Html, Path and Sql
+
+```tessera
+fn item(name: Text, count: Int) -> Html = "<li>\(name): \(count)</li>"
+
+fn list(names: List[Text]) -> Html {
+var out: Html = "<ul>"
+for name in names {
+set out += item(name, length(name))
+}
+out + "</ul>"
+}
+
+fn load(db: Database, user: Text) -> Text uses db, fs {
+let rows = db_query(db, "SELECT file FROM notes WHERE user = ?1", [user]) else return ""
+if length(rows) == 0 {
+return ""
+}
+let file = value_or(get(rows[0], "file"), "")
+match read_text("notes/\(file)") {
+.Ok(text) => text
+.Error(_) => ""
+}
+}
+```
+
+- A text literal is `Html`, `Path` or `Sql` where that type is expected: a parameter (`http.html(200, "<p>\(name)</p>")`, `read_text("data/\(name).txt")`, `db_query(db, "SELECT ...", [])`), a return value, an annotated binding (`var out: Html = ""`), a field, or next to `+`/`==` with such a value. Anywhere else it is `Text`.
+- `\(value)` in an `Html` literal is escaped (`<` becomes `&lt;`), so user input cannot become markup; an `Html` value is inserted as it is. Never call an escape function yourself.
+- `\(value)` in a `Path` literal must be one file name: empty, `.`, `..` or a name with `/` or `\` is runtime error R023. A `Path` value is inserted as it is: `"\(directory)/\(name)"`.
+- Only an `Int` can be inserted into an `Sql` literal (`"... LIMIT \(count)"`); for every other value (E0520) write `?1`, `?2` and pass the values in the list.
+- A `Text` value is never one of these types (E0519): `let body = "<p>\(name)</p>"` is `Text` and `http.html(200, body)` is an error. Write the literal where it is used, or give the type: `let body: Html = "<p>\(name)</p>"`.
+- `+` and `set x += ...` join two values of the same type. `to_text(value)` and `\(value)` in a `Text` literal give the text back.
+- `trusted_path(text) -> Path` is for a path the user of the program chooses (a command-line argument, a setting): `read_text(trusted_path(args()[0]))`. `trusted_html(text) -> Html` is for markup the program already holds as text and vouches for. Never use either on input from a request.
+
 ## Built-in functions
 
 | Function | Signature |
 |---|---|
 | `print`, `print_error` | `(value: Text) -> Unit uses io` (adds a newline) |
-| `to_text` | `(value: Int, Bool, Decimal or Float) -> Text` (`Float` always shows a `.` or exponent: `1.0`) |
+| `to_text` | `(value: Int, Bool, Decimal or Float) -> Text` (`Float` always shows a `.` or exponent: `1.0`); also the text of an `Html`, `Path` or `Sql` |
 | `parse_int` | `(text: Text) -> Option[Int]` (optional `-`, then digits; anything else, including `+`, spaces or overflow, gives `.None`) |
 | `length` | `(value: List[T], Text, Map or Bytes) -> Int` (Text: number of characters) |
 | `slice` | `(list: List[T] or Bytes, start: Int, end: Int) -> same type` (end exclusive) |
@@ -288,10 +323,10 @@ return .Some(word)
 | `parse_float` | `(text: Text) -> Option[Float]` |
 | `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`; `Decimal -> Int` (toward zero; also `Float -> Int`); `(Decimal, places: Int) -> Decimal` (also for `Float`); `Text -> Option[Decimal]` |
 | `read_line`, `read_input` | `() -> Option[Text] uses io` (`.None` at end of input); `() -> Text uses io` (all of standard input) |
-| `read_text`, `write_text` | `(path: Text) -> Result[Text, FileError] uses fs`; `(path: Text, content: Text) -> Result[Unit, FileError] uses fs` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
-| `list_directory`, `create_directory`, `remove_file` | `(path: Text) -> Result[List[Text], FileError]` (sorted), `-> Result[Unit, FileError]`; all `uses fs` |
-| `read_file`, `write_file`, `file_exists` | `(path: Text) -> Text`; `(path: Text, content: Text) -> Unit`; `(path: Text) -> Bool`; all `uses fs` (`read_file`/`write_file` stop with a runtime error on failure; prefer `read_text`/`write_text`) |
-| `read_bytes`, `write_bytes` | `(path: Text) -> Result[Bytes, FileError] uses fs`; `(path: Text, data: Bytes) -> Result[Unit, FileError] uses fs` (binary files) |
+| `read_text`, `write_text` | `(path: Path) -> Result[Text, FileError] uses fs`; `(path: Path, content: Text) -> Result[Unit, FileError] uses fs` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
+| `list_directory`, `create_directory`, `remove_file` | `(path: Path) -> Result[List[Text], FileError]` (names, sorted), `-> Result[Unit, FileError]`; all `uses fs` |
+| `read_file`, `write_file`, `file_exists` | `(path: Path) -> Text`; `(path: Path, content: Text) -> Unit`; `(path: Path) -> Bool`; all `uses fs` (`read_file`/`write_file` stop with a runtime error on failure; prefer `read_text`/`write_text`) |
+| `read_bytes`, `write_bytes` | `(path: Path) -> Result[Bytes, FileError] uses fs`; `(path: Path, data: Bytes) -> Result[Unit, FileError] uses fs` (binary files) |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time` (milliseconds since 1970 UTC); `() -> Int uses time` (milliseconds, for measuring); `(ms: Int) -> Unit uses time` |
 | `format_time`, `parse_time`, `http_date` | `(ms: Int) -> Text` (`2026-11-08T14:52:38.123Z`); `(text: Text) -> Option[Int]` (RFC 3339); `(ms: Int) -> Text` (`Sun, 08 Nov 2026 14:52:38 GMT`) |
 | `random_int`, `random_bytes` | `(low: Int, high: Int) -> Int uses random` (high exclusive); `(n: Int) -> Bytes uses random` (secure, not repeatable; use `std/rng` for repeatable numbers) |
@@ -315,9 +350,10 @@ return .Some(word)
 | `aead_seal`, `aead_open` | ChaCha20-Poly1305: `(key: Bytes, nonce: Bytes, plaintext: Bytes, associated: Bytes) -> Bytes`; `(key, nonce, sealed, associated) -> Option[Bytes]` (32-byte key, 12-byte nonce never reused; prefer `std/crypto`) |
 | `base64_encode`, `hex_encode` / `base64_decode`, `hex_decode` | `(b: Bytes) -> Text` / `(text: Text) -> Option[Bytes]` |
 | `password_hash`, `password_verify` | `(password: Text) -> Text uses random` (PBKDF2); `(password: Text, hash: Text) -> Bool` |
-| `db_open`, `db_query`, `db_execute` | `(path: Text) -> Result[Database, Text]`; `(db: Database, sql: Text, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`; same arguments `-> Result[Int, Text]` (changed rows); all `uses db`. One statement per call, parameters `?1`, `?2`, never pasted into the SQL; NULL columns are absent from the row |
+| `db_open`, `db_query`, `db_execute` | `(path: Path) -> Result[Database, Text]`; `(db: Database, sql: Sql, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`; same arguments `-> Result[Int, Text]` (changed rows); all `uses db`. One statement per call, parameters `?1`, `?2`, never pasted into the SQL; NULL columns are absent from the row |
 | `rgb` | `(red: Int, green: Int, blue: Int) -> Int` (a color, each part 0 to 255) |
 | `assert` | `(condition: Bool) -> Unit` (in tests) |
+| `trusted_html`, `trusted_path` | `(text: Text) -> Html`; `(text: Text) -> Path` (see Html, Path and Sql) |
 
 There is no string indexing. Characters are handled through `split(text, "")` or `code_points` (`"a"` is 97, `"0"` is 48, space is 32, newline is 10) and rebuilt with `join` or `from_code_point(s)`.
 
@@ -369,7 +405,7 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 
 - `std/json`: `enum Json { Null, Bool(value), Number(value: Decimal), String(value), Array(items), Object(fields: Map[Text, Json]) }`; `parse(text) -> Result[Json, Text]`, `encode(json) -> Text`, `field(json, name) -> Option[Json]`, `as_text`, `as_int`, `as_decimal`, `as_bool` (each `-> Option[...]`), `as_list(json) -> List[Json]`, `text_field(json, name)`, `int_field(json, name)`.
 - `std/url`: `percent_encode`, `percent_decode -> Option[Text]`, `parse_query(text) -> Map[Text, Text]`, `path_segments(path) -> List[Text]`.
-- `std/html`: `escape(text)`; use it for every user value placed in HTML.
+- `std/html`: `joined(parts: List[Html], separator: Html) -> Html`; `escape(text) -> Html` is the same as `\(text)` in an `Html` literal.
 - `std/url`: also `parse_query_all(text) -> Map[Text, List[Text]]`, `encode_query(map) -> Text`.
 - `std/bytes`: `read_u16_le`, `read_i16_le`, `read_u32_le`, `read_i32_le` (`(data: Bytes, at: Int) -> Int`), `read_ascii(data, at, count) -> Text` (stops at a zero byte).
 - `std/math`: `min`, `max`, `clamp(value, low, high)`, `abs`, `isqrt` (integer square root).
@@ -383,8 +419,8 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 - `std/rng`: repeatable random numbers: `next(seed)`, `byte(seed)` and `roll(seed, low, high)`; the last two return `[value, next seed]`.
 - `std/crypto`: `encrypt(key, plaintext: Bytes, context: Text) -> Bytes` and `encrypt_text(key, text, context) -> Text` (`uses random`; random nonce included), `decrypt(key, sealed, context) -> Option[Bytes]`, `decrypt_text(key, token, context) -> Option[Text]` (`.None` if changed or the context differs), `new_key() -> Bytes uses random`, `derive_key(secret: Bytes, purpose: Text) -> Bytes` (32 bytes). Use it for encrypted cookies and tokens; `http.sign` only protects against changes.
 - `std/logging`: `Logger` is a value, passed to the functions that log: `let logger = logging.with_field(logging.new(.Info), "request", id)`, then `logging.info(logger, "saved", ["item": name])` (also `debug`, `warning`, `error`; the last argument is a `Map[Text, Text]`, `[:]` for none; `uses log`). Writes `[info] saved request=7f3a item=lamp`, values quoted and escaped. `Level` is `.Debug`, `.Info`, `.Warning`, `.Error`; `parse_level(text) -> Option[Level]`, `enabled(logger, level)`, `with_level`; `logger with { format: .Json }` for JSON lines; `render(logger, level, message, fields) -> Text` gives the line without writing it.
-- `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path) -> Result[Config, Text]` (`uses fs`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
-- `std/http`: a web application has `fn handle(request: http.Request) -> http.Response` instead of `main` (no `io`). `Request` has `method` (`"GET"`), `path` (decoded), `query: Map[Text, Text]`, `headers: Map[Text, Text]` (lowercase names), `body: Bytes`. Responses: `http.text(status, body)`, `http.html(status, body)`, `http.json(status, body)`, `http.redirect(location)`, `http.not_found()`, `http.bytes_response(status, content_type, body)`; `http.match_path("/items/:id", request.path) -> Option[Map[Text, Text]]`, `http.form(request)`, `http.cookie(request, name)`, `http.with_header(response, name, value)`, `http.with_cookie(response, name, value, max_age)`, `http.header(request, name) -> Option[Text]`, `http.text_body(request)`, `http.cookies(request)`, `http.sign(secret, value)`/`http.verify(secret, signed) -> Option[Text]`, `http.csrf_token(secret, session_id)`/`http.check_csrf(secret, session_id, token)`. Client (`uses net`, `http://` and `https://`; TLS 1.3, certificates always checked): `http.get_text(url) -> Result[Text, Text]`, `http.fetch(method, url, headers, body)`. In tests: `http.request(method, target, body)` and `http.response_text(response)`.
+- `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path: Path) -> Result[Config, Text]` (`uses fs`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
+- `std/http`: a web application has `fn handle(request: http.Request) -> http.Response` instead of `main` (no `io`). `Request` has `method` (`"GET"`), `path` (decoded), `query: Map[Text, Text]`, `headers: Map[Text, Text]` (lowercase names), `body: Bytes`. Responses: `http.text(status, body)`, `http.html(status, body: Html)`, `http.json(status, body)`, `http.redirect(location)`, `http.not_found()`, `http.bytes_response(status, content_type, body)`; `http.match_path("/items/:id", request.path) -> Option[Map[Text, Text]]`, `http.form(request)`, `http.cookie(request, name)`, `http.with_header(response, name, value)`, `http.with_cookie(response, name, value, max_age)`, `http.header(request, name) -> Option[Text]`, `http.text_body(request)`, `http.cookies(request)`, `http.sign(secret, value)`/`http.verify(secret, signed) -> Option[Text]`, `http.csrf_token(secret, session_id)`/`http.check_csrf(secret, session_id, token)`. Client (`uses net`, `http://` and `https://`; TLS 1.3, certificates always checked): `http.get_text(url) -> Result[Text, Text]`, `http.fetch(method, url, headers, body)`. In tests: `http.request(method, target, body)` and `http.response_text(response)`.
 - A web application is built with `tessera1 build app.tes -o app` and runs as CGI, as a server (`app serve --port 8080`, HTTPS with `--tls-cert cert.pem --tls-key key.pem`), FastCGI (`app fastcgi --port N`) or once (`app request GET /path`); `--library` builds a module for nginx, Apache or IIS. A runtime error in a request gives that request a 500.
 
 Tests: `test "name" { assert(condition) }` at the top level of a file, run with `tessera1 test file.tes` (each test on its own thread; every effect except `ui`). `build` ignores tests.
@@ -408,8 +444,8 @@ tessera1 interpret main.tes [-- args...]
 
 `interpret` runs `main` without compiling it, with the same output, errors and exit code as the built program, when `main` uses only `io`, `env`, `time`, `random` and `log` (otherwise E0707); the same interpreter runs programs in a browser through `browser/tessera.js`, where they may also use the effect `page` (the web page: `page_select(selector) -> List[PageElement]`, `element_select`, `element_text`/`set_element_text`, `element_attribute` (`-> Option[Text]`)/`set_element_attribute`/`remove_element_attribute`, `element_has_class`/`add_element_class`/`remove_element_class`, `set_element_style`, `create_element(tag)`, `append_element(parent, child)`, `insert_element_before(parent, child, before)`, `on_event(element, "click", handler)` and `on_timer(element, ms, handler)` with `handler: fn(PageEvent) -> Unit uses page`, `prevent_default()`, `page_confirm`, `copy_to_clipboard`, `media_matches`, `stored_text`/`store_text`). Each event runs the program again with only its handler, so keep state in the page (classes, attributes). `PageEvent` has `kind`, `element`, `target`, `x`, `y`, `width`, `height` (Float, relative to `element`), `key` and `pointer`. `build` keeps the generated Rust as `program.rs`. Compiler exit codes: 0 ok, 1 compile errors, 2 usage error. `format` writes the one canonical text of a program. `fix` applies every fix the diagnostics carry (see below). `edit` applies typed changes and writes nothing unless the whole program still checks; operations: `add_fn`/`add_item` (`source`, `after`), `replace_fn` (`name`, `source`), `remove_fn` (`name`), `rename_symbol` (`from`, `to`; `Type.variant` or `Type.field`, or a local with `fn`), `set_effect` (`fn`, `uses`), `add_match_arm` (`fn`, `match`, `arm`), `insert_stmt_after`/`insert_stmt_before`/`replace_stmt` (`fn`, `anchor`: the statement's canonical first line, `source`), `remove_stmt`; `"file"` selects a module.
 
-Runtime errors (`R001` index out of bounds, `R002` overflow, `R003` division by zero, `R004` argument out of range, `R010` `fail`, `R019` `assert`, ...) cannot be caught: the program prints `runtime error R001: ...` with the location to standard error and exits with code 70. Expected failures are `Result` values.
+Runtime errors (`R001` index out of bounds, `R002` overflow, `R003` division by zero, `R004` argument out of range, `R010` `fail`, `R019` `assert`, `R023` unsafe file name in a `Path`, ...) cannot be caught: the program prints `runtime error R001: ...` with the location to standard error and exits with code 70. Expected failures are `Result` values.
 
 ## Diagnostics
 
-The compiler reports errors as `error[CODE]: message` with a location and usually a `help:` line. A `fix:` line shows a repair that is certainly right, as the line it produces; apply it as shown (or run `tessera1 fix`). Without a `fix:` line, decide from the `help:` line. Common codes: E0110 syntax error, E0111 `else` not on the line of `}`, E0202 unknown name, E0203 unknown function, E0204 name already defined (no shadowing), E0205 `set` on a non-`var`, E0206 `var` never changed, E0207 naming style, E0211 built-in function redefined, E0301 missing effect, E0302 unused effect, E0501 type mismatch, E0503 operator on wrong types (e.g. `Int` with `Decimal`), E0505 type of `[]`/`.None`/`Result` unknown, E0506 branches differ, E0508 unused value, E0509 match not exhaustive, E0518 variant type not known, E0607 private declaration used, E0610 unused import.
+The compiler reports errors as `error[CODE]: message` with a location and usually a `help:` line. A `fix:` line shows a repair that is certainly right, as the line it produces; apply it as shown (or run `tessera1 fix`). Without a `fix:` line, decide from the `help:` line. Common codes: E0110 syntax error, E0111 `else` not on the line of `}`, E0202 unknown name, E0203 unknown function, E0204 name already defined (no shadowing), E0205 `set` on a non-`var`, E0206 `var` never changed, E0207 naming style, E0211 built-in function redefined, E0301 missing effect, E0302 unused effect, E0501 type mismatch, E0503 operator on wrong types (e.g. `Int` with `Decimal`), E0505 type of `[]`/`.None`/`Result` unknown, E0506 branches differ, E0508 unused value, E0509 match not exhaustive, E0518 variant type not known, E0519 `Text` used as `Html`/`Path`/`Sql`, E0520 value inserted into SQL, E0607 private declaration used, E0610 unused import.

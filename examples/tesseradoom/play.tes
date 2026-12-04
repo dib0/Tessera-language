@@ -144,7 +144,7 @@ set next = next with { scene: scene, game: state.say(game, map), start_stats: ga
 next
 }
 
-fn slot_path(slot: Int) -> Text = "saves/tesseradoom-\(slot).sav"
+fn slot_path(slot: Int) -> Path = "saves/tesseradoom-\(slot).sav"
 
 fn slot_descriptions() -> List[Text] uses fs {
 var out: List[Text] = []

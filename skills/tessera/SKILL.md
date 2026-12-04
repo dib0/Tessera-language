@@ -55,6 +55,7 @@ Model First Programming (spec section 20): prefer `tessera1 edit` over text edit
 - `else` on a new line instead of `} else {` (E0111); a line break before a binary operator (the statement already ended).
 - Mixing `Int`, `Decimal` and `Float` (E0503). `var total = 0.0` is a `Decimal`; write `var total: Float = 0.0` for a float.
 - `.None`, `.Ok(x)`, `.Error(e)` or `[]` without a known type (E0505/E0518). `if c { Result.Ok(1) } else { Result.Error("no") }` needs an annotation on the binding.
+- A `Text` value where `Html`, `Path` or `Sql` is expected (E0519), or `\(value)` inside SQL (E0520). Write the literal where the type is expected: `http.html(200, "<p>\(name)</p>")` (the value is escaped for you), `read_text("data/\(name).txt")` (the value must be one file name, else R023), `db_query(db, "... WHERE id = ?1", [id])`. A path from the command line or a setting is `trusted_path(text)`; never use `trusted_path` or `trusted_html` on input from a request.
 - Nested patterns such as `.Error(.NotFound)`: match `.Error(e)`, then `if e == .NotFound`.
 - `*=`, `/=`, `_x` names, closures, methods (`xs.length()`), default arguments, overloading, string indexing (`text[0]`), chained comparisons, `and` mixed with `or` without parentheses: none exist.
 - A record literal in an `if`/`while`/`for`/`match` header needs parentheses.

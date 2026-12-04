@@ -20,6 +20,9 @@ Decimal
 Float
 Database
 Function(params: List[Type], result: Type, effects: List[Text])
+Html
+Path
+Sql
 }
 
 pub type Note {
@@ -241,6 +244,9 @@ match ty {
 .Decimal => "Decimal"
 .Float => "Float"
 .Database => "Database"
+.Html => "Html"
+.Path => "Path"
+.Sql => "Sql"
 .Function(params, result, effects) => {
 var names: List[Text] = []
 for p in params {

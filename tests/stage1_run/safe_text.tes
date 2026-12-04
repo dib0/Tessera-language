@@ -1,0 +1,57 @@
+// `Html`, `Path` and `Sql` (draft 0.27, spec section 5.7): a text literal where one of them is expected
+// is a value of that type; what is inserted into it is escaped (`Html`) or checked (`Path`).
+
+type Row {
+name: Text
+count: Int
+}
+
+fn cell(row: Row) -> Html = "<td title=\"\(row.name)\">\(row.name)</td><td>\(row.count)</td>"
+
+fn table(rows: List[Row]) -> Html {
+var out: Html = "<table>"
+for row in rows {
+set out += "<tr>\(cell(row))</tr>"
+}
+out + "</table>"
+}
+
+fn badge(on: Bool) -> Html = if on { "<b>on</b>" } else { "" }
+
+fn file_in(directory: Path, name: Text) -> Path = "\(directory)/\(name)"
+
+fn numbered(directory: Path, number: Int) -> Path = "\(directory)/page-\(number).txt"
+
+fn ordered(by_name: Bool) -> Sql = "SELECT name FROM items" + if by_name { " ORDER BY name" } else { " ORDER BY id" }
+
+fn main() -> Unit uses io {
+let rows = [Row { name: "Tom & \"Jerry\"", count: 2 }, Row { name: "<script>alert('x')</script>", count: -1 }]
+print(to_text(table(rows)))
+// `Html` inserted into `Html` is not escaped again; everything else is.
+let inner: Html = "<i>\(1.5) \(true) \(decimal(3))</i>"
+let outer: Html = "<p>\(inner)</p>\(badge(true))\(badge(false))"
+print(to_text(outer))
+// Markup the program holds as text has to be vouched for.
+let stored = "<em>kept</em>"
+let block: Html = "<div>\(trusted_html(stored)) \(stored)</div>"
+print(to_text(block))
+// A literal on the right of `==` is `Html` too.
+print(to_text(badge(true) == "<b>on</b>"))
+// `to_text` of `Html` is the markup; put back into `Html` as text, it is escaped.
+let again: Html = to_text(to_text(inner))
+print(to_text(again))
+// Paths: a literal is taken as written, each inserted value is one file name.
+let data: Path = "var/data"
+print(to_text(file_in(data, "report.txt")))
+print(to_text(numbered(data, 7)))
+print(to_text(file_in("../shared", "a b.txt")))
+print(to_text(trusted_path("/tmp/any/where") + ".bak"))
+let paths: List[Path] = ["a.txt", "b/c.txt"]
+print("\(length(paths)) \(paths[1])")
+// SQL: only literals, joined with `+`.
+print(to_text(ordered(true)))
+print(to_text(ordered(false)))
+let limit = 5
+let limited: Sql = "\(ordered(true)) LIMIT \(limit + 1)"
+print(to_text(limited))
+}

@@ -367,3 +367,28 @@ fn t_run_tests(tests: &[(&str, fn())]) {
     let _ = std::io::stdout().flush();
     std::process::exit(if failed == 0 { 0 } else { 1 });
 }
+
+// ---------- `Html` and `Path` (spec section 5.7) ----------
+// Both are text at run time; what makes them safe is that only these two functions put a value into one.
+fn t_html_escape(text: &Rc<String>) -> Rc<String> {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    t_charge(out.len());
+    Rc::new(out)
+}
+fn t_path_segment(text: Rc<String>, loc: &str) -> Rc<String> {
+    let s = text.as_str();
+    if s.is_empty() || s == "." || s == ".." || s.contains(|c| c == '/' || c == '\\' || c == '\0') {
+        t_fail("R023", format!("{:?} is not one file name, so it cannot be inserted into a path", s), loc)
+    }
+    text
+}

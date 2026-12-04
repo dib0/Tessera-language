@@ -1,0 +1,8 @@
+fn page(name: Text) -> Html {
+let body = "<p>Hello " + name + "</p>"
+body
+}
+
+fn main() -> Unit uses io {
+print(to_text(page("Ada")))
+}

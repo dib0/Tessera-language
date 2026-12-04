@@ -206,3 +206,16 @@ Measured on Linux x86-64, rustc 1.99.1, Chrome (headless), on 2026-11-22.
 | Tessera website | `site.js` replaced by `wwwroot/assets/tes/site.tes`; in headless Chrome under the site's Content-Security-Policy the same checks pass for the old and the new version (theme, menu, copy, tilt; reveal on scroll gives the same counts for both) |
 | Speed | one check and run in Chrome: about 1 ms for a small program, 3 ms for 156 lines; `fib(22)` 68 ms |
 | `harness.py dry-run --variants baseline` | all reference solutions pass with the updated reference |
+
+## Draft 0.27: `Html`, `Path` and `Sql`
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
+
+| | Result |
+|---|---|
+| `./build.sh` | succeeds, fixpoint reached. The seed was regenerated twice: once with a checker that still took `Text` for a `Path`, so that the compiler's source could start using `trusted_path`, and once after its 19 paths were converted and the checker made strict |
+| `cd compiler && cargo test --release` | passes; new: `tests/stage1_run/safe_text.tes`, `tests/stage1_fail/E0519-*.tes` (three), `E0520-*.tes` (two), `tests/stage1_runtime_fail/R023-path-segment.tes`, `tests/std/html_test.tes`, `tests/std/http_test.tes` |
+| Probe of a hurried web handler (six attacks, 2026-12-04) | before: SQL injection, markup injection, path traversal, open redirect and cookie attribute injection possible. After: the first two do not compile as written or are escaped, the third stops with R023; the redirect and the cookie are unchanged |
+| Programs that had to change | `stage1/main.tes` (19 `trusted_path`), `examples/tesseradoom` (5 `trusted_path`, one function now returns `Path`), `tests/stage1_host/files.tes`, `tests/web/app.tes`, `tests/stage1_run/std_modules.tes`, `std/config.tes`, `std/http.tes`, `std/html.tes` |
+| `harness.py dry-run --variants baseline` | all 25 reference solutions pass with the updated reference; no real run was made, so the effect on what a model writes is not measured |
+

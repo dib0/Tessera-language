@@ -20,7 +20,7 @@ import std/ppm
 fn usage() -> Text = "usage: tesseradoom [--wad FILE] [start [--classic]] | info | map MAP | ascii MAP [WIDTH] | raycast MAP OUT.ppm | columns MAP | render MAP OUT.ppm [X Y ANGLE] | bench MAP [FRAMES] [--still] | walk MAP (commands on standard input) | play MAP [--uncapped] [--seconds N] [--no-monsters] [--classic] | game MAP [--no-monsters] (commands on standard input) | demo DEMO1 [TICS] [--no-monsters] | watch DEMO1"
 
 fn load(path: Text) -> wad.Wad uses io, fs, env {
-let data = match read_bytes(path) {
+let data = match read_bytes(trusted_path(path)) {
 .Ok(d) => d
 .Error(e) => if e == .NotFound { exit_with(2, "error: WAD file `\(path)` not found; see README.md (Game data)") } else { exit_with(2, "error: cannot read `\(path)`") }
 }
@@ -76,14 +76,14 @@ match wad.lump(w, name) {
 
 fn write_image(w: wad.Wad, pixels: List[Int], path: Text) -> Unit uses io, fs, env {
 let colors = palette.read(required_lump(w, "PLAYPAL"), 0)
-match write_bytes(path, ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, colors)) {
+match write_bytes(trusted_path(path), ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, colors)) {
 .Ok(_) => print("wrote \(path)")
 .Error(_) => exit_with(2, "error: cannot write \(path)")
 }
 }
 
 fn write_frame(a: play.Assets, pixels: List[Int], path: Text) -> Unit uses io, fs, env {
-match write_bytes(path, ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, a.palettes[0])) {
+match write_bytes(trusted_path(path), ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, a.palettes[0])) {
 .Ok(_) => print("wrote \(path)")
 .Error(_) => exit_with(2, "error: cannot write \(path)")
 }
@@ -185,13 +185,13 @@ set game.player = game.player with { x: x, y: y, angle: geometry.degrees_to_fine
 write_frame(play.load_assets(w, false), play.intermission_pixels(game, scene, play.load_assets(w, false)), words[1])
 }
 "save" => if length(words) > 1 {
-match write_text(words[1], save.write(game)) {
+match write_text(trusted_path(words[1]), save.write(game)) {
 .Ok(_) => print("saved \(words[1])")
 .Error(_) => print_error("cannot write \(words[1])")
 }
 }
 "load" => if length(words) > 1 {
-match read_text(words[1]) {
+match read_text(trusted_path(words[1])) {
 .Ok(text) => match save.read(text, l) {
 .Ok(loaded) => set game = loaded
 .Error(message) => print_error(message)

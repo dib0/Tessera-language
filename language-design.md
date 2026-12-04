@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.26. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), and the `page` effect of draft 0.26 (section 21.5). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.27. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), and the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -333,6 +333,27 @@ Decided against, with the reasons:
 - **Names that follow the browser (`querySelector`, `classList.add`).** They would be the only camel-case names in the language; the built-ins say what they do in its naming style, prefixed so that they do not take common names away from programs (section 4.3).
 - **Handlers in compiled WebAssembly programs.** A compiled function value has no name the host could call back; that needs an exported dispatcher and an instance that stays alive. Deferred.
 
+From draft 0.26 to 0.27, **text that cannot be mixed up** (section 5.7): a probe of a hurried web handler showed that the language stopped every attack that crosses an effect or a runtime check, and none that consists of joining trusted and untrusted text. SQL with input, HTML with input and a file path with input all compiled, because all three were `Text`. This draft gives each its own type, built so that the code a model writes first is the safe code.
+
+| Added | Why |
+|---|---|
+| Types `Html`, `Path` and `Sql`. A text literal written where one of them is expected is a value of that type; a `Text` value never is (E0519) | Principle 1: the injection must be impossible to write, not something to remember. The rule is the one `Float` literals already follow (section 5.1), so there is no new syntax, and `http.html(200, "<p>Hello \(name)</p>")`, the line that was the hole, is now the correct program. |
+| `\(value)` in an `Html` literal is escaped; in a `Path` literal it must be one file name (R023); in an `Sql` literal it is an error (E0520) unless it is an `Int` | Each type has one way in for a value, and that way does what the type needs: escape, check, or refuse in favour of `?1` parameters. |
+| `+` joins two values of the same of these types; `to_text` and `\(...)` in a `Text` literal give the text | Pages and statements are built from parts (`set page += "<li>\(item)</li>"`). Going back to `Text` is always safe: put into `Html` again, it is escaped. |
+| `trusted_html(text)`, `trusted_path(text)` | Markup read from a store and a path from the command line are legitimate; a reviewer finds every one of them by name. There is no `trusted_sql`. |
+| The file functions and `db_open` take a `Path`; `db_query` and `db_execute` take an `Sql`; `http.html` takes an `Html`; `html.escape` returns one; `html.joined`; `config.load` takes a `Path` | The functions that act on these texts are where the type has to be asked for. |
+| E0519, E0520, R023 | One code per rule, each with the form to write instead. |
+
+This draft changes existing programs: a path, statement or page held in a `Text` variable no longer compiles, and a literal such as `"\(directory)/out.txt"` passed straight to a file function now checks that `directory` is one file name. The compiler's own source needed `trusted_path` in 19 places, all of them paths from its command line. `tools/embed_runtime.tes`, which stage 0 runs, passes `Text` paths and is therefore not a stage 1 program any more.
+
+Decided against, with the reasons:
+
+- **Only requiring a literal for the SQL argument of `db_query`.** A wrapper function or a record holding a statement and its parameters could not exist. With a type, the statement can travel; it still starts as a literal.
+- **A constructor function** (`html("...")`, `path("...")`). A second way to write a literal, more tokens, and a name that collides with `std/html`. The expected type already says which text is meant.
+- **`Option[Path]` or `Result` for a bad file name.** A literal has one type, so the check cannot return a different one; R023 stops the request (a 500 with a log entry), which is the fail-safe outcome. A program that wants to answer 404 tests the name first.
+- **Escaping per context** (attribute, URL, script). One escaping that is right in element content and in quoted attribute values; text inside `<script>` or an unquoted attribute is not made safe by any escaping and must not be built from input.
+- **A fix that wraps the value in `trusted_path(...)`.** For a command-line tool that is right, for a request handler it is the hole; the diagnostic names both and leaves the choice to the author.
+
 ## 4. Source files and lexical structure
 
 ### 4.1 Files
@@ -428,6 +449,7 @@ shipping          // OK
 | `fn(A, B) -> C uses e` | A function value (section 9.6). |
 | `FileError` | Built-in enum `NotFound`, `PermissionDenied`, `Other(message: Text)`, the error of the file functions that return a `Result`. |
 | `Database` | An open SQLite database (effect `db`, section 10). |
+| `Html`, `Path`, `Sql` | Markup, a file path and an SQL statement: text that is made only from a text literal (section 5.7). |
 
 **`Float` and `Decimal`.** Both are written with a decimal point. A literal such as `0.5` is a `Float` where a `Float` is expected: an annotation (`let x: Float = 0.5`), a parameter, a field, a return value, the other operand of an arithmetic operator or comparison with a `Float` (`speed * 0.5`, `0.5 * speed`, `x < 1.0`), or an element of a list literal that also holds a `Float` (`[0.5, 1e3]`). Everywhere else it is a `Decimal`, as before draft 0.17: `var total = 0.0` is a `Decimal`, so write `var total: Float = 0.0` (the E0503 message says so). A literal with an exponent (`1e-9`) is always a `Float`, so `let epsilon = 1e-9` needs no annotation. Use `Decimal` for amounts that must be exact (money, JSON numbers); use `Float` for measurements, geometry and science. The two never mix, and neither mixes with `Int`: convert with `float(n)` and `to_int(x)`.
 
@@ -587,6 +609,52 @@ Result.Ok(total)
 - `try` also works on an `Option` inside a function that returns an `Option`: `Option.None` is returned immediately.
 - `try` on anything else is E0515. `Result` cannot be redefined (E0201).
 - `Result` is for expected failures. `fail(...)` and runtime errors remain for situations that indicate a bug (section 12).
+
+### 5.7 `Html`, `Path` and `Sql`
+
+Three kinds of text are dangerous when a value from outside is joined into them: markup, file paths and SQL. Each has its own type, and a `Text` value is never one of them (E0519). Instead:
+
+**A text literal written where `Html`, `Path` or `Sql` is expected is a value of that type.** "Expected" means what it means for `Float` literals (section 5.1): an annotation, a parameter, a field, a return value, a list element, or the other side of `+` or `==` with such a value.
+
+```tessera
+import std/http
+
+fn item(name: Text, count: Int) -> Html = "<li>\(name): \(count)</li>"
+
+fn handle(request: http.Request) -> http.Response uses fs, db {
+let name = value_or(get(request.query, "name"), "")
+let db = db_open("data/shop.db") else return http.text(500, "no database")
+let rows = db_query(db, "SELECT count FROM items WHERE name = ?1", [name]) else return http.text(500, "query failed")
+var list: Html = "<ul>"
+for row in rows {
+set list += item(name, value_or(parse_int(value_or(get(row, "count"), "")), 0))
+}
+match read_text("notes/\(name).txt") {
+.Ok(notes) => http.html(200, "\(list)</ul><pre>\(notes)</pre>")
+.Error(_) => http.html(200, "\(list)</ul>")
+}
+}
+```
+
+Nothing in this handler escapes, checks or binds by hand, and none of the three injections can be written in it. What `\(value)` does depends on the type of the literal:
+
+| Literal is | `\(value)` | Values that can be inserted |
+|---|---|---|
+| `Html` | The value as text, with `&`, `<`, `>`, `"` and `'` escaped; safe in element content and in quoted attribute values. An `Html` value is inserted as it is | `Text`, `Int`, `Bool`, `Decimal`, `Float`, `Html` |
+| `Path` | The value must be one file name: not empty, not `.` or `..`, and without `/`, `\` or a NUL character; otherwise R023. A `Path` value is inserted as it is | `Text`, `Int`, `Path` |
+| `Sql` | Only a number, as its digits (`"PRAGMA user_version = \(version)"`, `LIMIT \(count)`: places where SQLite takes no parameter). Anything else is E0520: write `?1`, `?2` and pass the values in the parameter list | `Int`, `Sql` |
+
+Rules:
+
+1. The literal itself is taken as written: `"../shared"` is a `Path` and `"<b>"` is `Html`, because the author of the program wrote them.
+2. `+` joins two values of the same of these types, and `set x += ...` works with it: `set page += "<li>\(item)</li>"`, `"SELECT name FROM items" + if by_name { " ORDER BY name" } else { " ORDER BY id" }`. A literal next to `+` takes the type of the other side.
+3. `to_text(value)` gives the text of an `Html`, `Path` or `Sql`, and so does `\(value)` in a `Text` literal. That direction is always safe: text put back into `Html` is escaped again.
+4. `==` and `!=` compare them; they can be list elements, map values and fields. They cannot be `Map` keys, sorted or matched on.
+5. `trusted_html(text: Text) -> Html` and `trusted_path(text: Text) -> Path` take a `Text` as it is. They are for markup the program holds as text and vouches for (rendered Markdown from its own store) and for a path the user of the program chooses (a command-line argument, a configured location). Each use is a place a reviewer has to look at, and can find by name. There is no such function for `Sql`.
+6. Where no such type is expected, a text literal is `Text`, as before: `let body = "<p>\(name)</p>"` is a `Text` with nothing escaped, and passing `body` to `http.html` is E0519. Give the type (`let body: Html = ...`) or write the literal where it is used.
+7. The written `"a" + to_text(x)` and `"a\(x)"` are the same program (the canonical text is the second), so they mean the same here too: in an `Html` or `Path` literal, `to_text(x)` is an inserted value.
+
+At run time all three are text; the types exist only in the checker. `Path` does not replace `TESSERA_FS_ROOT` (section 12): the type stops a request from choosing a file outside the directory the program names, the root stops the program from naming one outside the directory its operator allows.
 
 ## 6. Bindings and mutation
 
@@ -852,7 +920,7 @@ An **effect** is a capability to act on the world outside the program:
 A function declares the effects it needs after the return type:
 
 ```tessera
-fn save_report(path: Text, report: Text) -> Unit uses fs {
+fn save_report(path: Path, report: Text) -> Unit uses fs {
 write_file(path, report)
 }
 
@@ -1042,7 +1110,7 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 |---|---|---|
 | `print` | `(value: Text) -> Unit uses io` | Writes `value` and a newline to standard output. |
 | `print_error` | `(value: Text) -> Unit uses io` | Same, to standard error. |
-| `to_text` | `(value: Int or Bool) -> Text` | Decimal number, or `"true"` / `"false"`. |
+| `to_text` | `(value: Int or Bool) -> Text` | Decimal number, or `"true"` / `"false"`. Also the text of an `Html`, `Path` or `Sql` (section 5.7). |
 | `length` | `(value: List[T] or Text) -> Int` | Number of elements or of Unicode scalar values. |
 | `append` | `(list: List[T], item: T) -> List[T]` | New list with `item` at the end. |
 | `concat` | `(first: List[T], second: List[T]) -> List[T]` | New list with all items of both. |
@@ -1059,14 +1127,14 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `index_of` | `(list: List[T], item: T) -> Option[Int]` or `(text: Text, part: Text) -> Option[Int]` | Position of the first equal item, or of the first occurrence of `part`, counted in characters. `index_of(text, "")` is `.Some(0)`. |
 | `contains` | `(list: List[T], item: T) -> Bool` or `(text: Text, part: Text) -> Bool` | Whether `index_of` would find it. |
 | `to_lower`, `to_upper` | `(text: Text) -> Text` | Unicode case mapping; the length can change (`to_upper("ß")` is `"SS"`). |
-| `read_file` | `(path: Text) -> Text uses fs` | Whole file as UTF-8 text. R006 on failure. |
-| `write_file` | `(path: Text, content: Text) -> Unit uses fs` | Creates or replaces the file. R007 on failure. |
+| `read_file` | `(path: Path) -> Text uses fs` | Whole file as UTF-8 text. R006 on failure. |
+| `write_file` | `(path: Path, content: Text) -> Unit uses fs` | Creates or replaces the file. R007 on failure. |
 | `args` | `() -> List[Text] uses env` | Command-line arguments, without the program name. |
 | `exit` | `(code: Int) -> Never uses env` | Stops the program with exit code 0 to 255. |
 | `exit_with` | `(code: Int, message: Text) -> Never uses io, env` | Writes `message` and a newline to standard error, then stops with exit code 0 to 255 (R009 otherwise). The only built-in with two effects. |
 | `fail` | `(message: Text) -> Never` | Stops the program with runtime error R010. |
 | `value_or` | `(option: Option[T], default: T) -> T` | The value inside `option`, or `default`. |
-| `file_exists` | `(path: Text) -> Bool uses fs` | True if `path` is an existing regular file. |
+| `file_exists` | `(path: Path) -> Bool uses fs` | True if `path` is an existing regular file. |
 | `environment_variable` | `(name: Text) -> Text uses env` | The value, or `""` when it is not set. |
 | `run_process` | `(program: Text, arguments: List[Text]) -> Int uses process` | Runs a program (found via `PATH`) with inherited input and output, waits, and returns its exit code; `-1` if it could not be started or was killed. |
 | `rgb` | `(red: Int, green: Int, blue: Int) -> Int` | A color. Each component 0 to 255, else R011. |
@@ -1080,7 +1148,7 @@ Added in draft 0.13:
 | `get`, `put`, `remove`, `keys`, `values` | maps | `get(map, key) -> Option[V]`; `put`/`remove` give a changed map; `keys`/`values` in key order. `length` and `contains` also take a map. |
 | `map`, `filter`, `sort_by` | `(List[T], fn(T) -> U) -> List[U]`, `(List[T], fn(T) -> Bool) -> List[T]`, `(List[T], fn(T) -> K) -> List[T]` | `sort_by` is stable; `K` is `Int`, `Text` or `Decimal`. |
 | `read_line`, `read_input` | `() -> Option[Text] uses io`, `() -> Text uses io` | One line without its line break (`.None` at the end of input), or all of standard input. R008 if not UTF-8. |
-| `read_text`, `write_text`, `list_directory`, `create_directory`, `remove_file` | `uses fs`, each `-> Result[..., FileError]` | Failures as values, unlike `read_file`/`write_file`. `list_directory` is sorted. |
+| `read_text`, `write_text`, `list_directory`, `create_directory`, `remove_file` | `uses fs`, each `-> Result[..., FileError]` | Failures as values, unlike `read_file`/`write_file`. The path is a `Path` (section 5.7). `list_directory` is sorted and gives names as `Text`. |
 | `to_bytes`, `from_bytes`, `bytes`, `byte_values` | `Text -> Bytes`, `Bytes -> Option[Text]`, `List[Int] -> Bytes` (R018 outside 0..255), `Bytes -> List[Int]` | |
 | `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`, `Decimal -> Int` (toward zero), `(Decimal, places: Int) -> Decimal` (half away from zero, places 0..9), `Text -> Option[Decimal]` | `to_text` also takes a `Decimal` (shortest exact form: `"1.5"`). |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time`, `() -> Int uses time`, `(ms: Int) -> Unit uses time` | Milliseconds: since 1970 (UTC), and since an arbitrary point. |
@@ -1090,9 +1158,10 @@ Added in draft 0.13:
 | `base64_encode`, `base64_decode`, `hex_encode`, `hex_decode` | `Bytes -> Text`, `Text -> Option[Bytes]` | |
 | `password_hash`, `password_verify` | `Text -> Text uses random`, `(password, hash) -> Bool` | PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random salt. |
 | `log` | `(level: Text, message: Text) -> Unit uses log` | Standard error, which servers route to their error log. |
-| `db_open`, `db_query`, `db_execute` | `Text -> Result[Database, Text]`, `(Database, sql: Text, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`, `... -> Result[Int, Text]` | SQLite. One statement per call; parameters `?1`, `?2`, ... are bound, never pasted into the SQL. A row maps column names to text; NULL columns are absent. `db_execute` returns the number of changed rows. |
+| `db_open`, `db_query`, `db_execute` | `Path -> Result[Database, Text]`, `(Database, sql: Sql, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`, `... -> Result[Int, Text]` | SQLite. One statement per call; parameters `?1`, `?2`, ... are bound, never pasted into the SQL, and the statement is an `Sql`, so no value can be inserted into its text (section 5.7). A row maps column names to text; NULL columns are absent. `db_execute` returns the number of changed rows. |
 | `net_request` | `(method, url, header_lines: List[Text], body: Bytes) -> Result[Bytes, Text] uses net` | `http://` or `https://` (since draft 0.22); the raw response, for `std/http`. |
 | `assert` | `(condition: Bool) -> Unit` | R019 when false. |
+| `trusted_html`, `trusted_path` | `(text: Text) -> Html`, `(text: Text) -> Path` | The text as it is, vouched for by the program (section 5.7). |
 
 Added in draft 0.14:
 
@@ -1106,8 +1175,8 @@ Added in draft 0.15:
 
 | Function | Signature | Notes |
 |---|---|---|
-| `read_bytes` | `(path: Text) -> Result[Bytes, FileError] uses fs` | The whole file. A missing file is `.Error(.NotFound)`, not a runtime error. |
-| `write_bytes` | `(path: Text, data: Bytes) -> Result[Unit, FileError] uses fs` | Creates or replaces the file. |
+| `read_bytes` | `(path: Path) -> Result[Bytes, FileError] uses fs` | The whole file. A missing file is `.Error(.NotFound)`, not a runtime error. |
+| `write_bytes` | `(path: Path, data: Bytes) -> Result[Unit, FileError] uses fs` | Creates or replaces the file. |
 
 Added in draft 0.17 (`Float`, section 5.1):
 
@@ -1145,13 +1214,13 @@ The runtime has no external dependencies, so SQLite is reached through the `sqli
 
 | Module | Contents |
 |---|---|
-| `std/http` | `Request`, `Response`, `Header`; `text`, `html` (with a Content-Security-Policy), `json`, `redirect`, `not_found`, `with_header`, `with_cookie` (HttpOnly, Secure, SameSite=Lax); `header`, `text_body`, `form`, `cookies`, `cookie`, `match_path`; `sign`/`verify` (HMAC-signed values), `csrf_token`/`check_csrf`; the client `fetch` and `get_text` (effect `net`; `http://` and `https://`); `request` and `response_text` for tests. |
+| `std/http` | `Request`, `Response`, `Header`; `text`, `html(status, body: Html)` (with a Content-Security-Policy), `json`, `redirect`, `not_found`, `with_header`, `with_cookie` (HttpOnly, Secure, SameSite=Lax); `header`, `text_body`, `form`, `cookies`, `cookie`, `match_path`; `sign`/`verify` (HMAC-signed values), `csrf_token`/`check_csrf`; the client `fetch` and `get_text` (effect `net`; `http://` and `https://`); `request` and `response_text` for tests. |
 | `std/crypto` | `new_key() -> Bytes uses random` (32 random bytes); `derive_key(secret: Bytes, purpose: Text) -> Bytes` (HKDF-SHA-256, a 32-byte key per purpose); `encrypt(key, plaintext: Bytes, context: Text) -> Bytes uses random` (ChaCha20-Poly1305 under a random nonce: nonce, ciphertext and tag); `decrypt(key, sealed, context) -> Option[Bytes]`; `encrypt_text(key, text, context) -> Text uses random` and `decrypt_text(key, token, context) -> Option[Text]` (URL-safe base64 without padding, for cookies and URLs). `context` is authenticated but not stored, so a value encrypted for one use is refused in another. Draft 0.22. |
 | `std/logging` | `enum Level { Debug, Info, Warning, Error }`, `enum Format { Text, Json }`, `type Logger { level, format, fields: List[Field] }`, `type Field { key, value }`; `new(level)` (text format, no fields), `with_field(logger, key, value)` (context added to every line, in order), `with_level`, `parse_level(text) -> Option[Level]` (`debug`, `info`, `warning` or `warn`, `error`, any case), `level_name`, `enabled(logger, level)`; `render(logger, level, message, fields: Map[Text, Text]) -> Text` (the line: the message, then the context fields, then `fields` in key order, as `key=value`, a value quoted as a JSON string when it is empty or holds a space, `=`, `"` or a control character, and control characters in the message escaped; or with `.Json` one object with `level`, `message` and the fields); `write(logger, level, message, fields)` and `debug`, `info`, `warning`, `error(logger, message, fields)` (effect `log`; nothing is written below the logger's level). Draft 0.23. |
 | `std/config` | `type Config { values: Map[Text, Text], origins: Map[Text, Text] }`; `empty`, `from_map(values, origin)`, `parse(text, name) -> Result[Config, Text]`, `load(path) -> Result[Config, Text] uses fs`, `merge(base, top)` (`top` wins), `with_value(config, key, value, origin)`, `environment_name(prefix, key)` (`SHOP` and `server.max-size` give `SHOP_SERVER_MAX_SIZE`), `from_environment(config, prefix) uses env` (replaces each key the configuration already has by its environment variable when that is set and not empty), `has`, `find -> Option[Text]`, `names`, `section(config, prefix)`, `origin(config, key)`; `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool` (`true`/`yes`/`on`/`1`, `false`/`no`/`off`/`0`, any case), `get_list` (split at commas, trimmed), each `-> Result[..., Text]` with an error that names the key and its origin; `encode(config) -> Text`, which `parse` reads back to the same values. The file format: one `key = value` per line, `[section]` headers that prefix the keys (`section.key`), comment lines starting with `#` or `;`, keys of letters, digits, `_`, `-` and `.`; a value is the rest of the line without outer whitespace, or in double quotes with the escapes `\"`, `\\`, `\n`, `\r`, `\t`. A malformed line, a key set twice or an unclosed quote is an error with the file name and line. Draft 0.23. |
 | `std/json` | `enum Json`, `parse`, `encode` (keys sorted), `quote`, `field`, `as_text`, `as_int`, `as_decimal`, `as_bool`, `as_list`, `text_field`, `int_field`, `from_int`. |
 | `std/url` | `percent_encode`, `percent_decode`, `parse_query`, `parse_query_all`, `encode_query`, `path_segments`. |
-| `std/html` | `escape`. |
+| `std/html` | `escape(text) -> Html` (the same as `\(text)` in an `Html` literal), `joined(parts: List[Html], separator: Html) -> Html`. |
 | `std/bytes` | `read_u16_le`, `read_i16_le`, `read_u32_le`, `read_i32_le` (`(data: Bytes, at: Int) -> Int`), `read_ascii(data, at, count) -> Text` (stops at the first zero byte; bytes above 127 become `?`). Reading past the end is R001. |
 | `std/math` | `min`, `max`, `abs` (R002 for the smallest `Int`), `clamp(value, low, high)` (R010 if `low > high`), `isqrt(value)` (largest `r` with `r * r <= value`; R010 for a negative value). |
 | `std/fixed` | 16.16 fixed point (section 7.6): `one`, `from_int`, `floor_int` (the integer part, rounded toward negative infinity; `to_int` is the built-in for `Decimal`), `mul`, `div` (rounds toward zero; R003 for 0), `abs`; `sine(index, count)` and `cosine(index, count)`, the value at angle `2π · index / count` rounded to the nearest unit (computed with 28 fraction bits, so within 0.0003 of a unit from exact; only values that are almost exactly halfway can round the other way), and `sine_table(count)`, `cosine_table(count)` for indexes `0` to `count - 1`. Integer arithmetic only, so every platform computes the same tables. |
@@ -1249,6 +1318,7 @@ Some errors can only be detected while running. A program cannot catch them; the
 | R020 | Shift amount outside 0 to 63 (`shift_left`, `shift_right`) |
 | R021 | `Float` operation without a real result (`sqrt` of a negative number, `ln` of zero, ...) |
 | R022 | A `page` built-in where there is no web page: outside a browser, or `on_event`/`on_timer` in a compiled program (section 21.5) |
+| R023 | A value inserted into a `Path` literal that is not one file name (section 5.7) |
 
 When a runtime error occurs:
 
@@ -1341,6 +1411,8 @@ Rules:
 | E0516 | `try` in a function whose return type cannot carry the failure |
 | E0517 | `try` on a `Result` whose error type does not fit the function's |
 | E0518 | `.Variant` where no type is known from context |
+| E0519 | A `Text` value where `Html`, `Path` or `Sql` is expected (section 5.7) |
+| E0520 | A value other than an `Int` inserted into an `Sql` literal, or a value of a type that cannot be inserted into an `Html` or `Path` literal |
 | E0601 | Imported module not found |
 | E0602 | Invalid module path |
 | E0603 | Import cycle, or the entry file imported |

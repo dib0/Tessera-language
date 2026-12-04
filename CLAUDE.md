@@ -37,7 +37,7 @@ bin/tessera1 test tests/std/math_test.tes  # one std module test
 bin/tessera1 format --check $(git ls-files 'stage1/*.tes' 'std/*.tes' 'examples/*.tes' 'tools/*.tes' | grep -v -e runtime_text -e examples/valid -e examples/invalid)
 ```
 
-Programs shared with the frozen stage 0 (`examples/valid/`, `tests/run/`, `tests/compile_fail/`, `tests/runtime_fail/`, `tools/embed_runtime.tes`) must stay in the syntax stage 0 reads: do not run `format` on them, since the canonical form uses interpolation and `+=`, which stage 0 lacks. `examples/invalid/` holds deliberately wrong programs.
+Programs shared with the frozen stage 0 (`examples/valid/`, `tests/run/`, `tests/compile_fail/`, `tests/runtime_fail/`, `tools/embed_runtime.tes`) must stay in the syntax stage 0 reads: do not run `format` on them, since the canonical form uses interpolation and `+=`, which stage 0 lacks. `tools/embed_runtime.tes` is a stage 0 program only: it passes `Text` paths from its command line to the file functions, which stage 1 refuses since draft 0.27 (E0519), and stage 0 has no `trusted_path`. In the shared tests a file path is a plain literal, which both compilers accept. `examples/invalid/` holds deliberately wrong programs.
 
 Run `./build.sh` before the test suite after any change to `stage1/`, `runtime/` or `std/`; the suite uses `bin/tessera1` and checks that `stage1/runtime_text.tes` is up to date.
 

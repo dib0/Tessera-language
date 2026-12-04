@@ -424,6 +424,22 @@ _ => .UnitV
 }
 
 note "The text of a value as Rust's `{:?}` writes a text: quoted, with escapes for quotes, backslashes and control characters."
+note "The escaping of `\\(value)` in `Html` text (spec section 5.7), as `t_html_escape` in runtime/extra.rs."
+fn html_escaped(text: Text) -> Text {
+var out = ""
+for piece in split(text, "") {
+set out += match piece {
+"&" => "&amp;"
+"<" => "&lt;"
+">" => "&gt;"
+"\"" => "&quot;"
+"'" => "&#39;"
+_ => piece
+}
+}
+out
+}
+
 fn debug_quoted(text: Text) -> Text {
 var out = "\""
 for code in code_points(text) {
@@ -1600,6 +1616,16 @@ _ => if contains(page_builtin_names(), name) { page_builtin(name, a, b, c) } els
 fn pure_builtin(name: Text, a: Value, b: Value, c: Value, d: Value) -> Result[Value, Failure] {
 match name {
 "to_text" => .Ok(.TextV(value_text(a)))
+"trusted_html" => .Ok(a)
+"trusted_path" => .Ok(a)
+"html_escape" => .Ok(.TextV(html_escaped(text_of(a))))
+"path_segment" => {
+let segment = text_of(a)
+if segment == "" or segment == "." or segment == ".." or contains(segment, "/") or contains(segment, "\\") or contains(segment, "\u{0}") {
+return .Error(problem("R023", "\(debug_quoted(segment)) is not one file name, so it cannot be inserted into a path"))
+}
+.Ok(a)
+}
 "length" => .Ok(.IntV(length_of(a)))
 "append" => .Ok(.ListV(list_of(a) + [b]))
 "concat" => .Ok(.ListV(list_of(a) + list_of(b)))

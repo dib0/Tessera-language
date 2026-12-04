@@ -84,9 +84,9 @@ Response { status: status, headers: security_headers() + [Header { name: "conten
 
 pub fn text(status: Int, body: Text) -> Response = response(status, "text/plain; charset=utf-8", body)
 
-note "HTML with a restrictive Content-Security-Policy and framing forbidden; escape user input with `html.escape`."
-pub fn html(status: Int, body: Text) -> Response {
-let base = response(status, "text/html; charset=utf-8", body)
+note "HTML with a restrictive Content-Security-Policy and framing forbidden. `body` is `Html`: write it as a text literal, in which inserted values are escaped."
+pub fn html(status: Int, body: Html) -> Response {
+let base = response(status, "text/html; charset=utf-8", to_text(body))
 base with { headers: base.headers + [Header { name: "content-security-policy", value: "default-src 'self'; frame-ancestors 'none'" }, Header { name: "x-frame-options", value: "DENY" }] }
 }
 

@@ -1,0 +1,7 @@
+// A value inserted into a `Path` literal must be one file name (spec section 5.7).
+
+fn file_in(directory: Path, name: Text) -> Path = "\(directory)/\(name)"
+
+fn main() -> Unit uses io {
+print(to_text(file_in("data", "../secret.txt")))
+}

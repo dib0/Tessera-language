@@ -55,6 +55,9 @@ match ty {
 .Decimal => "TDecimal"
 .Float => "f64"
 .Database => "TDatabase"
+.Html => "Rc<String>"
+.Path => "Rc<String>"
+.Sql => "Rc<String>"
 .Function(params, result, _) => {
 var names: List[Text] = []
 for p in params {
@@ -98,6 +101,9 @@ match te.name {
 "Decimal" => .Decimal
 "Float" => .Float
 "Database" => .Database
+"Html" => .Html
+"Path" => .Path
+"Sql" => .Sql
 "fn" => function_type_simple(te, defs)
 _ => if find_type_def(defs, te.name) != .None { .Named(te.name) } else { .Unknown }
 }
@@ -356,6 +362,9 @@ code(v.gen, "let \(m)v_\(name): \(rust_type(value.ty)) = \(v.text);")
 let usage = scan_expr(value, name)
 let movable = match value.ty {
 .Text => true
+.Html => true
+.Path => true
+.Sql => true
 .List(_) => true
 .Map(_, _) => true
 .Bytes => true
@@ -736,6 +745,9 @@ let b = r.text
 let text = match op {
 .Add => match e.ty {
 .Text => "t_concat(\(a), \(b))"
+.Html => "t_concat(\(a), \(b))"
+.Path => "t_concat(\(a), \(b))"
+.Sql => "t_concat(\(a), \(b))"
 .List(_) => "t_concat_lists(\(a), \(b))"
 .Bytes => "t_concat_lists(\(a), \(b))"
 .Decimal => "tw_dec_add(\(a), \(b), \(loc))"
@@ -1011,9 +1023,16 @@ let loc = location(g, span)
 let text = match name {
 "print" => call_plain("t_print", a)
 "print_error" => call_plain("t_print_error", a)
+"#html_escape" => call_ref("t_html_escape", a)
+"#path_segment" => call_with_location("t_path_segment", a, loc)
+"trusted_html" => "(" + a[0] + ")"
+"trusted_path" => "(" + a[0] + ")"
 "to_text" => match args[0].ty {
 .Bool => call_plain("t_bool_to_text", a)
 .Text => "(" + a[0] + ")"
+.Html => "(" + a[0] + ")"
+.Path => "(" + a[0] + ")"
+.Sql => "(" + a[0] + ")"
 .Decimal => call_plain("tw_dec_to_text", a)
 .Float => call_plain("t_float_to_text", a)
 _ => call_plain("t_int_to_text", a)

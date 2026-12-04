@@ -14,27 +14,27 @@ match e {
 
 fn main() -> Unit uses io, fs, env {
 let arguments = args()
-let data = read_bytes(arguments[0]) else exit_with(2, "cannot read the fixture")
+let data = read_bytes(trusted_path(arguments[0])) else exit_with(2, "cannot read the fixture")
 var sum = 0
 for value in byte_values(data) {
 set sum += value
 }
 let kind = from_bytes(slice(data, 0, 4)) else exit_with(2, "bad magic")
 print("length \(length(data)) kind \(kind) a \(read_i32_le(data, 4)) b \(read_i32_le(data, 8)) sum \(sum) last \(data[length(data) - 1])")
-match read_bytes(arguments[0] + ".missing") {
+match read_bytes(trusted_path(arguments[0]) + ".missing") {
 .Ok(_) => print("missing file was read")
 .Error(e) => print("missing: \(describe(e))")
 }
 var copy = data
 set copy[0] = 0
 set copy[length(copy) - 1] = 128
-match write_bytes(arguments[1], copy) {
+match write_bytes(trusted_path(arguments[1]), copy) {
 .Ok(_) => {}
 .Error(e) => exit_with(2, "write failed: \(describe(e))")
 }
-let back = read_bytes(arguments[1]) else exit_with(2, "cannot read back")
+let back = read_bytes(trusted_path(arguments[1])) else exit_with(2, "cannot read back")
 print("round trip \(if back == copy { "identical" } else { "different" }), original \(if back == data { "same" } else { "unchanged" })")
-match write_bytes(arguments[1] + ".missing-directory/file", data) {
+match write_bytes(trusted_path(arguments[1]) + ".missing-directory/file", data) {
 .Ok(_) => print("wrote into a missing directory")
 .Error(e) => print("write error: \(describe(e))")
 }

@@ -267,7 +267,7 @@ match get(overrides, path) {
 .Some(changed) => return SourceText { text: changed, diagnostics: [] }
 .None => {}
 }
-let text = read_file(path)
+let text = read_file(trusted_path(path))
 if not source.ends_with_text(path, ".json") {
 return SourceText { text: text, diagnostics: [] }
 }
@@ -330,7 +330,7 @@ if source.contains_text(entry_files, file_path) {
 set diagnostics = append(diagnostics, source.error_help("E0603", i.span, "`\(i.path)` is the entry module and cannot be imported", "move the shared code into its own module"))
 continue
 }
-if not file_exists(file_path) and get(overrides, file_path) == .None {
+if not file_exists(trusted_path(file_path)) and get(overrides, file_path) == .None {
 set diagnostics = append(diagnostics, source.error_help("E0601", i.span, "cannot find module `\(i.path)`", "expected the file `\(file_path)`"))
 continue
 }
@@ -493,7 +493,7 @@ fn format_files(paths: List[Text], check: Bool) -> Int uses io, fs {
 var changed = 0
 var failed = false
 for path in paths {
-let text = read_file(path)
+let text = read_file(trusted_path(path))
 match canonical_text(text) {
 .Error(diagnostics) => {
 report_diagnostics(diagnostics, [source.SourceFile { path: path, text: text }], false, "; the file was not formatted")
@@ -505,7 +505,7 @@ set changed += 1
 if check {
 print("would reformat \(path)")
 } else {
-write_file(path, formatted)
+write_file(trusted_path(path), formatted)
 print("formatted \(path)")
 }
 }
@@ -586,7 +586,7 @@ match canonical_text(fixed) {
 set frontend = run_frontend(options.files, false, windows, texts)
 if not options.dry_run {
 for path in keys(texts) {
-write_file(path, value_or(get(texts, path), ""))
+write_file(trusted_path(path), value_or(get(texts, path), ""))
 }
 }
 if options.json {
@@ -676,7 +676,7 @@ if options.ops == "" and options.op == "" {
 print_error("error: `edit` needs `--ops <file.json>` or `--op <json>`")
 return 2
 }
-let ops_text = if options.op != "" { options.op } else if file_exists(options.ops) { read_file(options.ops) } else { "" }
+let ops_text = if options.op != "" { options.op } else if file_exists(trusted_path(options.ops)) { read_file(trusted_path(options.ops)) } else { "" }
 if ops_text == "" {
 print_error("error: cannot read `\(options.ops)`")
 return 2
@@ -732,7 +732,7 @@ if f.changed {
 set changed = append(changed, f.path)
 if not options.dry_run {
 let output = if source.ends_with_text(f.path, ".json") { astjson.file_json(f.items, f.comments, f.file) } else { value_or(get(texts, f.path), "") }
-write_file(f.path, output)
+write_file(trusted_path(f.path), output)
 }
 }
 }
@@ -770,7 +770,7 @@ report_diagnostics(parsed.diagnostics, files, options.json, "")
 return 1
 }
 let output = if command == "ast" { astjson.file_json(parsed.items, parsed.comments, 0) } else { printer.render_file(parsed.items, parsed.comments, 0) }
-if options.output == "" { print(without_final_newline(output)) } else { write_file(options.output, output) }
+if options.output == "" { print(without_final_newline(output)) } else { write_file(trusted_path(options.output), output) }
 0
 }
 
@@ -839,7 +839,7 @@ if not source.ends_with_text(path, ".tes") and not source.ends_with_text(path, "
 print_error("error: `\(path)` is not a Tessera source file (expected the `.tes` extension, or `.json` for a syntax tree)")
 exit(2)
 }
-if not file_exists(path) {
+if not file_exists(trusted_path(path)) {
 print_error("error: cannot read `\(path)`")
 exit(2)
 }
@@ -892,7 +892,7 @@ if command == "test" {
 let base = without_extension(options.files[0])
 let test_binary = if options.output == "" { "\(base).tests" } else { options.output }
 let test_program = executable_name(test_binary, windows)
-write_file("\(test_binary).rs", codegen.generate(frontend.program, paths_of(files), runtime, "tests"))
+write_file(trusted_path("\(test_binary).rs"), codegen.generate(frontend.program, paths_of(files), runtime, "tests"))
 let built = run_rustc(options with { opt: "0" }, [], test_program, "\(test_binary).rs")
 if built != 0 {
 print_error("error: the test program could not be built (status \(built))")
@@ -913,7 +913,7 @@ exit(2)
 let mode = if options.library { "library" } else if options.wasm { "wasm" } else { "program" }
 let rust = codegen.generate(frontend.program, paths_of(files), runtime, mode)
 if command == "emit-rust" {
-if options.output == "" { print(without_final_newline(rust)) } else { write_file(options.output, rust) }
+if options.output == "" { print(without_final_newline(rust)) } else { write_file(trusted_path(options.output), rust) }
 exit(0)
 }
 if options.output == "" {
@@ -922,9 +922,9 @@ exit(2)
 }
 if options.wasm {
 let directory = "\(options.output).build"
-let _ = create_directory(directory)
-write_file("\(directory)/app.rs", rust)
-write_file("\(directory)/wasm.rs", runtime_text.wasm_runtime())
+let _ = create_directory(trusted_path(directory))
+write_file(trusted_path("\(directory)/app.rs"), rust)
+write_file(trusted_path("\(directory)/wasm.rs"), runtime_text.wasm_runtime())
 let wasm_options = options with { opt: if options.opt == "2" { "s" } else { options.opt } }
 let wasm_status = run_rustc(wasm_options, ["--target", "wasm32-unknown-unknown", "--crate-type", "cdylib", "-C", "link-arg=-zstack-size=67108864"], options.output, "\(directory)/wasm.rs")
 if wasm_status != 0 {
@@ -935,9 +935,9 @@ exit(0)
 }
 if options.library {
 let directory = "\(options.output).build"
-let _ = create_directory(directory)
-write_file("\(directory)/app.rs", rust)
-write_file("\(directory)/adapter.rs", runtime_text.adapter_runtime())
+let _ = create_directory(trusted_path(directory))
+write_file(trusted_path("\(directory)/app.rs"), rust)
+write_file(trusted_path("\(directory)/adapter.rs"), runtime_text.adapter_runtime())
 let library_status = run_rustc(options, ["--crate-type", "cdylib", "-C", "panic=unwind"], options.output, "\(directory)/adapter.rs")
 if library_status != 0 {
 print_error("error: internal compiler error: the generated library did not compile (status \(library_status)). This is a bug in the Tessera compiler.")
@@ -946,7 +946,7 @@ exit(3)
 exit(0)
 }
 let rust_path = rust_name(options.output, windows)
-write_file(rust_path, rust)
+write_file(trusted_path(rust_path), rust)
 let status = run_rustc(options, [], executable_name(options.output, windows), rust_path)
 if status == -1 {
 print_error("error: cannot run rustc (install Rust from https://rustup.rs or set TESSERA_RUSTC)")

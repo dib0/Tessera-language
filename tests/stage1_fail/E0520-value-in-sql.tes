@@ -1,0 +1,9 @@
+fn find(db: Database, name: Text) -> Int uses db {
+let rows = db_query(db, "SELECT id FROM users WHERE name = '\(name)'", []) else return 0
+length(rows)
+}
+
+fn main() -> Unit uses io, db {
+let db = db_open(":memory:") else return
+print(to_text(find(db, "ada")))
+}

@@ -1,0 +1,7 @@
+fn main() -> Unit uses io, fs, env {
+let name = args()[0]
+match read_text(name) {
+.Ok(text) => print(text)
+.Error(_) => print("no such file")
+}
+}
