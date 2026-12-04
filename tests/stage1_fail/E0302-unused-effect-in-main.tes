@@ -1,0 +1,2 @@
+// Since draft 0.28 `main` is checked like every other function.
+fn main() -> Unit uses io, fs = print("hello")

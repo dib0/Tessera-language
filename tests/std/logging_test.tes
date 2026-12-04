@@ -1,5 +1,5 @@
 // Tests of std/logging.
-import std/logging
+import std/logging uses log
 
 test "levels filter lines" {
 let logger = logging.new(.Warning)

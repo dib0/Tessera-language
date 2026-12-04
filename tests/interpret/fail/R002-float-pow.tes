@@ -1,3 +1,3 @@
-fn main() -> Unit uses io, env, random {
+fn main() -> Unit uses io {
 print(to_text(pow(10.0, 309.0)))
 }

@@ -1,6 +1,6 @@
 // Lexer: source text to tokens, including significant newlines (spec section 4).
 
-import source uses nothing
+import source
 
 pub enum TokenKind {
 Int

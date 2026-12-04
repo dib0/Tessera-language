@@ -1,5 +1,5 @@
-import billing/money uses nothing
-import billing/tax uses nothing
+import billing/money
+import billing/tax
 
 pub type Line {
 name: Text

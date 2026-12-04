@@ -5,10 +5,10 @@
 // user types -> Rc<T_Name>. Reading a variable clones it (cheap); `set x = f(x, ...)`
 // moves `x` instead when nothing can observe the difference (spec 6.2).
 
-import source uses nothing
-import ast uses nothing
-import parser uses nothing
-import checker uses nothing
+import source
+import ast
+import parser
+import checker
 
 type Gen {
 paths: List[Text]

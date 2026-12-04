@@ -8,7 +8,7 @@ import raycast
 import render
 import art
 import movement
-import play
+import play uses ui, time, audio, fs
 import world
 import demo
 import state

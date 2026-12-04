@@ -92,9 +92,18 @@ fn t_charge(bytes: usize) {
     }
 }
 fn t_env_number(name: &str) -> u64 { std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) }
+// Set on the thread that runs one web request. There the safe setting is the default: without TESSERA_FS_ROOT file access is
+// confined to the working directory, and without TESSERA_NET_ALLOW no host can be reached. `*` in either lifts the limit.
+thread_local! { static T_IN_REQUEST: std::cell::Cell<bool> = std::cell::Cell::new(false); }
+fn t_request_begin() { T_IN_REQUEST.with(|r| r.set(true)); }
+fn t_in_request() -> bool { T_IN_REQUEST.with(|r| r.get()) }
 // TESSERA_FS_ROOT confines file access: paths are relative to it, and absolute paths, `..` and symbolic links leading outside are refused.
 fn t_check_path(path: &str, loc: &str) -> std::path::PathBuf {
-    let root = match std::env::var_os("TESSERA_FS_ROOT") { Some(r) if !r.is_empty() => std::path::PathBuf::from(r), _ => return std::path::PathBuf::from(path) };
+    let root = match std::env::var_os("TESSERA_FS_ROOT") {
+        Some(r) if r == "*" => return std::path::PathBuf::from(path),
+        Some(r) if !r.is_empty() => std::path::PathBuf::from(r),
+        _ => if t_in_request() { std::path::PathBuf::from(".") } else { return std::path::PathBuf::from(path) },
+    };
     let relative = std::path::Path::new(path);
     let plain = relative.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
     if !plain { t_fail("R016", format!("path `{}` is outside the allowed directory", path), loc) }

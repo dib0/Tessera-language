@@ -1,4 +1,4 @@
-import schedule/clock uses nothing
+import schedule/clock
 
 pub type Booking {
 id: Text

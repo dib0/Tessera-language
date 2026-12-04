@@ -81,7 +81,7 @@ Every task has three test sets, kept apart:
 3. **Held-out tests**: `heldout.json`, never shown and never fed back. They are run once on the
    model's final program (whether or not it passed the feedback tests) and give "Passed held-out".
    A held-out set may also hold `policy` checks on the source (`{"file", "contains"}` or
-   `{"file", "absent"}`), for example that an `import ... uses nothing` was not widened.
+   `{"file", "absent"}`), for example that an import was not given a `uses` list.
 
 Expected held-out outputs are written by hand or by small Python oracles from the task text, never by
 running the reference solutions; `dry-run` checks that the two agree (this found one wrong reference

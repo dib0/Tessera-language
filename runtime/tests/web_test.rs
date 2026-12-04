@@ -607,6 +607,45 @@ fn http_client_requests() {
     assert_eq!(allowed.unwrap(), "HTTP/1.1 204 No Content\r\n\r\n");
     assert!(allowed_port.is_ok());
     assert_eq!(denied_port.unwrap_err(), "network access to 127.0.0.1:1 is not allowed");
+
+    // `*` allows every host
+    std::env::set_var("TESSERA_NET_ALLOW", "*");
+    let (port3, _rx3) = one_shot_server(b"HTTP/1.1 204 No Content\r\n\r\n".to_vec());
+    let any = client("GET", &format!("http://127.0.0.1:{}/", port3), &[], b"");
+    std::env::remove_var("TESSERA_NET_ALLOW");
+    assert!(any.is_ok());
+}
+
+// Inside a web request the limits are on without any setting (draft 0.28).
+#[test]
+fn a_request_is_confined_by_default() {
+    let _g = env_lock();
+    std::env::remove_var("TESSERA_FS_ROOT");
+    std::env::remove_var("TESSERA_NET_ALLOW");
+    let outside = (std::panic::catch_unwind(|| { let _ = tw_db_open(txt("/nonexistent-dir/x.db"), "t"); }).is_ok(), client("GET", "http://127.0.0.1:1/", &[], b"").unwrap_err());
+    assert!(outside.0);
+    assert!(outside.1.contains("cannot connect"));
+    let (port, _rx) = one_shot_server(b"HTTP/1.1 204 No Content\r\n\r\n".to_vec());
+    let inside = std::thread::spawn(move || {
+        t_request_begin();
+        let absolute = failure_code(|| tw_db_open(txt("/etc/x.db"), "t"));
+        let up = failure_code(|| tw_db_open(txt("../x.db"), "t"));
+        let memory = tw_db_open(txt(":memory:"), "t").is_ok();
+        let net = client("GET", "http://127.0.0.1:1/", &[], b"").unwrap_err();
+        std::env::set_var("TESSERA_FS_ROOT", "*");
+        std::env::set_var("TESSERA_NET_ALLOW", "*");
+        let lifted = std::panic::catch_unwind(|| { let _ = tw_db_open(txt("/nonexistent-dir/x.db"), "t"); }).is_ok();
+        let reached = client("GET", &format!("http://127.0.0.1:{}/", port), &[], b"").is_ok();
+        std::env::remove_var("TESSERA_FS_ROOT");
+        std::env::remove_var("TESSERA_NET_ALLOW");
+        (absolute, up, memory, net, lifted, reached)
+    }).join().unwrap();
+    assert_eq!(inside.0, "R016");
+    assert_eq!(inside.1, "R016");
+    assert!(inside.2);
+    assert_eq!(inside.3, "network access to 127.0.0.1:1 is not allowed: a web request reaches only the hosts listed in TESSERA_NET_ALLOW");
+    assert!(inside.4);
+    assert!(inside.5);
 }
 
 // ---- 7. wire format, run_request -----------------------------------------------

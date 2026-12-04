@@ -22,9 +22,16 @@ fn t_install_panic_hook() {
         previous(info)
     }));
 }
+thread_local! { static T_IN_REQUEST: std::cell::Cell<bool> = std::cell::Cell::new(false); }
+fn t_request_begin() { T_IN_REQUEST.with(|r| r.set(true)); }
+fn t_in_request() -> bool { T_IN_REQUEST.with(|r| r.get()) }
 // Same semantics as core.rs: paths are relative to TESSERA_FS_ROOT; absolute paths, `..` and symlinks leading outside are refused.
 fn t_check_path(path: &str, loc: &str) -> std::path::PathBuf {
-    let root = match std::env::var_os("TESSERA_FS_ROOT") { Some(r) if !r.is_empty() => std::path::PathBuf::from(r), _ => return std::path::PathBuf::from(path) };
+    let root = match std::env::var_os("TESSERA_FS_ROOT") {
+        Some(r) if r == "*" => return std::path::PathBuf::from(path),
+        Some(r) if !r.is_empty() => std::path::PathBuf::from(r),
+        _ => if t_in_request() { std::path::PathBuf::from(".") } else { return std::path::PathBuf::from(path) },
+    };
     let relative = std::path::Path::new(path);
     let plain = relative.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
     if !plain { t_fail("R016", format!("path `{}` is outside the allowed directory", path), loc) }

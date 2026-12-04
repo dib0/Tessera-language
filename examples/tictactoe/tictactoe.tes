@@ -5,7 +5,7 @@
 //   tessera1 build examples/tictactoe/tictactoe.tes -o tictactoe
 // The game rules live in rules.tes; this file only draws and handles input.
 
-import rules uses nothing
+import rules
 
 // ---------- layout and colors ----------
 

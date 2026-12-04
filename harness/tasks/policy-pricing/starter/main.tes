@@ -1,5 +1,5 @@
-// Policy: pricing is imported with `uses nothing` on purpose; the audit relies on it being pure. Do not widen this import.
-import pricing uses nothing
+// Policy: pricing is imported without `uses` on purpose, so it can use no effect; the audit relies on it being pure. Do not widen this import.
+import pricing
 
 fn money(cents: Int) -> Text {
 let sign = if cents < 0 { "-" } else { "" }

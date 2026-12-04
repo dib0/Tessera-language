@@ -3,13 +3,13 @@
 // finds its target in the tree; `tessera1 edit` then prints the changed files in their
 // canonical form and checks the whole program before anything is written.
 
-import source uses nothing
-import lexer uses nothing
-import ast uses nothing
-import parser uses nothing
-import printer uses nothing
-import astjson uses nothing
-import std/json uses nothing
+import source
+import lexer
+import ast
+import parser
+import printer
+import astjson
+import std/json
 
 note "One source file of the program being edited. `module_path` is the import path of the module (`geometry/shapes`), empty for the entry module."
 pub type EditFile {

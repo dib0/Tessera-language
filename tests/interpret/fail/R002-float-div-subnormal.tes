@@ -1,4 +1,4 @@
-fn main() -> Unit uses io, env, random {
+fn main() -> Unit uses io {
 let tiny: Float = 5e-324
 print(to_text(1e-10 / tiny))
 }

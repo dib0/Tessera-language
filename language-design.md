@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.27. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), and the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.28. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), and the standard module `std/client` of draft 0.28. Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -84,7 +84,7 @@ From draft 0.4 to 0.5:
 | Added | Why |
 |---|---|
 | Modules: `import`, `pub`, qualified names (section 9.5) | Re-use across files with explicit, reviewable dependencies. |
-| Import effect limits (`import json uses nothing`) | A dependency cannot quietly gain new capabilities. |
+| Import effect limits (`import json` allows no effect, `import storage uses fs` only `fs`) | A dependency cannot quietly gain new capabilities. |
 | `file_exists(path)` (effect `fs`) | The compiler reports a missing module as an error instead of crashing. |
 
 From draft 0.5 to 0.6, the two most-requested features from writing the compiler (section 19):
@@ -251,7 +251,7 @@ From draft 0.21 to 0.22, TLS and authenticated encryption:
 
 | Added | Why |
 |---|---|
-| `net_request`, and so `std/http`'s `fetch` and `get_text`, accept `https://` URLs (section 10) | Almost every service a program talks to is only reachable over HTTPS; "use a reverse proxy" is no answer for a client. The runtime speaks TLS 1.3 and checks the server's certificate chain against the system's trusted certificates, its dates and its host name. There is no switch to skip those checks. |
+| `net_request`, and so the client's `fetch` and `get_text` (in `std/http` then, in `std/client` since draft 0.28), accept `https://` URLs (section 10) | Almost every service a program talks to is only reachable over HTTPS; "use a reverse proxy" is no answer for a client. The runtime speaks TLS 1.3 and checks the server's certificate chain against the system's trusted certificates, its dates and its host name. There is no switch to skip those checks. |
 | `app serve --tls-cert FILE --tls-key FILE` (section 9.7) | A web application can serve HTTPS itself, for development or small deployments, without nginx, Apache or IIS in front. |
 | Built-ins `sha512`, `hmac_sha512`, `hkdf_sha256`, `aead_seal`, `aead_open` (section 10) | Key derivation and authenticated encryption, which TLS needs anyway, for programs: encrypted cookies, tokens and files. |
 | `std/crypto`: `new_key`, `derive_key`, `encrypt`, `decrypt`, `encrypt_text`, `decrypt_text` (section 10.1) | The built-ins are primitives a program can misuse (a repeated nonce breaks ChaCha20-Poly1305). The module fixes the one safe combination: a random nonce stored with the ciphertext, and a context that binds a value to its use. |
@@ -353,6 +353,17 @@ Decided against, with the reasons:
 - **`Option[Path]` or `Result` for a bad file name.** A literal has one type, so the check cannot return a different one; R023 stops the request (a 500 with a log entry), which is the fail-safe outcome. A program that wants to answer 404 tests the name first.
 - **Escaping per context** (attribute, URL, script). One escaping that is right in element content and in quoted attribute values; text inside `<script>` or an unquoted attribute is not made safe by any escaping and must not be built from input.
 - **A fix that wraps the value in `trusted_path(...)`.** For a command-line tool that is right, for a request handler it is the hole; the diagnostic names both and leaves the choice to the author.
+
+From draft 0.27 to 0.28, **the safe form is the short form**. Three protections existed but had to be asked for, so a program that said nothing had none of them. In each case the default now is the protection and the wider access is what has to be written.
+
+| Changed | Why |
+|---|---|
+| An import without `uses` allows the module no effect; until now it set no limit. `import storage uses fs` is unchanged. `import x uses nothing` is still read and means the same; the canonical text leaves it out | The limit was opt-in, so the import a model writes first, `import x`, promised nothing. Now it is the strictest promise and also the shortest line (three tokens less than `uses nothing`). A module that needs an effect gets it by a visible `uses` on the import, and E0608 carries that line as a fix. Rejected: keeping `uses nothing` as the only spelling of "no effect" and making the bare form an error, which costs tokens on the most common import. |
+| `main` is no longer exempt from E0302 (an effect declared and never used) | The exemption let the one signature every reviewer reads first overstate what the program can do. Stage 0, frozen, keeps the exemption; no program shared by both compilers relied on it. |
+| In a web request file access is confined to the working directory when `TESSERA_FS_ROOT` is not set, and no host can be reached when `TESSERA_NET_ALLOW` is not set. `*` in either lifts that limit (section 12) | Both switches were off unless the deployment set them, so a handler that was tricked into naming a path or an address had the whole machine. A request handler works on input from strangers; a command-line program works on paths and addresses its user chose, so `main` programs are unchanged. |
+| `std/client` holds the HTTP client: `client.fetch`, `client.get_text`, `client.Response` (were `http.fetch`, `http.get_text`, `http.ClientResponse`) | With the new import rule every web application would have had to write `import std/http uses net` to get `http.text`. A module's limit covers all its public functions, so capabilities that differ belong in different modules. |
+
+Programs that had to change: every bare import of a module with effects (the `fix` command writes the `uses` list), and callers of the three moved names.
 
 ## 4. Source files and lexical structure
 
@@ -930,7 +941,7 @@ fn main() -> Unit uses io, fs, env { ... }
 Rules:
 
 1. A function may only call functions whose effects are all in its own `uses` list (E0301). Effects are checked against signatures, so they are visible and checked at every level, not inferred.
-2. A function other than `main` that declares an effect it never uses is error E0302. Signatures must not overstate what code can do, or reviewers learn to ignore them.
+2. A function that declares an effect it never uses is error E0302. Signatures must not overstate what code can do, or reviewers learn to ignore them. This includes `main` since draft 0.28: its `uses` list is the summary of what the whole program can do.
 3. Unknown effects (E0303) and duplicates (E0304) are errors.
 4. Functions without `uses` are **pure**: same inputs, same output, no observable action. They may still stop with a runtime error (section 12).
 
@@ -1031,7 +1042,7 @@ Shape.Square(side) => square(side)
 
 ```tessera
 // main.tes (the entry file)
-import geometry/shapes uses nothing
+import geometry/shapes
 
 fn main() -> Unit uses io {
 let shape = shapes.Shape.Circle(2)
@@ -1054,7 +1065,7 @@ Rules:
 6. **Every import is used** (E0610), and a local name cannot be the same as an import's name (E0204).
 7. **Only the entry file defines `main`** (E0611).
 8. **Public means complete.** A public function or type cannot mention a private type of its module in its signature or fields (E0609), because other modules could not name that type.
-9. **Effect limits on imports.** `import geometry/shapes uses nothing` promises that no public function of that module uses any effect; `import storage uses fs` allows only `fs`. The compiler checks the promise against the module's signatures (E0608). Because every function declares its effects, this limits everything the module can do, including through its own imports. Imports without `uses` have no limit.
+9. **Effect limits on imports.** Every import limits the effects of the module it names. `import geometry/shapes` promises that no public function of that module uses any effect; `import storage uses fs` allows only `fs`; `import play uses ui, time` allows those two. The compiler checks the promise against the module's signatures (E0608, with the import line that would be accepted as its fix). Because every function declares its effects, this limits everything the module can do, including through its own imports. The limit is on the module, not on the functions the importing file happens to call. `import x uses nothing` is read as `import x`; the canonical text omits it. (Until draft 0.28 an import without `uses` had no limit.)
 
 There is no package manager: imports resolve only to files in the project. Fetching code from elsewhere is a separate supply-chain question (section 18).
 
@@ -1214,7 +1225,8 @@ The runtime has no external dependencies, so SQLite is reached through the `sqli
 
 | Module | Contents |
 |---|---|
-| `std/http` | `Request`, `Response`, `Header`; `text`, `html(status, body: Html)` (with a Content-Security-Policy), `json`, `redirect`, `not_found`, `with_header`, `with_cookie` (HttpOnly, Secure, SameSite=Lax); `header`, `text_body`, `form`, `cookies`, `cookie`, `match_path`; `sign`/`verify` (HMAC-signed values), `csrf_token`/`check_csrf`; the client `fetch` and `get_text` (effect `net`; `http://` and `https://`); `request` and `response_text` for tests. |
+| `std/http` | `Request`, `Response`, `Header`; `text`, `html(status, body: Html)` (with a Content-Security-Policy), `json`, `redirect`, `not_found`, `with_header`, `with_cookie` (HttpOnly, Secure, SameSite=Lax); `header`, `text_body`, `form`, `cookies`, `cookie`, `match_path`; `sign`/`verify` (HMAC-signed values), `csrf_token`/`check_csrf`; `request` and `response_text` for tests. No function of the module has an effect. |
+| `std/client` | The HTTP client (draft 0.28): `type Response { status: Int, headers: Map[Text, Text], body: Bytes }`, `fetch(method, address, headers: List[http.Header], body: Bytes) -> Result[Response, Text] uses net`, `get_text(address) -> Result[Text, Text] uses net`; `http://` and `https://`. Import it with `import std/client uses net`. |
 | `std/crypto` | `new_key() -> Bytes uses random` (32 random bytes); `derive_key(secret: Bytes, purpose: Text) -> Bytes` (HKDF-SHA-256, a 32-byte key per purpose); `encrypt(key, plaintext: Bytes, context: Text) -> Bytes uses random` (ChaCha20-Poly1305 under a random nonce: nonce, ciphertext and tag); `decrypt(key, sealed, context) -> Option[Bytes]`; `encrypt_text(key, text, context) -> Text uses random` and `decrypt_text(key, token, context) -> Option[Text]` (URL-safe base64 without padding, for cookies and URLs). `context` is authenticated but not stored, so a value encrypted for one use is refused in another. Draft 0.22. |
 | `std/logging` | `enum Level { Debug, Info, Warning, Error }`, `enum Format { Text, Json }`, `type Logger { level, format, fields: List[Field] }`, `type Field { key, value }`; `new(level)` (text format, no fields), `with_field(logger, key, value)` (context added to every line, in order), `with_level`, `parse_level(text) -> Option[Level]` (`debug`, `info`, `warning` or `warn`, `error`, any case), `level_name`, `enabled(logger, level)`; `render(logger, level, message, fields: Map[Text, Text]) -> Text` (the line: the message, then the context fields, then `fields` in key order, as `key=value`, a value quoted as a JSON string when it is empty or holds a space, `=`, `"` or a control character, and control characters in the message escaped; or with `.Json` one object with `level`, `message` and the fields); `write(logger, level, message, fields)` and `debug`, `info`, `warning`, `error(logger, message, fields)` (effect `log`; nothing is written below the logger's level). Draft 0.23. |
 | `std/config` | `type Config { values: Map[Text, Text], origins: Map[Text, Text] }`; `empty`, `from_map(values, origin)`, `parse(text, name) -> Result[Config, Text]`, `load(path) -> Result[Config, Text] uses fs`, `merge(base, top)` (`top` wins), `with_value(config, key, value, origin)`, `environment_name(prefix, key)` (`SHOP` and `server.max-size` give `SHOP_SERVER_MAX_SIZE`), `from_environment(config, prefix) uses env` (replaces each key the configuration already has by its environment variable when that is set and not empty), `has`, `find -> Option[Text]`, `names`, `section(config, prefix)`, `origin(config, key)`; `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool` (`true`/`yes`/`on`/`1`, `false`/`no`/`off`/`0`, any case), `get_list` (split at commas, trimmed), each `-> Result[..., Text]` with an error that names the key and its origin; `encode(config) -> Text`, which `parse` reads back to the same values. The file format: one `key = value` per line, `[section]` headers that prefix the keys (`section.key`), comment lines starting with `#` or `;`, keys of letters, digits, `_`, `-` and `.`; a value is the rest of the line without outer whitespace, or in double quotes with the escapes `\"`, `\\`, `\n`, `\r`, `\t`. A malformed line, a key set twice or an unclosed quote is an error with the file name and line. Draft 0.23. |
@@ -1332,7 +1344,9 @@ When a runtime error occurs:
 
 Internally a runtime error unwinds (as a Rust panic with a Tessera payload) to the boundary of the program or request; `exit` unwinds the same way. Nothing in Tessera can observe or stop the unwinding.
 
-**Limits.** Every function entry checks the stack, so deep recursion is R013 instead of a crash. Loops and function entries check the time limit. The memory limit counts the bytes that list, text and map operations allocate during a run or request. The command line uses a 512 MB stack and no time or memory limit unless the environment variables are set; a web request gets a 64 MB stack (`TESSERA_STACK_MB`), 30 seconds and 512 MB by default. `TESSERA_FS_ROOT` makes file paths relative to one directory and refuses absolute paths, `..` and symbolic links leading out; `TESSERA_NET_ALLOW` lists the hosts `net` may reach.
+**Limits.** Every function entry checks the stack, so deep recursion is R013 instead of a crash. Loops and function entries check the time limit. The memory limit counts the bytes that list, text and map operations allocate during a run or request. The command line uses a 512 MB stack and no time or memory limit unless the environment variables are set; a web request gets a 64 MB stack (`TESSERA_STACK_MB`), 30 seconds and 512 MB by default. `TESSERA_FS_ROOT` makes file paths relative to one directory and refuses absolute paths, `..` and symbolic links leading out (R016); `TESSERA_NET_ALLOW` lists the hosts `net` may reach (`host` or `host:port`, separated by commas), and a request to another host returns an error.
+
+**Defaults of the two (draft 0.28).** A web request is confined without any setting: when `TESSERA_FS_ROOT` is not set, the directory is the working directory of the process, and when `TESSERA_NET_ALLOW` is not set, no host is allowed. `TESSERA_FS_ROOT=*` and `TESSERA_NET_ALLOW=*` lift the limit, visibly, in the deployment. A program with `main`, and the `test` declarations of any program, are not confined unless the variables are set: they act for the person who started them. The database file of `db_open` follows the same rule as other files; `:memory:` is always allowed.
 
 Exit code and message format are defined by Tessera, not inherited from the Rust backend.
 
@@ -1420,7 +1434,7 @@ Rules:
 | E0605 | Import after a declaration |
 | E0606 | Unknown module name in a qualified name |
 | E0607 | Private declaration used from another module |
-| E0608 | Module exceeds the effects its import allows |
+| E0608 | Module exceeds the effects its import allows (an import without `uses` allows none) |
 | E0609 | Public declaration exposes a private type |
 | E0610 | Unused import |
 | E0611 | `main` outside the entry file |
@@ -1612,7 +1626,7 @@ Not planned for the POC: concurrency, FFI, `unsafe`, package management (fetchin
 These should be answered by writing real programs, starting with the stage 1 compiler:
 
 1. **Token cost.** Does readable spacing and `uses io` instead of `!{io}` cost meaningfully more tokens with the target tokenizer? Measure on the sample programs and the stage 1 compiler.
-2. **Error on unused effects (E0302).** Helpful or annoying during refactoring?
+2. **Error on unused effects (E0302).** Helpful or annoying during refactoring? *Draft 0.28:* kept, and extended to `main`; the fix is machine-applicable, so the cost during refactoring is one `fix` run.
 3. **Immutable lists.** Is "rebuild with `append`/`replace_at`" acceptable in a real compiler, or is in-place mutation needed? *Draft 0.14:* acceptable for the compiler, not for frame buffers and game state; `set xs[i] = v` and `set r.field = v` change one value of a `var` in place, keeping value semantics.
 4. **Note placement.** Above the declaration (current) or inside it?
 5. **Naming enforcement as error.** Keep unless real programs show friction.

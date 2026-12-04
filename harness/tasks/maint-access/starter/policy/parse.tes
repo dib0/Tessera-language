@@ -1,4 +1,4 @@
-import policy/rules uses nothing
+import policy/rules
 
 pub enum Command {
 Define(rule: rules.Rule)

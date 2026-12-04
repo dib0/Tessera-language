@@ -1,6 +1,6 @@
 // Entry module: uses two imported modules through qualified names.
 import geometry/shapes uses nothing
-import text/report uses nothing
+import text/report
 
 fn main() -> Unit uses io {
 let all = [shapes.Shape.Circle(2), shapes.Shape.Square(3), shapes.unit_square()]

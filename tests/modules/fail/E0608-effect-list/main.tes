@@ -1,0 +1,3 @@
+import store uses io
+
+fn main() -> Unit uses io, fs = store.save("hello")

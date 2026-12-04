@@ -6,7 +6,7 @@
 // among them Claude's structured outputs, accept no recursion: `depth` > 0 unrolls the
 // schema into levels (`expr_0`, `expr_1`, ...) whose last level has only leaf expressions.
 
-import edit uses nothing
+import edit
 
 fn q(text: Text) -> Text = "\"\(text)\""
 

@@ -1,5 +1,5 @@
-import schedule/clock uses nothing
-import schedule/rooms uses nothing
+import schedule/clock
+import schedule/rooms
 
 fn valid_name(name: Text) -> Bool = length(name) > 0 and not contains(name, " ")
 

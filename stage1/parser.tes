@@ -1,9 +1,9 @@
 // Recursive-descent parser (spec section 15). A syntax error stops the current
 // declaration; parsing resumes at the next top-level `fn`, `type`, `enum` or `note`.
 
-import source uses nothing
-import lexer uses nothing
-import ast uses nothing
+import source
+import lexer
+import ast
 
 type Parser {
 tokens: List[lexer.Token]
@@ -300,10 +300,8 @@ set segments = append(segments, segment.name)
 set last_span = segment.span
 set p = segment.parser
 }
-var limited = false
 var allowed: List[Text] = []
 if at(p, .Uses) {
-set limited = true
 set p = advance(p)
 if current(p).kind == .Ident and current(p).text == "nothing" {
 set last_span = current_span(p)
@@ -327,7 +325,7 @@ set more = false
 }
 }
 let count = length(segments)
-let import_decl = ast.Import { path: join(segments, "/"), alias: segments[count - 1], span: source.span_to(keyword_span, last_span), limited: limited, allowed: allowed }
+let import_decl = ast.Import { path: join(segments, "/"), alias: segments[count - 1], span: source.span_to(keyword_span, last_span), allowed: allowed }
 ItemResult { parser: end_of_line(p, "an import"), item: .ImportItem(import_decl) }
 }
 

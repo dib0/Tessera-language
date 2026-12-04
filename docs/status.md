@@ -219,3 +219,14 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
 | Programs that had to change | `stage1/main.tes` (19 `trusted_path`), `examples/tesseradoom` (5 `trusted_path`, one function now returns `Path`), `tests/stage1_host/files.tes`, `tests/web/app.tes`, `tests/stage1_run/std_modules.tes`, `std/config.tes`, `std/http.tes`, `std/html.tes` |
 | `harness.py dry-run --variants baseline` | all 25 reference solutions pass with the updated reference; no real run was made, so the effect on what a model writes is not measured |
 
+
+## Draft 0.28: the safe form is the short form
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
+
+| | Result |
+|---|---|
+| Rules | an import without `uses` allows no effect (E0608 with the import line as its fix); `main` is checked for unused effects (E0302); a web request is confined to the working directory and reaches no host unless `TESSERA_FS_ROOT` / `TESSERA_NET_ALLOW` say otherwise; the HTTP client moved from `std/http` to `std/client` |
+| New tests | `tests/modules/fail/E0608-effect-list`, `tests/stage1_fail/E0302-unused-effect-in-main.tes`, `tests/std/client_test.tes`, `a_request_is_confined_by_default` in `runtime/tests/web_test.rs` |
+| Programs that had to change | imports of modules with effects in `examples/tesseradoom` (3) and five tests; no `main` in the repository declared an unused effect. The 26 `uses nothing` in `stage1/`, the examples, the tests and the harness tasks were removed, which the old seed also accepts, so one seed regeneration was enough |
+| Harness | `policy-pricing` now checks for the line `import pricing` instead of `import pricing uses nothing`; results of that task before and after are not comparable on the policy check |

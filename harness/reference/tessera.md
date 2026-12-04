@@ -1,6 +1,6 @@
 # Tessera language reference
 
-Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.27 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
+Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.28 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
 
 ## Program structure
 
@@ -79,7 +79,7 @@ let squared = square(x)
 | `random` | `random_int`, `random_bytes`, `password_hash` |
 | `log` | `log` |
 | `db` | `db_open`, `db_query`, `db_execute` (SQLite) |
-| `net` | `net_request` and the `std/http` client |
+| `net` | `net_request` and `std/client` |
 | `ui` | one window: drawing and events (see Windows) |
 | `audio` | `play_sound` |
 
@@ -382,7 +382,7 @@ pub fn shifted(p: Point, dx: Int) -> Point = p with { x: p.x + dx }
 
 ```tessera
 // main.tes
-import geometry/shapes uses nothing
+import geometry/shapes
 
 fn main() -> Unit uses io {
 let p = shapes.shifted(shapes.Point { x: 1, y: 2 }, 3)
@@ -394,14 +394,14 @@ print("\(p.x)")
 - Declarations are private unless marked `pub`. A public function or type may not mention a private type.
 - `import a/b` makes the module available as `b`; every use is qualified: `b.f(x)`, `b.Type`, `b.Type.Variant(1)`, also in types and patterns. There are no aliases, so a local name cannot be the same as an imported module's name (`let keys = ...` next to `import std/keys` is E0204).
 - Imports come first, every import must be used, and modules cannot import each other in a cycle.
-- `import a/b uses nothing` (or `uses fs`, ...) promises that the module's public functions use no other effects; the compiler checks it.
+- An import allows the module no effects: `import a/b` is accepted only when no public function of `a/b` has a `uses`. For a module with effects, list all of them on the import: `import storage uses fs`, `import std/logging uses log`. Otherwise E0608, whose `fix:` line shows the import to write.
 - Only the entry file is given to the compiler; imported modules are found automatically.
 
 Error messages belong on standard error: `exit_with(1, "error: \(reason)")` reports and stops in one call, and its type `Never` fits anywhere, for example as a `match` arm that has no value to produce.
 
 ## Standard modules
 
-`import std/json` (also `std/url`, `std/html`, `std/http`) and use names through the last path segment: `json.parse(text)`.
+`import std/json` (also `std/url`, `std/html`, `std/http`) and use names through the last path segment: `json.parse(text)`. The standard modules with effects need them on the import: `import std/logging uses log`, `import std/config uses fs, env`, `import std/crypto uses random`, `import std/sound uses audio`, `import std/client uses net`. All others, `std/http` included, are imported without `uses`.
 
 - `std/json`: `enum Json { Null, Bool(value), Number(value: Decimal), String(value), Array(items), Object(fields: Map[Text, Json]) }`; `parse(text) -> Result[Json, Text]`, `encode(json) -> Text`, `field(json, name) -> Option[Json]`, `as_text`, `as_int`, `as_decimal`, `as_bool` (each `-> Option[...]`), `as_list(json) -> List[Json]`, `text_field(json, name)`, `int_field(json, name)`.
 - `std/url`: `percent_encode`, `percent_decode -> Option[Text]`, `parse_query(text) -> Map[Text, Text]`, `path_segments(path) -> List[Text]`.
@@ -420,8 +420,9 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 - `std/crypto`: `encrypt(key, plaintext: Bytes, context: Text) -> Bytes` and `encrypt_text(key, text, context) -> Text` (`uses random`; random nonce included), `decrypt(key, sealed, context) -> Option[Bytes]`, `decrypt_text(key, token, context) -> Option[Text]` (`.None` if changed or the context differs), `new_key() -> Bytes uses random`, `derive_key(secret: Bytes, purpose: Text) -> Bytes` (32 bytes). Use it for encrypted cookies and tokens; `http.sign` only protects against changes.
 - `std/logging`: `Logger` is a value, passed to the functions that log: `let logger = logging.with_field(logging.new(.Info), "request", id)`, then `logging.info(logger, "saved", ["item": name])` (also `debug`, `warning`, `error`; the last argument is a `Map[Text, Text]`, `[:]` for none; `uses log`). Writes `[info] saved request=7f3a item=lamp`, values quoted and escaped. `Level` is `.Debug`, `.Info`, `.Warning`, `.Error`; `parse_level(text) -> Option[Level]`, `enabled(logger, level)`, `with_level`; `logger with { format: .Json }` for JSON lines; `render(logger, level, message, fields) -> Text` gives the line without writing it.
 - `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path: Path) -> Result[Config, Text]` (`uses fs`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
+- `std/client`: the HTTP client, `client.get_text(address) -> Result[Text, Text]` and `client.fetch(method, address, headers: List[http.Header], body: Bytes) -> Result[client.Response, Text]` (`status`, `headers`, `body: Bytes`), both `uses net`, for `http://` and `https://`.
 - `std/http`: a web application has `fn handle(request: http.Request) -> http.Response` instead of `main` (no `io`). `Request` has `method` (`"GET"`), `path` (decoded), `query: Map[Text, Text]`, `headers: Map[Text, Text]` (lowercase names), `body: Bytes`. Responses: `http.text(status, body)`, `http.html(status, body: Html)`, `http.json(status, body)`, `http.redirect(location)`, `http.not_found()`, `http.bytes_response(status, content_type, body)`; `http.match_path("/items/:id", request.path) -> Option[Map[Text, Text]]`, `http.form(request)`, `http.cookie(request, name)`, `http.with_header(response, name, value)`, `http.with_cookie(response, name, value, max_age)`, `http.header(request, name) -> Option[Text]`, `http.text_body(request)`, `http.cookies(request)`, `http.sign(secret, value)`/`http.verify(secret, signed) -> Option[Text]`, `http.csrf_token(secret, session_id)`/`http.check_csrf(secret, session_id, token)`. Client (`uses net`, `http://` and `https://`; TLS 1.3, certificates always checked): `http.get_text(url) -> Result[Text, Text]`, `http.fetch(method, url, headers, body)`. In tests: `http.request(method, target, body)` and `http.response_text(response)`.
-- A web application is built with `tessera1 build app.tes -o app` and runs as CGI, as a server (`app serve --port 8080`, HTTPS with `--tls-cert cert.pem --tls-key key.pem`), FastCGI (`app fastcgi --port N`) or once (`app request GET /path`); `--library` builds a module for nginx, Apache or IIS. A runtime error in a request gives that request a 500.
+- A web application is built with `tessera1 build app.tes -o app` and runs as CGI, as a server (`app serve --port 8080`, HTTPS with `--tls-cert cert.pem --tls-key key.pem`), FastCGI (`app fastcgi --port N`) or once (`app request GET /path`); `--library` builds a module for nginx, Apache or IIS. A runtime error in a request gives that request a 500. In a request, files are reached only below the working directory (a relative path without `..`; otherwise R016) and `net` reaches only the hosts listed in the environment variable `TESSERA_NET_ALLOW`; `TESSERA_FS_ROOT` names another directory.
 
 Tests: `test "name" { assert(condition) }` at the top level of a file, run with `tessera1 test file.tes` (each test on its own thread; every effect except `ui`). `build` ignores tests.
 

@@ -1,5 +1,5 @@
 // Tests of std/sound. The WAV files are built byte by byte here.
-import std/sound
+import std/sound uses audio
 
 fn le16(n: Int) -> List[Int] = [n % 256, n / 256 % 256]
 

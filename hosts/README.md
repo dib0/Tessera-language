@@ -392,6 +392,11 @@ strings UTF-8.
   `TESSERA_TIME_LIMIT_MS`, `TESSERA_MEMORY_LIMIT_MB`, `TESSERA_STACK_MB`,
   `TESSERA_MAX_BODY_MB`, `TESSERA_FS_ROOT` (file access confined to this
   directory), `TESSERA_NET_ALLOW` (allowed outgoing network destinations).
+  Since draft 0.28 the last two are on without being set: a request reaches
+  files only below the working directory of the process, which for a native
+  module is the web server's and seldom what the application wants, so set
+  `TESSERA_FS_ROOT`; and it reaches no host until `TESSERA_NET_ALLOW` lists
+  it (`api.example.org,10.0.0.5:8080`). `*` as the value lifts either limit.
   Set them with `TesseraEnv` (Apache), `tessera_env` (nginx), app pool
   `environmentVariables` (IIS), `<environmentVariables>` (HttpPlatformHandler)
   or the process environment (CGI/FastCGI/HTTP). In a native module they are

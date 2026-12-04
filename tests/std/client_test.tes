@@ -1,0 +1,16 @@
+import std/client uses net
+import std/http
+
+test "an address that is not http or https is refused before any connection" {
+match client.get_text("ftp://example.invalid/file") {
+.Ok(text) => assert(false)
+.Error(reason) => assert(length(reason) > 0)
+}
+}
+
+test "a header line cannot carry a line break" {
+match client.fetch("GET", "http://example.invalid/", [http.Header { name: "x", value: "a\u{d}\nb: c" }], to_bytes("")) {
+.Ok(response) => assert(false)
+.Error(reason) => assert(contains(reason, "invalid header line"))
+}
+}

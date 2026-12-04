@@ -1,4 +1,4 @@
-import billing/money uses nothing
+import billing/money
 
 pub enum Category {
 Food

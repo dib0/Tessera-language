@@ -1,6 +1,6 @@
-import billing/money uses nothing
-import billing/tax uses nothing
-import billing/invoice uses nothing
+import billing/money
+import billing/tax
+import billing/invoice
 
 fn discount_percent(argument: Text) -> Option[Int] {
 if not starts_with(argument, "discount:") {

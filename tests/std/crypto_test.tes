@@ -1,5 +1,5 @@
 // Tests of std/crypto.
-import std/crypto
+import std/crypto uses random
 
 fn key() -> Bytes = crypto.derive_key(to_bytes("a long master secret for the tests"), "tests")
 

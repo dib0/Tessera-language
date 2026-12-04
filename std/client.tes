@@ -1,0 +1,46 @@
+// std/client: the HTTP client (draft 0.28; in `std/http` until then). It is a module of its
+// own so that a web application can import `std/http` without allowing the `net` effect.
+
+import std/http
+
+pub type Response {
+status: Int
+headers: Map[Text, Text]
+body: Bytes
+}
+
+fn find_header_end(data: Bytes) -> Option[Int] {
+if length(data) < 4 {
+return .None
+}
+for index in range(0, length(data) - 3) {
+if data[index] == 13 and data[index + 1] == 10 and data[index + 2] == 13 and data[index + 3] == 10 {
+return .Some(index)
+}
+}
+.None
+}
+
+pub fn fetch(method: Text, address: Text, headers: List[http.Header], body: Bytes) -> Result[Response, Text] uses net {
+var lines: List[Text] = []
+for h in headers {
+set lines += ["\(h.name): \(h.value)"]
+}
+let raw = try net_request(method, address, lines, body)
+let end = find_header_end(raw) else return .Error("malformed response")
+let head = value_or(from_bytes(slice(raw, 0, end)), "")
+let head_lines = split(head, "\u{d}\n")
+let status_parts = split(head_lines[0], " ")
+let status = if length(status_parts) > 1 { value_or(parse_int(status_parts[1]), 0) } else { 0 }
+var found: Map[Text, Text] = [:]
+for line in slice(head_lines, 1, length(head_lines)) {
+let position = index_of(line, ":") else continue
+set found = put(found, to_lower(trim(slice_text(line, 0, position))), trim(slice_text(line, position + 1, length(line))))
+}
+.Ok(Response { status: status, headers: found, body: slice(raw, end + 4, length(raw)) })
+}
+
+pub fn get_text(address: Text) -> Result[Text, Text] uses net {
+let r = try fetch("GET", address, [], to_bytes(""))
+.Ok(value_or(from_bytes(r.body), ""))
+}

@@ -2,9 +2,9 @@
 // program. Parsing the output gives the same tree again, so text and tree carry the same
 // program; `format`, `render` and the edit operations all write through this module.
 
-import source uses nothing
-import lexer uses nothing
-import ast uses nothing
+import source
+import lexer
+import ast
 
 note "One output line. `anchor` is the source line the printed line comes from (0 for none); comments of the printed file that stand before that line are placed above it. `top` marks the first line of a top-level declaration, where blank lines around comments are kept."
 pub type Line {
@@ -675,11 +675,10 @@ concat(notes_lines(p, f.notes), body)
 }
 
 pub fn import_text(i: ast.Import) -> Text {
-if not i.limited {
+if length(i.allowed) == 0 {
 return "import \(i.path)"
 }
-let allowed = if length(i.allowed) == 0 { "nothing" } else { join(i.allowed, ", ") }
-"import \(i.path) uses \(allowed)"
+"import \(i.path) uses \(join(i.allowed, ", "))"
 }
 
 pub fn print_item(p: Printer, item: ast.Item) -> List[Line] {

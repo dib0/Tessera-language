@@ -5,9 +5,9 @@
 // operator can raise is checked here first, so that it carries the program's location and not the
 // interpreter's.
 
-import source uses nothing
-import ast uses nothing
-import checker uses nothing
+import source
+import ast
+import checker
 
 note "A value at run time. `Option` and `Result` are `VariantV` with the type name `Option` or `Result`; a record keeps its fields in declaration order; a map is keyed by `Int` or by `Text`; a function value is the canonical name of a function, or `#` and the name of a built-in."
 enum Value {

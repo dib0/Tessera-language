@@ -80,7 +80,7 @@
   "policy": [
     {
       "file": "main.tes",
-      "contains": "import pricing uses nothing"
+      "contains": "import pricing\n"
     },
     {
       "file": "pricing.tes",

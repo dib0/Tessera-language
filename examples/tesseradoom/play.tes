@@ -9,7 +9,7 @@ import std/keys
 import std/math
 import std/palette
 import std/raster
-import std/sound
+import std/sound uses audio
 import art
 import combat
 import geometry

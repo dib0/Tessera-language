@@ -1,5 +1,5 @@
-import policy/rules uses nothing
-import policy/parse uses nothing
+import policy/rules
+import policy/parse
 
 note "All rules and memberships are collected first, so a check sees every rule and membership given anywhere in the arguments; checks are answered in argument order."
 fn main() -> Unit uses io, env {

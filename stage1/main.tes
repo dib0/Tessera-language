@@ -1,18 +1,18 @@
 // Command-line driver of the stage 1 compiler (the Tessera compiler written in Tessera).
 
-import source uses nothing
-import lexer uses nothing
-import ast uses nothing
-import parser uses nothing
-import checker uses nothing
-import codegen uses nothing
-import printer uses nothing
-import astjson uses nothing
-import edit uses nothing
-import grammar uses nothing
+import source
+import lexer
+import ast
+import parser
+import checker
+import codegen
+import printer
+import astjson
+import edit
+import grammar
 import interp uses io, env, time, random, log, page
-import std/json uses nothing
-import runtime_text uses nothing
+import std/json
+import runtime_text
 
 fn usage() -> Text {
 join(["Tessera stage 1 compiler (written in Tessera)", "", "Usage:", "  tessera1 check <files...> [--json]           Check for errors without generating code", "  tessera1 build <files...> -o <output>        Compile to a native executable", "        [--opt 0|1|2|3]                         (the generated Rust is kept as <output>.rs)", "        [--library]                             A web application as a shared library for the", "                                                nginx, Apache and IIS modules (see hosts/README.md)", "        [--wasm]                                A WebAssembly module for browser/tessera.js (spec", "                                                section 21.3; needs the wasm32-unknown-unknown target)", "  tessera1 test <files...>                     Run the `test` declarations of the entry module", "  tessera1 interpret <files...> [-- <args>]    Run `main` without compiling it (spec section 21);", "        [--handler <fn>]                        the effects io, env, time, random and log", "  tessera1 format <files...> [--check]         Rewrite files in their canonical form", "  tessera1 ast <file.tes>                      Write the syntax tree as JSON (spec section 20.1)", "  tessera1 render <file.json> [-o <file.tes>]  Write the canonical text of a JSON syntax tree", "  tessera1 fix <files...> [--dry-run] [--json] Apply the fixes the diagnostics carry (spec section 20.4)", "  tessera1 grammar [--format <f>] [--depth N]  Export the grammar (spec section 20.3): `gbnf` (the", "                                                text), `ast-schema` (JSON trees; `--depth N` unrolls", "                                                it for decoders without recursion), `edit-schema`", "  tessera1 edit <files...> --ops <ops.json>    Apply edit operations (spec section 20.2); the", "        [--op <json>] [--dry-run] [--json]      program is checked before any file is written", "  tessera1 emit-rust <files...> [-o <file.rs>] Write the generated Rust code", "  tessera1 notes <files...>                    Export notes as JSON", "", "Every command that reads source files also accepts a JSON syntax tree (`.json`).", "The first file is the entry module (with `main`, or `handle` for a web application);", "imported modules are found relative to its directory; `std/...` modules are built in.", "A web application built as an executable runs as CGI, `app serve --port N`,", "`app fastcgi --port N` or `app request GET /path`.", "Further files given on the command line are part of the entry module.", "Exit codes: 0 ok, 1 compile errors, 2 usage error, 3 Rust backend failure.", "On Windows an output name without an extension is written with `.exe` added.", "Set TESSERA_RUSTC to choose the rustc binary."], "\n")
@@ -204,6 +204,9 @@ note "The source of a standard module (embedded in the compiler), or empty text.
 fn standard_module(path: Text) -> Text {
 if path == "std/http" {
 return runtime_text.std_http()
+}
+if path == "std/client" {
+return runtime_text.std_client()
 }
 if path == "std/crypto" {
 return runtime_text.std_crypto()

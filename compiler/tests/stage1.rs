@@ -419,13 +419,16 @@ fn web_application_runs_in_every_host() {
     let _ = std::fs::remove_file(&db);
     let app = root().join("tests/web/app.tes");
     check_build(Command::new(stage1()).arg("build").arg(&app).arg("-o").arg(&exe).arg("--opt").arg("0").output().unwrap(), "building the web application");
-    let run = |args: &[&str]| Command::new(&exe).args(args).env("APP_DB", &db).output().unwrap();
+    // A request reaches files only below the working directory unless TESSERA_FS_ROOT names another one (draft 0.28).
+    let run = |args: &[&str]| Command::new(&exe).args(args).env("TESSERA_FS_ROOT", &dir).env("APP_DB", "web_app.db").output().unwrap();
     let text = |out: &std::process::Output| String::from_utf8_lossy(&out.stdout).to_string();
 
     let home = run(&["request", "GET", "/?name=<b>"]);
     assert!(text(&home).starts_with("HTTP/1.1 200") && text(&home).contains("&lt;b&gt;") && text(&home).contains("content-security-policy"), "{}", text(&home));
     let post = run(&["request", "POST", "/items", "-H", "content-type: application/x-www-form-urlencoded", "--body", "name=Ada"]);
     assert!(text(&post).starts_with("HTTP/1.1 303"), "{}", text(&post));
+    let outside = Command::new(&exe).args(["request", "GET", "/items"]).env_remove("TESSERA_FS_ROOT").env("APP_DB", &db).output().unwrap();
+    assert!(text(&outside).starts_with("HTTP/1.1 500") && String::from_utf8_lossy(&outside.stderr).contains("R016"), "an absolute path in a request must be refused by default: {}", text(&outside));
     let list = run(&["request", "GET", "/items"]);
     assert!(text(&list).contains("[{\"id\":\"1\",\"name\":\"Ada\"}]"), "{}", text(&list));
     let fail = run(&["request", "GET", "/fail"]);

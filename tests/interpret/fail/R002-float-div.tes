@@ -1,4 +1,4 @@
-fn main() -> Unit uses io, env, random {
+fn main() -> Unit uses io {
 let huge: Float = 9e307
 print(to_text(huge / 0.4))
 }

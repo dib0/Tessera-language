@@ -1,8 +1,8 @@
 // Name resolution, type checking and effect checking (spec sections 5 to 10).
 // Produces a copy of the program in which every expression carries its type.
 
-import source uses nothing
-import ast uses nothing
+import source
+import ast
 
 pub type FieldType {
 name: Text
@@ -1004,19 +1004,24 @@ set c = exposure_error(c, def.span, "type", short, private_types_in(c, f.ty, m.p
 }
 for m in modules {
 for i in imports_of(m) {
-if i.limited {
 let imported_prefix = ast.module_prefix(i.path)
+var missing: List[Text] = []
+var where: List[Text] = []
 for s in c.functions {
 if s.prefix == imported_prefix and s.public {
 for effect in s.effects {
-if not source.contains_text(i.allowed, effect) {
-let allowed_text = if length(i.allowed) == 0 { "nothing" } else { join(i.allowed, ", ") }
-let d = source.error_help("E0608", i.span, "module `\(i.path)` can use effect `\(effect)` (in `\(slice_name(s.name, imported_prefix))`), but this import allows only: \(allowed_text)", "allow the effect in the `uses` list of the import, or change the module")
-set c = report(c, d)
+if not source.contains_text(i.allowed, effect) and not source.contains_text(missing, effect) {
+set missing = append(missing, effect)
+set where = append(where, "`\(effect)` (in `\(slice_name(s.name, imported_prefix))`)")
 }
 }
 }
 }
+if length(missing) > 0 {
+let allowed_text = if length(i.allowed) == 0 { "allows no effects" } else { "allows only: \(join(i.allowed, ", "))" }
+let wanted = "import \(i.path) uses \(join(i.allowed + missing, ", "))"
+let d = source.error_help("E0608", i.span, "module `\(i.path)` uses \(join(where, ", ")), but this import \(allowed_text)", "an import without `uses` promises that the module uses no effect; write `\(wanted)` if the module is meant to have that access, or change the module")
+set c = report(c, source.with_fix(d, "allow \(join(missing, ", ")) in the import", [source.replace_span(i.span, wanted)]))
 }
 }
 }
@@ -1150,12 +1155,10 @@ match result_expr {
 set c = report(c, d with { label: "this is `\(ast.type_text(body_type))`" })
 }
 set c = pop_scope(c, 0)
-if f.name != "main" {
 for effect in f.effects {
 if source.contains_text(signature.effects, effect.name) and not source.contains_text(c.used_effects, effect.name) {
 let d = source.error_help("E0302", effect.span, "function `\(f.name)` declares effect `\(effect.name)` but never uses it", "remove `\(effect.name)` from the `uses` list so the signature does not overstate what the function can do")
 set c = report(c, source.with_fix(d, "remove `\(effect.name)` from the signature", [remove_effect_edit(f, effect)]))
-}
 }
 }
 Checked { checker: c, expr: body.expr }
@@ -3054,4 +3057,4 @@ if common == "" { name } else { common }
 }
 
 note "Every standard module, for the help of E0601 and the import fix of E0606. Keep it in step with `standard_module` in main.tes; compiler/tests/stage1.rs checks that the help names every file in std/."
-pub fn standard_module_names() -> List[Text] = ["std/bytes", "std/config", "std/crypto", "std/fixed", "std/html", "std/http", "std/json", "std/keys", "std/logging", "std/math", "std/palette", "std/plane", "std/ppm", "std/raster", "std/rng", "std/sound", "std/url"]
+pub fn standard_module_names() -> List[Text] = ["std/bytes", "std/client", "std/config", "std/crypto", "std/fixed", "std/html", "std/http", "std/json", "std/keys", "std/logging", "std/math", "std/palette", "std/plane", "std/ppm", "std/raster", "std/rng", "std/sound", "std/url"]

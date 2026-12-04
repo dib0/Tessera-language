@@ -1,6 +1,6 @@
-import billing/money uses nothing
-import billing/tax uses nothing
-import billing/invoice uses nothing
+import billing/money
+import billing/tax
+import billing/invoice
 
 fn main() -> Unit uses io, env {
 var lines: List[invoice.Line] = []

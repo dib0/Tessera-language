@@ -7,7 +7,7 @@ The files in `std/` are modules, not programs: `tessera1 check std/json.tes` rep
 | File | Compiles | Tested by | Effects | Status and reason |
 |---|---|---|---|---|
 | `std/html.tes` | yes | `tests/stage1_run/std_modules.tes`, `tests/web/app.tes` | none | Working. `escape` only. |
-| `std/http.tes` | yes | `tests/web/app.tes` (CGI, servers, host modules, `test` declarations), `tests/stage1_fail/E0213-*` | `net` (`fetch`, `get_text`); rest pure | Working. HTTP client is plain HTTP (no TLS), a documented interim choice of draft 0.13. |
+| `std/http.tes` | yes | `tests/web/app.tes` (CGI, servers, host modules, `test` declarations), `tests/stage1_fail/E0213-*` | none | Working. The HTTP client moved to `std/client` in draft 0.28 (`tests/std/client_test.tes`; effect `net`). |
 | `std/json.tes` | yes | `tests/stage1_run/std_modules.tes`, harness task `json-total` | none | Working. Numbers are `Decimal`. |
 | `std/url.tes` | yes | `tests/stage1_run/std_modules.tes` | none | Working. |
 

@@ -4,11 +4,11 @@
 // its operator, and a block lists its final value as its last statement. Comments travel
 // with the node they stand above, so text -> JSON -> text gives the canonical text again.
 
-import source uses nothing
-import lexer uses nothing
-import ast uses nothing
-import printer uses nothing
-import std/json uses nothing
+import source
+import lexer
+import ast
+import printer
+import std/json
 
 // ---------- writing ----------
 
@@ -309,7 +309,7 @@ object(item_marker(p, e.notes, e.name_span), fields)
 }
 .ImportItem(i) => {
 var fields = [key("kind", str("import")), key("path", str(i.path))]
-if i.limited {
+if length(i.allowed) > 0 {
 set fields = append(fields, key("uses", texts(i.allowed)))
 }
 object(item_marker(p, [], i.span), fields)
@@ -1074,8 +1074,7 @@ ItemRead { r: q, item: .EnumItem(ast.EnumDecl { notes: notes, public: public, na
 "import" => {
 let module_path = text_of(r, j, "path", path)
 let segments = source.split_on(module_path, 47)
-let limited = has(j, "uses")
-let import_decl = ast.Import { path: module_path, alias: segments[length(segments) - 1], span: span, limited: limited, allowed: texts_of(j, "uses") }
+let import_decl = ast.Import { path: module_path, alias: segments[length(segments) - 1], span: span, allowed: if has(j, "uses") { texts_of(j, "uses") } else { [] } }
 ItemRead { r: require_text(r, j, "path", path), item: .ImportItem(import_decl) }
 }
 "test" => {

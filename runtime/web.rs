@@ -1203,9 +1203,12 @@ fn tw_http_client(method: &str, url: &str, header_lines: &[Rc<String>], body: &[
     let host_lower = host.to_ascii_lowercase();
     let host_shown = if host_lower.contains(':') { format!("[{}]", host_lower) } else { host_lower.clone() };
     let host_port = format!("{}:{}", host_shown, port);
-    if let Ok(allow) = std::env::var("TESSERA_NET_ALLOW") {
-        let ok = allow.split(',').map(|e| e.trim().to_ascii_lowercase()).any(|e| !e.is_empty() && (e == host_lower || e == host_shown || e == host_port));
-        if !ok { return Err(format!("network access to {} is not allowed", host_port)); }
+    match std::env::var("TESSERA_NET_ALLOW") {
+        Ok(allow) => {
+            let ok = allow.split(',').map(|e| e.trim().to_ascii_lowercase()).any(|e| !e.is_empty() && (e == "*" || e == host_lower || e == host_shown || e == host_port));
+            if !ok { return Err(format!("network access to {} is not allowed", host_port)); }
+        }
+        Err(_) => if t_in_request() { return Err(format!("network access to {} is not allowed: a web request reaches only the hosts listed in TESSERA_NET_ALLOW", host_port)); },
     }
     let mut user_headers = String::new();
     let mut has_host = false;
@@ -1437,6 +1440,7 @@ pub fn tw_run_request(app: fn(RawRequest) -> RawResponse, req: RawRequest) -> Ra
         .stack_size(stack_bytes)
         .spawn(move || {
             t_limits_begin(stack_bytes, time_ms, memory_bytes);
+            t_request_begin();
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app(req)))
         });
     let handle = match spawned {
