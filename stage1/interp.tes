@@ -153,7 +153,93 @@ set out += [element_value(e)]
 .ListV(out)
 }
 
-note "The `page` built-ins. A handler is registered as an attribute naming the function (`data-tessera-on-click`, `data-tessera-timer`), which the browser host turns into a listener that runs the program again with that handler (spec section 21.5)."
+note "Whether `text` is a name: an ASCII letter (or `_` when `extra` has it), then letters, digits and the characters of `extra`."
+fn page_name(text: Text, extra: Text) -> Bool {
+let points = code_points(text)
+let allowed = code_points(extra)
+if length(points) == 0 {
+return false
+}
+var index = 0
+while index < length(points) {
+let point = points[index]
+let letter = (point >= 65 and point <= 90) or (point >= 97 and point <= 122)
+let digit = point >= 48 and point <= 57
+let fine = if index == 0 { letter or (point == 95 and contains(allowed, 95)) } else { letter or digit or contains(allowed, point) }
+if not fine {
+return false
+}
+set index += 1
+}
+true
+}
+
+note "Why a program may not create an element with this tag (spec section 21.5), or `\"\"` when it may. The same rules are in `runtime/page.rs` and `browser/tessera.js`."
+fn page_tag_problem(tag: Text) -> Text {
+if not page_name(tag, "-") {
+return "`\(tag)` is not a tag name"
+}
+let lower = to_lower(tag)
+if contains(["script", "style", "link", "meta", "base", "iframe", "frame", "frameset", "object", "embed", "applet", "portal", "fencedframe"], lower) {
+return "a `\(lower)` element runs code or loads another document, so a program cannot create one"
+}
+""
+}
+
+note "The scheme of an address the way a browser reads it: leading spaces and control characters do not count, tabs and line ends are skipped. `\"\"` for a relative address."
+fn page_scheme(value: Text) -> Text {
+var scheme: List[Int] = []
+var started = false
+for point in code_points(value) {
+if not started and point <= 32 {
+continue
+}
+set started = true
+if point == 9 or point == 10 or point == 13 {
+continue
+}
+if point == 58 {
+return to_lower(from_code_points(scheme))
+}
+let letter = (point >= 65 and point <= 90) or (point >= 97 and point <= 122)
+let digit = point >= 48 and point <= 57
+if not (letter or digit or point == 43 or point == 45 or point == 46) {
+return ""
+}
+set scheme += [point]
+}
+""
+}
+
+note "Why a program may not set this attribute to this value (spec section 21.5), or `\"\"` when it may."
+fn page_attribute_problem(name: Text, value: Text) -> Text {
+if not page_name(name, "_-.:") {
+return "`\(name)` is not an attribute name"
+}
+let lower = to_lower(name)
+if starts_with(lower, "on") {
+return "`\(name)` is an event handler attribute, which runs its value as script; register a handler with `on_event`"
+}
+if lower == "style" {
+return "the `style` attribute holds any number of properties; set one property with `set_element_style`"
+}
+if lower == "srcdoc" {
+return "`srcdoc` holds a whole document, scripts included"
+}
+if contains(["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "cite"], lower) {
+let scheme = page_scheme(value)
+if not contains(["", "http", "https", "mailto", "tel"], scheme) {
+return "`\(name)` cannot be given a `\(scheme):` address; only `http:`, `https:`, `mailto:`, `tel:` and relative addresses"
+}
+}
+""
+}
+
+note "Stands in for the handler when the interpreter registers one: the host calls the named function of the program instead."
+fn no_handler(event: PageEvent) -> Unit {
+}
+
+note "The `page` built-ins. A tag or an attribute that could run script is R025, checked here so that the error carries the program's location. A handler is registered with the host under the name of its function, `on_event` with the kind `<kind> <function>` or `timer <ms> <function>` (`runtime/page.rs`); the host runs the program again with that handler (spec section 21.5)."
 fn page_builtin(name: Text, a: Value, b: Value, c: Value) -> Result[Value, Failure] uses page {
 match name {
 "page_select" => .Ok(elements_value(page_select(text_of(a))))
@@ -165,6 +251,10 @@ unit_result()
 }
 "element_attribute" => .Ok(option_text(element_attribute(element_of(a), text_of(b))))
 "set_element_attribute" => {
+let refused = page_attribute_problem(text_of(b), text_of(c))
+if refused != "" {
+return .Error(problem("R025", "set_element_attribute: \(refused)"))
+}
 set_element_attribute(element_of(a), text_of(b), text_of(c))
 unit_result()
 }
@@ -185,7 +275,13 @@ unit_result()
 set_element_style(element_of(a), text_of(b), text_of(c))
 unit_result()
 }
-"create_element" => .Ok(element_value(create_element(text_of(a))))
+"create_element" => {
+let refused = page_tag_problem(text_of(a))
+if refused != "" {
+return .Error(problem("R025", "create_element: \(refused)"))
+}
+.Ok(element_value(create_element(text_of(a))))
+}
 "append_element" => {
 append_element(element_of(a), element_of(b))
 unit_result()
@@ -195,14 +291,17 @@ insert_element_before(element_of(a), element_of(b), element_of(c))
 unit_result()
 }
 "on_event" => {
-set_element_attribute(element_of(a), "data-tessera-on-\(text_of(b))", function_name_of(c))
+if not page_name(text_of(b), "") {
+return .Error(problem("R025", "on_event: `\(text_of(b))` is not an event kind"))
+}
+on_event(element_of(a), "\(text_of(b)) \(function_name_of(c))", no_handler)
 unit_result()
 }
 "on_timer" => {
 if int_of(b) < 0 {
 return .Error(problem("R004", "on_timer: \(int_of(b)) milliseconds is negative"))
 }
-set_element_attribute(element_of(a), "data-tessera-timer", "\(int_of(b)) \(function_name_of(c))")
+on_event(element_of(a), "timer \(int_of(b)) \(function_name_of(c))", no_handler)
 unit_result()
 }
 "prevent_default" => {

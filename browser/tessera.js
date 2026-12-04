@@ -171,8 +171,15 @@ export class Tessera {
     const files = { ...(options.modules || {}), [entry.path]: entry.content };
     const args = ["interpret", entry.path, "--", ...(options.args || [])];
     const page = options.page === true ? this.page() : options.page || null;
+    const before = page ? page.program : null;
     if (page) page.remember({ path: entry.path, files, onStdout: options.onStdout, onStderr: options.onStderr });
-    const result = this.exec(args, { ...options, files, page });
+    let result;
+    try {
+      result = this.exec(args, { ...options, files, page });
+    } finally {
+      // Handlers are registered for the program that is running, and only while it runs.
+      if (page) page.program = before;
+    }
     let diagnostics = [];
     if (result.exitCode === 1 && /\d+ error\(s\)(; no code was generated|; the program was not run)\n$/.test(result.stderr)) {
       const report = this.exec(["interpret", entry.path, "--json"], { files });
@@ -250,11 +257,36 @@ export class Tessera {
 
 /**
  * The `page` effect (spec section 21.5): elements by id, the operations the runtime asks for
- * (runtime/page.rs), and the handlers. `on_event` and `on_timer` set an attribute naming the handler
- * function (`data-tessera-on-<kind>`, `data-tessera-timer`); the page turns that into a listener that
+ * (runtime/page.rs), and the handlers. `on_event` and `on_timer` of an interpreted program arrive as
+ * the operation `on_event` with the name of the handler function; the page makes that a listener that
  * runs the program again with `interpret --handler <function>`, the event described in environment
- * variables. A run takes a few milliseconds; the state of a page lives in the page itself.
+ * variables. The attributes `data-tessera-on-<kind>` and `data-tessera-timer` only show what is
+ * registered: setting them registers nothing. A run takes a few milliseconds; the state of a page lives in the page itself.
  */
+// What a program may not put into a page (spec section 21.5): an element or an attribute that runs
+// code or loads another document. The runtime (runtime/page.rs) and the interpreter stop a program
+// with R025 before it gets here; the host is the last check and refuses silently.
+const NO_TAGS = new Set(["script", "style", "link", "meta", "base", "iframe", "frame", "frameset", "object", "embed", "applet", "portal", "fencedframe"]);
+const ADDRESS_ATTRIBUTES = new Set(["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "cite"]);
+const SCHEMES = new Set(["", "http", "https", "mailto", "tel"]);
+
+export function tagAllowed(tag) {
+  return /^[A-Za-z][A-Za-z0-9-]*$/.test(tag) && !NO_TAGS.has(tag.toLowerCase());
+}
+
+/** The scheme of an address as a browser reads it; "" for a relative address. */
+function schemeOf(value) {
+  const found = /^([A-Za-z0-9+.-]*):/.exec(value.replace(/^[\u0000-\u0020]+/, "").replace(/[\t\n\r]/g, ""));
+  return found ? found[1].toLowerCase() : "";
+}
+
+export function attributeAllowed(name, value) {
+  if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name)) return false;
+  const lower = name.toLowerCase();
+  if (lower.startsWith("on") || lower === "style" || lower === "srcdoc") return false;
+  return !ADDRESS_ATTRIBUTES.has(lower) || SCHEMES.has(schemeOf(value));
+}
+
 export class Page {
   constructor(tessera, doc) {
     this.tessera = tessera;
@@ -307,10 +339,7 @@ export class Page {
       case "element_attribute":
         return node && node.hasAttribute(args[1]) ? node.getAttribute(args[1]) : null;
       case "set_element_attribute":
-        if (node) {
-          node.setAttribute(args[1], args[2]);
-          this.watch(node, args[1], args[2]);
-        }
+        if (node && attributeAllowed(args[1], args[2])) node.setAttribute(args[1], args[2]);
         return "";
       case "remove_element_attribute":
         if (node) node.removeAttribute(args[1]);
@@ -327,7 +356,16 @@ export class Page {
         if (node) node.style.setProperty(args[1], args[2]);
         return "";
       case "create_element":
-        return String(this.id(this.document.createElement(args[0])));
+        return String(this.id(tagAllowed(args[0]) ? this.document.createElement(args[0]) : null));
+      case "on_event": {
+        // From the interpreter only: [element, kind, function] or [element, "timer", ms, function].
+        // No answer when no program is being interpreted, which the runtime reports as R022.
+        if (!this.program) return null;
+        if (!node) return "";
+        if (args.length === 4 && args[1] === "timer") this.timer(node, Number(args[2]), args[3]);
+        else if (args.length === 3 && /^[A-Za-z][A-Za-z0-9]*$/.test(args[1])) this.listen(node, args[1], args[2]);
+        return "";
+      }
       case "append_element": {
         const child = this.node(args[1]);
         if (node && child) node.appendChild(child);
@@ -359,22 +397,21 @@ export class Page {
     }
   }
 
-  /** An attribute naming a handler becomes a listener (or a timer) for the running program. */
-  watch(node, name, value) {
+  /** Calls `handler` of the running program once after `ms` milliseconds. */
+  timer(node, ms, handler) {
     const program = this.program;
-    if (!program) return;
-    if (name === "data-tessera-timer") {
-      const space = value.indexOf(" ");
-      const ms = Number(value.slice(0, space));
-      const handler = value.slice(space + 1);
-      setTimeout(() => {
-        if (node.getAttribute("data-tessera-timer") === value) node.removeAttribute("data-tessera-timer");
-        this.dispatch(program, handler, "timer", node, null);
-      }, ms);
-      return;
-    }
-    if (!name.startsWith("data-tessera-on-")) return;
-    const kind = name.slice("data-tessera-on-".length);
+    const value = `${ms} ${handler}`;
+    node.setAttribute("data-tessera-timer", value);
+    setTimeout(() => {
+      if (node.getAttribute("data-tessera-timer") === value) node.removeAttribute("data-tessera-timer");
+      this.dispatch(program, handler, "timer", node, null);
+    }, ms);
+  }
+
+  /** Makes `handler` of the running program the listener for `kind` events on `node`. */
+  listen(node, kind, value) {
+    const program = this.program;
+    node.setAttribute(`data-tessera-on-${kind}`, value);
     let kinds = this.handlers.get(node);
     if (!kinds) this.handlers.set(node, (kinds = new Map()));
     const known = kinds.has(kind);

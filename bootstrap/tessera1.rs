@@ -5559,7 +5559,68 @@ fn t_set_element_text(e: Rc<T_PageElement>, text: Rc<String>, loc: &str) {
 fn t_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) -> Option<Rc<String>> {
     t_page_call("element_attribute", &[&t_page_id(&e), &name], loc).map(Rc::new)
 }
+// What a program may not put into a page (spec section 21.5): an element or an attribute that
+// runs code or loads another document. The same rules are in stage1/interp.tes (so that an
+// interpreted program gets the error with its own location) and in browser/tessera.js (the host
+// refuses what gets past both).
+fn t_page_name(text: &str, extra: &str) -> bool {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || (c == '_' && extra.contains('_')) => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+}
+fn t_page_tag_problem(tag: &str) -> Option<String> {
+    if !t_page_name(tag, "-") {
+        return Some(format!("`{}` is not a tag name", tag));
+    }
+    let lower = tag.to_ascii_lowercase();
+    if ["script", "style", "link", "meta", "base", "iframe", "frame", "frameset", "object", "embed", "applet", "portal", "fencedframe"].contains(&lower.as_str()) {
+        return Some(format!("a `{}` element runs code or loads another document, so a program cannot create one", lower));
+    }
+    None
+}
+// The scheme of an address the way a browser reads it: leading spaces and control characters do
+// not count and tabs and line ends are skipped. "" for a relative address.
+fn t_page_scheme(value: &str) -> String {
+    let mut scheme = String::new();
+    for c in value.trim_start_matches(|c: char| (c as u32) <= 32).chars() {
+        match c {
+            '\t' | '\n' | '\r' => {}
+            ':' => return scheme.to_ascii_lowercase(),
+            c if c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.' => scheme.push(c),
+            _ => return String::new(),
+        }
+    }
+    String::new()
+}
+fn t_page_attribute_problem(name: &str, value: &str) -> Option<String> {
+    if !t_page_name(name, "_-.:") {
+        return Some(format!("`{}` is not an attribute name", name));
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.starts_with("on") {
+        return Some(format!("`{}` is an event handler attribute, which runs its value as script; register a handler with `on_event`", name));
+    }
+    if lower == "style" {
+        return Some("the `style` attribute holds any number of properties; set one property with `set_element_style`".to_string());
+    }
+    if lower == "srcdoc" {
+        return Some("`srcdoc` holds a whole document, scripts included".to_string());
+    }
+    if ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "cite"].contains(&lower.as_str()) {
+        let scheme = t_page_scheme(value);
+        if !["", "http", "https", "mailto", "tel"].contains(&scheme.as_str()) {
+            return Some(format!("`{}` cannot be given a `{}:` address; only `http:`, `https:`, `mailto:`, `tel:` and relative addresses", name, scheme));
+        }
+    }
+    None
+}
 fn t_set_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, value: Rc<String>, loc: &str) {
+    if let Some(problem) = t_page_attribute_problem(&name, &value) {
+        t_fail("R025", format!("set_element_attribute: {}", problem), loc)
+    }
     let _ = t_page_call("set_element_attribute", &[&t_page_id(&e), &name, &value], loc);
 }
 fn t_remove_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {
@@ -5578,6 +5639,9 @@ fn t_set_element_style(e: Rc<T_PageElement>, property: Rc<String>, value: Rc<Str
     let _ = t_page_call("set_element_style", &[&t_page_id(&e), &property, &value], loc);
 }
 fn t_create_element(tag: Rc<String>, loc: &str) -> Rc<T_PageElement> {
+    if let Some(problem) = t_page_tag_problem(&tag) {
+        t_fail("R025", format!("create_element: {}", problem), loc)
+    }
     t_page_element(t_page_call("create_element", &[&tag], loc).and_then(|id| id.parse::<i64>().ok()).unwrap_or(0))
 }
 fn t_append_element(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, loc: &str) {
@@ -5587,9 +5651,23 @@ fn t_insert_element_before(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, 
     let _ = t_page_call("insert_element_before", &[&t_page_id(&parent), &t_page_id(&child), &t_page_id(&before)], loc);
 }
 // A compiled program has no names for its function values, which the host needs to call a handler
-// back; handlers work in interpreted programs (`tessera.js` `run`), see spec section 21.5.
+// back; handlers work in interpreted programs (`tessera.js` `run`), see spec section 21.5. The
+// interpreter is itself a program that calls these two: it registers a handler by giving `kind` as
+// `<kind> <function>`, or `timer <ms> <function>`, which goes to the host as the operation
+// `on_event`. A host that is not interpreting a program answers nothing, and that is R022 too.
 fn t_on_event(e: Rc<T_PageElement>, kind: Rc<String>, handler: fn(Rc<T_PageEvent>), loc: &str) {
-    let _ = (e, kind, handler);
+    let _ = handler;
+    #[cfg(target_arch = "wasm32")]
+    if kind.contains(' ') {
+        let mut args: Vec<&str> = Vec::new();
+        let id = t_page_id(&e);
+        args.push(&id);
+        args.extend(kind.split(' '));
+        if t_page_call("on_event", &args, loc).is_some() {
+            return;
+        }
+    }
+    let _ = (e, kind);
     t_fail("R022", "`on_event` needs the interpreter: run the program with browser/tessera.js".to_string(), loc)
 }
 fn t_on_timer(e: Rc<T_PageElement>, ms: i64, handler: fn(Rc<T_PageEvent>), loc: &str) {
@@ -19831,72 +19909,182 @@ fn f_interp__elements_value(v_elements: Rc<Vec<Rc<T_PageElement>>>) -> Rc<T_inte
     Rc::new(T_interp__Value::V_ListV(v_out))
 }
 
-// note: The `page` built-ins. A handler is registered as an attribute naming the function (`data-tessera-on-click`, `data-tessera-timer`), which the browser host turns into a listener that runs the program again with that handler (spec section 21.5).
+// note: Whether `text` is a name: an ASCII letter (or `_` when `extra` has it), then letters, digits and the characters of `extra`.
+fn f_interp__page_name(v_text: Rc<String>, v_extra: Rc<String>) -> bool {
+    t_enter("stage1/interp.tes:157:4 in function `interp__page_name`");
+    let v_points: Rc<Vec<i64>> = t_code_points(&v_text.clone());
+    let v_allowed: Rc<Vec<i64>> = t_code_points(&v_extra.clone());
+    if (t_list_length(&v_points.clone()) == 0i64) {
+        return false
+    };
+    let mut v_index: i64 = 0i64;
+    while (v_index.clone() < t_list_length(&v_points.clone())) {
+        t_tick("stage1/interp.tes:164:30 in function `interp__page_name`");
+        let v_point: i64 = t_index(&v_points.clone(), v_index.clone(), "stage1/interp.tes:165:13 in function `interp__page_name`");
+        let v_letter: bool = (((v_point.clone() >= 65i64) && (v_point.clone() <= 90i64)) || ((v_point.clone() >= 97i64) && (v_point.clone() <= 122i64)));
+        let v_digit: bool = ((v_point.clone() >= 48i64) && (v_point.clone() <= 57i64));
+        let v_fine: bool = if (v_index.clone() == 0i64) {
+            (v_letter.clone() || ((v_point.clone() == 95i64) && t_contains(&v_allowed.clone(), &95i64)))
+        } else {
+            ((v_letter.clone() || v_digit.clone()) || t_contains(&v_allowed.clone(), &v_point.clone()))
+        };
+        if (!v_fine.clone()) {
+            return false
+        };
+        v_index = t_add(v_index.clone(), 1i64, "stage1/interp.tes:172:11 in function `interp__page_name`");
+    }
+    true
+}
+
+// note: Why a program may not create an element with this tag (spec section 21.5), or `""` when it may. The same rules are in `runtime/page.rs` and `browser/tessera.js`.
+fn f_interp__page_tag_problem(v_tag: Rc<String>) -> Rc<String> {
+    t_enter("stage1/interp.tes:178:4 in function `interp__page_tag_problem`");
+    if (!f_interp__page_name(v_tag.clone(), t_text("-"))) {
+        return t_concat(t_concat(t_text("`"), (v_tag)), t_text("` is not a tag name"))
+    };
+    let v_lower: Rc<String> = t_to_lower(&v_tag.clone());
+    if t_contains(&Rc::new(vec![t_text("script"), t_text("style"), t_text("link"), t_text("meta"), t_text("base"), t_text("iframe"), t_text("frame"), t_text("frameset"), t_text("object"), t_text("embed"), t_text("applet"), t_text("portal"), t_text("fencedframe")]), &v_lower.clone()) {
+        return t_concat(t_concat(t_text("a `"), (v_lower)), t_text("` element runs code or loads another document, so a program cannot create one"))
+    };
+    t_text("")
+}
+
+// note: The scheme of an address the way a browser reads it: leading spaces and control characters do not count, tabs and line ends are skipped. `""` for a relative address.
+fn f_interp__page_scheme(v_value: Rc<String>) -> Rc<String> {
+    t_enter("stage1/interp.tes:190:4 in function `interp__page_scheme`");
+    let mut v_scheme: Rc<Vec<i64>> = Rc::new(Vec::<i64>::new());
+    let mut v_started: bool = false;
+    for v_point in t_iter(t_code_points(&v_value.clone())) {
+        t_tick("stage1/interp.tes:193:33 in function `interp__page_scheme`");
+        if ((!v_started.clone()) && (v_point.clone() <= 32i64)) {
+            continue
+        };
+        v_started = true;
+        if (((v_point.clone() == 9i64) || (v_point.clone() == 10i64)) || (v_point.clone() == 13i64)) {
+            continue
+        };
+        if (v_point.clone() == 58i64) {
+            return t_to_lower(&t_from_code_points(&v_scheme, "stage1/interp.tes:202:17 in function `interp__page_scheme`"))
+        };
+        let v_letter: bool = (((v_point.clone() >= 65i64) && (v_point.clone() <= 90i64)) || ((v_point.clone() >= 97i64) && (v_point.clone() <= 122i64)));
+        let v_digit: bool = ((v_point.clone() >= 48i64) && (v_point.clone() <= 57i64));
+        if (!((((v_letter.clone() || v_digit.clone()) || (v_point.clone() == 43i64)) || (v_point.clone() == 45i64)) || (v_point.clone() == 46i64))) {
+            return t_text("")
+        };
+        v_scheme = t_concat_lists(std::mem::take(&mut v_scheme), Rc::new(vec![v_point.clone()]));
+    }
+    t_text("")
+}
+
+// note: Why a program may not set this attribute to this value (spec section 21.5), or `""` when it may.
+fn f_interp__page_attribute_problem(v_name: Rc<String>, v_value: Rc<String>) -> Rc<String> {
+    t_enter("stage1/interp.tes:215:4 in function `interp__page_attribute_problem`");
+    if (!f_interp__page_name(v_name.clone(), t_text("_-.:"))) {
+        return t_concat(t_concat(t_text("`"), (v_name)), t_text("` is not an attribute name"))
+    };
+    let v_lower: Rc<String> = t_to_lower(&v_name.clone());
+    if t_starts_with(&v_lower.clone(), &t_text("on")) {
+        return t_concat(t_concat(t_text("`"), (v_name)), t_text("` is an event handler attribute, which runs its value as script; register a handler with `on_event`"))
+    };
+    if (v_lower.clone() == t_text("style")) {
+        return t_text("the `style` attribute holds any number of properties; set one property with `set_element_style`")
+    };
+    if (v_lower.clone() == t_text("srcdoc")) {
+        return t_text("`srcdoc` holds a whole document, scripts included")
+    };
+    if t_contains(&Rc::new(vec![t_text("href"), t_text("xlink:href"), t_text("src"), t_text("action"), t_text("formaction"), t_text("data"), t_text("poster"), t_text("background"), t_text("cite")]), &v_lower.clone()) {
+        let v_scheme: Rc<String> = f_interp__page_scheme(v_value.clone());
+        if (!t_contains(&Rc::new(vec![t_text(""), t_text("http"), t_text("https"), t_text("mailto"), t_text("tel")]), &v_scheme.clone())) {
+            return t_concat(t_concat(t_concat(t_concat(t_text("`"), (v_name)), t_text("` cannot be given a `")), (v_scheme)), t_text(":` address; only `http:`, `https:`, `mailto:`, `tel:` and relative addresses"))
+        }
+    };
+    t_text("")
+}
+
+// note: Stands in for the handler when the interpreter registers one: the host calls the named function of the program instead.
+fn f_interp__no_handler(v_event: Rc<T_PageEvent>) -> () {
+    t_enter("stage1/interp.tes:239:4 in function `interp__no_handler`");
+}
+
+// note: The `page` built-ins. A tag or an attribute that could run script is R025, checked here so that the error carries the program's location. A handler is registered with the host under the name of its function, `on_event` with the kind `<kind> <function>` or `timer <ms> <function>` (`runtime/page.rs`); the host runs the program again with that handler (spec section 21.5).
 fn f_interp__page_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>, v_c: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:157:4 in function `interp__page_builtin`");
+    t_enter("stage1/interp.tes:243:4 in function `interp__page_builtin`");
     match (v_name.clone()).as_str() {
-        "page_select" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__elements_value(t_page_select(f_interp__text_of(v_a.clone()), "stage1/interp.tes:159:37 in function `interp__page_builtin`"))) }
-        "element_select" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__elements_value(t_element_select(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:160:40 in function `interp__page_builtin`"))) }
-        "element_text" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_element_text(f_interp__element_of(v_a.clone()), "stage1/interp.tes:161:30 in function `interp__page_builtin`")))) }
+        "page_select" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__elements_value(t_page_select(f_interp__text_of(v_a.clone()), "stage1/interp.tes:245:37 in function `interp__page_builtin`"))) }
+        "element_select" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__elements_value(t_element_select(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:246:40 in function `interp__page_builtin`"))) }
+        "element_text" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_element_text(f_interp__element_of(v_a.clone()), "stage1/interp.tes:247:30 in function `interp__page_builtin`")))) }
         "set_element_text" => { {
-            t_set_element_text(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:163:1 in function `interp__page_builtin`");
+            t_set_element_text(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:249:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
-        "element_attribute" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:166:40 in function `interp__page_builtin`"))) }
+        "element_attribute" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:252:40 in function `interp__page_builtin`"))) }
         "set_element_attribute" => { {
-            t_set_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), f_interp__text_of(v_c.clone()), "stage1/interp.tes:168:1 in function `interp__page_builtin`");
+            let v_refused: Rc<String> = f_interp__page_attribute_problem(f_interp__text_of(v_b.clone()), f_interp__text_of(v_c.clone()));
+            if (v_refused.clone() != t_text("")) {
+                return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R025"), t_concat(t_text("set_element_attribute: "), (v_refused))))
+            };
+            t_set_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), f_interp__text_of(v_c.clone()), "stage1/interp.tes:258:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "remove_element_attribute" => { {
-            t_remove_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:172:1 in function `interp__page_builtin`");
+            t_remove_element_attribute(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:262:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
-        "element_has_class" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_element_has_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:175:35 in function `interp__page_builtin`")))) }
+        "element_has_class" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_element_has_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:265:35 in function `interp__page_builtin`")))) }
         "add_element_class" => { {
-            t_add_element_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:177:1 in function `interp__page_builtin`");
+            t_add_element_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:267:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "remove_element_class" => { {
-            t_remove_element_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:181:1 in function `interp__page_builtin`");
+            t_remove_element_class(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:271:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "set_element_style" => { {
-            t_set_element_style(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), f_interp__text_of(v_c.clone()), "stage1/interp.tes:185:1 in function `interp__page_builtin`");
+            t_set_element_style(f_interp__element_of(v_a.clone()), f_interp__text_of(v_b.clone()), f_interp__text_of(v_c.clone()), "stage1/interp.tes:275:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
-        "create_element" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__element_value(t_create_element(f_interp__text_of(v_a.clone()), "stage1/interp.tes:188:39 in function `interp__page_builtin`"))) }
+        "create_element" => { {
+            let v_refused: Rc<String> = f_interp__page_tag_problem(f_interp__text_of(v_a.clone()));
+            if (v_refused.clone() != t_text("")) {
+                return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R025"), t_concat(t_text("create_element: "), (v_refused))))
+            };
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__element_value(t_create_element(f_interp__text_of(v_a.clone()), "stage1/interp.tes:283:19 in function `interp__page_builtin`")))
+        } }
         "append_element" => { {
-            t_append_element(f_interp__element_of(v_a.clone()), f_interp__element_of(v_b.clone()), "stage1/interp.tes:190:1 in function `interp__page_builtin`");
+            t_append_element(f_interp__element_of(v_a.clone()), f_interp__element_of(v_b.clone()), "stage1/interp.tes:286:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "insert_element_before" => { {
-            t_insert_element_before(f_interp__element_of(v_a.clone()), f_interp__element_of(v_b.clone()), f_interp__element_of(v_c.clone()), "stage1/interp.tes:194:1 in function `interp__page_builtin`");
+            t_insert_element_before(f_interp__element_of(v_a.clone()), f_interp__element_of(v_b.clone()), f_interp__element_of(v_c.clone()), "stage1/interp.tes:290:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "on_event" => { {
-            t_set_element_attribute(f_interp__element_of(v_a.clone()), t_concat(t_text("data-tessera-on-"), (f_interp__text_of(v_b.clone()))), f_interp__function_name_of(v_c.clone()), "stage1/interp.tes:198:1 in function `interp__page_builtin`");
+            if (!f_interp__page_name(f_interp__text_of(v_b.clone()), t_text(""))) {
+                return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R025"), t_concat(t_concat(t_text("on_event: `"), (f_interp__text_of(v_b))), t_text("` is not an event kind"))))
+            };
+            t_on_event(f_interp__element_of(v_a.clone()), t_concat(t_concat((f_interp__text_of(v_b.clone())), t_text(" ")), (f_interp__function_name_of(v_c.clone()))), (f_interp__no_handler as fn(Rc<T_PageEvent>) -> ()), "stage1/interp.tes:297:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "on_timer" => { {
             if (f_interp__int_of(v_b.clone()) < 0i64) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("on_timer: "), t_int_to_text(f_interp__int_of(v_b))), t_text(" milliseconds is negative"))))
             };
-            t_set_element_attribute(f_interp__element_of(v_a.clone()), t_text("data-tessera-timer"), t_concat(t_concat(t_int_to_text(f_interp__int_of(v_b.clone())), t_text(" ")), (f_interp__function_name_of(v_c.clone()))), "stage1/interp.tes:205:1 in function `interp__page_builtin`");
+            t_on_event(f_interp__element_of(v_a.clone()), t_concat(t_concat(t_concat(t_text("timer "), t_int_to_text(f_interp__int_of(v_b.clone()))), t_text(" ")), (f_interp__function_name_of(v_c.clone()))), (f_interp__no_handler as fn(Rc<T_PageEvent>) -> ()), "stage1/interp.tes:304:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         "prevent_default" => { {
-            t_prevent_default("stage1/interp.tes:209:1 in function `interp__page_builtin`");
+            t_prevent_default("stage1/interp.tes:308:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
-        "page_confirm" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_page_confirm(f_interp__text_of(v_a.clone()), "stage1/interp.tes:212:30 in function `interp__page_builtin`")))) }
+        "page_confirm" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_page_confirm(f_interp__text_of(v_a.clone()), "stage1/interp.tes:311:30 in function `interp__page_builtin`")))) }
         "copy_to_clipboard" => { {
-            t_copy_to_clipboard(f_interp__text_of(v_a.clone()), "stage1/interp.tes:214:1 in function `interp__page_builtin`");
+            t_copy_to_clipboard(f_interp__text_of(v_a.clone()), "stage1/interp.tes:313:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
-        "media_matches" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_media_matches(f_interp__text_of(v_a.clone()), "stage1/interp.tes:217:31 in function `interp__page_builtin`")))) }
-        "stored_text" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_stored_text(f_interp__text_of(v_a.clone()), "stage1/interp.tes:218:34 in function `interp__page_builtin`"))) }
+        "media_matches" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(t_media_matches(f_interp__text_of(v_a.clone()), "stage1/interp.tes:316:31 in function `interp__page_builtin`")))) }
+        "stored_text" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_stored_text(f_interp__text_of(v_a.clone()), "stage1/interp.tes:317:34 in function `interp__page_builtin`"))) }
         "store_text" => { {
-            t_store_text(f_interp__text_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:220:1 in function `interp__page_builtin`");
+            t_store_text(f_interp__text_of(v_a.clone()), f_interp__text_of(v_b.clone()), "stage1/interp.tes:319:1 in function `interp__page_builtin`");
             f_interp__unit_result()
         } }
         _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R000"), t_concat(t_concat(t_text("`"), (v_name.clone())), t_text("` cannot run in the interpreter")))) }
@@ -19904,54 +20092,54 @@ fn f_interp__page_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<
 }
 
 fn f_interp__done(v_frame: Rc<T_interp__Frame>, v_value: Rc<T_interp__Value>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:229:4 in function `interp__done`");
+    t_enter("stage1/interp.tes:328:4 in function `interp__done`");
     Rc::new(T_interp__Ev { f_frame: v_frame, f_value: v_value, f_flow: Rc::new(T_interp__Flow::V_Normal) })
 }
 
 fn f_interp__stop(v_frame: Rc<T_interp__Frame>, v_flow: Rc<T_interp__Flow>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:231:4 in function `interp__stop`");
+    t_enter("stage1/interp.tes:330:4 in function `interp__stop`");
     Rc::new(T_interp__Ev { f_frame: v_frame, f_value: Rc::new(T_interp__Value::V_UnitV), f_flow: v_flow })
 }
 
 fn f_interp__location(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_span: Rc<T_source__Span>) -> Rc<String> {
-    t_enter("stage1/interp.tes:233:4 in function `interp__location`");
-    t_concat(t_concat(t_concat(t_concat(t_concat(t_concat(t_concat((t_index(&(v_p).f_paths.clone(), (v_span.clone()).f_file.clone(), "stage1/interp.tes:233:67 in function `interp__location`")), t_text(":")), t_int_to_text((v_span.clone()).f_line.clone())), t_text(":")), t_int_to_text((v_span.clone()).f_col.clone())), t_text(" in function `")), ((v_ctx).f_function_name.clone())), t_text("`"))
+    t_enter("stage1/interp.tes:332:4 in function `interp__location`");
+    t_concat(t_concat(t_concat(t_concat(t_concat(t_concat(t_concat((t_index(&(v_p).f_paths.clone(), (v_span.clone()).f_file.clone(), "stage1/interp.tes:332:67 in function `interp__location`")), t_text(":")), t_int_to_text((v_span.clone()).f_line.clone())), t_text(":")), t_int_to_text((v_span.clone()).f_col.clone())), t_text(" in function `")), ((v_ctx).f_function_name.clone())), t_text("`"))
 }
 
 fn f_interp__failed_at(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_span: Rc<T_source__Span>, v_failure: Rc<T_interp__Failure>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:235:4 in function `interp__failed_at`");
+    t_enter("stage1/interp.tes:334:4 in function `interp__failed_at`");
     f_interp__stop(v_frame, Rc::new(T_interp__Flow::V_Failed((v_failure.clone()).f_code.clone(), (v_failure.clone()).f_message.clone(), f_interp__location(v_p, v_ctx, v_span))))
 }
 
 fn f_interp__problem(v_code: Rc<String>, v_message: Rc<String>) -> Rc<T_interp__Failure> {
-    t_enter("stage1/interp.tes:237:4 in function `interp__problem`");
+    t_enter("stage1/interp.tes:336:4 in function `interp__problem`");
     Rc::new(T_interp__Failure { f_code: v_code, f_message: v_message })
 }
 
 fn f_interp__slot_of(v_frame: Rc<T_interp__Frame>, v_name: Rc<String>) -> i64 {
-    t_enter("stage1/interp.tes:239:4 in function `interp__slot_of`");
-    let mut v_index: i64 = t_sub(t_list_length(&(v_frame.clone()).f_names.clone()), 1i64, "stage1/interp.tes:240:33 in function `interp__slot_of`");
+    t_enter("stage1/interp.tes:338:4 in function `interp__slot_of`");
+    let mut v_index: i64 = t_sub(t_list_length(&(v_frame.clone()).f_names.clone()), 1i64, "stage1/interp.tes:339:33 in function `interp__slot_of`");
     while (v_index.clone() >= 0i64) {
-        t_tick("stage1/interp.tes:241:18 in function `interp__slot_of`");
-        if (t_index(&(v_frame.clone()).f_names.clone(), v_index.clone(), "stage1/interp.tes:242:4 in function `interp__slot_of`") == v_name.clone()) {
+        t_tick("stage1/interp.tes:340:18 in function `interp__slot_of`");
+        if (t_index(&(v_frame.clone()).f_names.clone(), v_index.clone(), "stage1/interp.tes:341:4 in function `interp__slot_of`") == v_name.clone()) {
             return v_index
         };
-        v_index = t_sub(v_index.clone(), 1i64, "stage1/interp.tes:245:11 in function `interp__slot_of`");
+        v_index = t_sub(v_index.clone(), 1i64, "stage1/interp.tes:344:11 in function `interp__slot_of`");
     }
     (-1i64)
 }
 
 fn f_interp__lookup(v_frame: Rc<T_interp__Frame>, v_name: Rc<String>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:250:4 in function `interp__lookup`");
+    t_enter("stage1/interp.tes:349:4 in function `interp__lookup`");
     let v_index: i64 = f_interp__slot_of(v_frame.clone(), v_name.clone());
     if (v_index.clone() < 0i64) {
         return Rc::new(T_interp__Value::V_UnitV)
     };
-    t_index(&(v_frame).f_values.clone(), v_index, "stage1/interp.tes:255:1 in function `interp__lookup`")
+    t_index(&(v_frame).f_values.clone(), v_index, "stage1/interp.tes:354:1 in function `interp__lookup`")
 }
 
 fn f_interp__bind(v_frame: Rc<T_interp__Frame>, v_name: Rc<String>, v_value: Rc<T_interp__Value>) -> Rc<T_interp__Frame> {
-    t_enter("stage1/interp.tes:258:4 in function `interp__bind`");
+    t_enter("stage1/interp.tes:357:4 in function `interp__bind`");
     let mut v_out: Rc<T_interp__Frame> = v_frame;
     if (v_name.clone() == t_text("_")) {
         return v_out
@@ -19961,13 +20149,13 @@ fn f_interp__bind(v_frame: Rc<T_interp__Frame>, v_name: Rc<String>, v_value: Rc<
         { let t_value = t_concat_lists((v_out.clone()).f_names.clone(), Rc::new(vec![v_name.clone()])); *&mut Rc::make_mut(&mut v_out).f_names = t_value; }
         { let t_value = t_concat_lists((v_out.clone()).f_values.clone(), Rc::new(vec![v_value.clone()])); *&mut Rc::make_mut(&mut v_out).f_values = t_value; }
     } else {
-        { let t_place0: i64 = v_index.clone(); let t_value = v_value.clone(); *t_slot(&mut Rc::make_mut(&mut v_out).f_values, t_place0, "stage1/interp.tes:268:5 in function `interp__bind`") = t_value; }
+        { let t_place0: i64 = v_index.clone(); let t_value = v_value.clone(); *t_slot(&mut Rc::make_mut(&mut v_out).f_values, t_place0, "stage1/interp.tes:367:5 in function `interp__bind`") = t_value; }
     };
     v_out
 }
 
 fn f_interp__int_of(v_v: Rc<T_interp__Value>) -> i64 {
-    t_enter("stage1/interp.tes:273:4 in function `interp__int_of`");
+    t_enter("stage1/interp.tes:372:4 in function `interp__int_of`");
     match &*(v_v) {
         T_interp__Value::V_IntV(t1) => { let v_n = t1.clone(); v_n }
         _ => { 0i64 }
@@ -19975,7 +20163,7 @@ fn f_interp__int_of(v_v: Rc<T_interp__Value>) -> i64 {
 }
 
 fn f_interp__bool_of(v_v: Rc<T_interp__Value>) -> bool {
-    t_enter("stage1/interp.tes:280:4 in function `interp__bool_of`");
+    t_enter("stage1/interp.tes:379:4 in function `interp__bool_of`");
     match &*(v_v) {
         T_interp__Value::V_BoolV(t1) => { let v_b = t1.clone(); v_b }
         _ => { false }
@@ -19983,7 +20171,7 @@ fn f_interp__bool_of(v_v: Rc<T_interp__Value>) -> bool {
 }
 
 fn f_interp__text_of(v_v: Rc<T_interp__Value>) -> Rc<String> {
-    t_enter("stage1/interp.tes:287:4 in function `interp__text_of`");
+    t_enter("stage1/interp.tes:386:4 in function `interp__text_of`");
     match &*(v_v) {
         T_interp__Value::V_TextV(t1) => { let v_t = t1.clone(); v_t }
         _ => { t_text("") }
@@ -19991,7 +20179,7 @@ fn f_interp__text_of(v_v: Rc<T_interp__Value>) -> Rc<String> {
 }
 
 fn f_interp__list_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<Rc<T_interp__Value>>> {
-    t_enter("stage1/interp.tes:294:4 in function `interp__list_of`");
+    t_enter("stage1/interp.tes:393:4 in function `interp__list_of`");
     let v_empty: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     match &*(v_v) {
         T_interp__Value::V_ListV(t1) => { let v_items = t1.clone(); v_items }
@@ -20000,15 +20188,15 @@ fn f_interp__list_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<Rc<T_interp__Value>>> {
 }
 
 fn f_interp__bytes_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<u8>> {
-    t_enter("stage1/interp.tes:302:4 in function `interp__bytes_of`");
+    t_enter("stage1/interp.tes:401:4 in function `interp__bytes_of`");
     match &*(v_v) {
         T_interp__Value::V_BytesV(t1) => { let v_b = t1.clone(); v_b }
-        _ => { t_bytes(Rc::new(Vec::<i64>::new()), "stage1/interp.tes:305:6 in function `interp__bytes_of`") }
+        _ => { t_bytes(Rc::new(Vec::<i64>::new()), "stage1/interp.tes:404:6 in function `interp__bytes_of`") }
     }
 }
 
 fn f_interp__decimal_of(v_v: Rc<T_interp__Value>) -> TDecimal {
-    t_enter("stage1/interp.tes:309:4 in function `interp__decimal_of`");
+    t_enter("stage1/interp.tes:408:4 in function `interp__decimal_of`");
     match &*(v_v) {
         T_interp__Value::V_DecimalV(t1) => { let v_d = t1.clone(); v_d }
         _ => { tw_dec_from_int(0i64) }
@@ -20016,7 +20204,7 @@ fn f_interp__decimal_of(v_v: Rc<T_interp__Value>) -> TDecimal {
 }
 
 fn f_interp__float_of(v_v: Rc<T_interp__Value>) -> f64 {
-    t_enter("stage1/interp.tes:316:4 in function `interp__float_of`");
+    t_enter("stage1/interp.tes:415:4 in function `interp__float_of`");
     match &*(v_v) {
         T_interp__Value::V_FloatV(t1) => { let v_x = t1.clone(); v_x }
         _ => { (0i64 as f64) }
@@ -20024,7 +20212,7 @@ fn f_interp__float_of(v_v: Rc<T_interp__Value>) -> f64 {
 }
 
 fn f_interp__function_name_of(v_v: Rc<T_interp__Value>) -> Rc<String> {
-    t_enter("stage1/interp.tes:323:4 in function `interp__function_name_of`");
+    t_enter("stage1/interp.tes:422:4 in function `interp__function_name_of`");
     match &*(v_v) {
         T_interp__Value::V_FunctionV(t1) => { let v_name = t1.clone(); v_name }
         _ => { t_text("") }
@@ -20032,18 +20220,18 @@ fn f_interp__function_name_of(v_v: Rc<T_interp__Value>) -> Rc<String> {
 }
 
 fn f_interp__some(v_v: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:330:4 in function `interp__some`");
+    t_enter("stage1/interp.tes:429:4 in function `interp__some`");
     Rc::new(T_interp__Value::V_VariantV(t_text("Option"), t_text("Some"), Rc::new(vec![v_v])))
 }
 
 fn f_interp__none() -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:332:4 in function `interp__none`");
+    t_enter("stage1/interp.tes:431:4 in function `interp__none`");
     let v_empty: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     Rc::new(T_interp__Value::V_VariantV(t_text("Option"), t_text("None"), v_empty))
 }
 
 fn f_interp__option_int(v_o: Option<i64>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:337:4 in function `interp__option_int`");
+    t_enter("stage1/interp.tes:436:4 in function `interp__option_int`");
     match &(v_o) {
         Some(t1) => { let v_n = t1.clone(); f_interp__some(Rc::new(T_interp__Value::V_IntV(v_n))) }
         None => { f_interp__none() }
@@ -20051,7 +20239,7 @@ fn f_interp__option_int(v_o: Option<i64>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__option_text(v_o: Option<Rc<String>>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:344:4 in function `interp__option_text`");
+    t_enter("stage1/interp.tes:443:4 in function `interp__option_text`");
     match &(v_o) {
         Some(t1) => { let v_t = t1.clone(); f_interp__some(Rc::new(T_interp__Value::V_TextV(v_t))) }
         None => { f_interp__none() }
@@ -20059,7 +20247,7 @@ fn f_interp__option_text(v_o: Option<Rc<String>>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__option_bytes(v_o: Option<Rc<Vec<u8>>>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:351:4 in function `interp__option_bytes`");
+    t_enter("stage1/interp.tes:450:4 in function `interp__option_bytes`");
     match &(v_o) {
         Some(t1) => { let v_b = t1.clone(); f_interp__some(Rc::new(T_interp__Value::V_BytesV(v_b))) }
         None => { f_interp__none() }
@@ -20067,7 +20255,7 @@ fn f_interp__option_bytes(v_o: Option<Rc<Vec<u8>>>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__option_decimal(v_o: Option<TDecimal>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:358:4 in function `interp__option_decimal`");
+    t_enter("stage1/interp.tes:457:4 in function `interp__option_decimal`");
     match &(v_o) {
         Some(t1) => { let v_d = t1.clone(); f_interp__some(Rc::new(T_interp__Value::V_DecimalV(v_d))) }
         None => { f_interp__none() }
@@ -20075,7 +20263,7 @@ fn f_interp__option_decimal(v_o: Option<TDecimal>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__option_float(v_o: Option<f64>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:365:4 in function `interp__option_float`");
+    t_enter("stage1/interp.tes:464:4 in function `interp__option_float`");
     match &(v_o) {
         Some(t1) => { let v_x = t1.clone(); f_interp__some(Rc::new(T_interp__Value::V_FloatV(v_x))) }
         None => { f_interp__none() }
@@ -20083,7 +20271,7 @@ fn f_interp__option_float(v_o: Option<f64>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__option_value(v_o: Option<Rc<T_interp__Value>>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:372:4 in function `interp__option_value`");
+    t_enter("stage1/interp.tes:471:4 in function `interp__option_value`");
     match &(v_o) {
         Some(t1) => { let v_v = t1.clone(); f_interp__some(v_v) }
         None => { f_interp__none() }
@@ -20091,61 +20279,61 @@ fn f_interp__option_value(v_o: Option<Rc<T_interp__Value>>) -> Rc<T_interp__Valu
 }
 
 fn f_interp__int_list(v_values: Rc<Vec<i64>>) -> Rc<Vec<Rc<T_interp__Value>>> {
-    t_enter("stage1/interp.tes:379:4 in function `interp__int_list`");
+    t_enter("stage1/interp.tes:478:4 in function `interp__int_list`");
     let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     for v_n in t_iter(v_values.clone()) {
-        t_tick("stage1/interp.tes:381:17 in function `interp__int_list`");
+        t_tick("stage1/interp.tes:480:17 in function `interp__int_list`");
         v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![Rc::new(T_interp__Value::V_IntV(v_n.clone()))]));
     }
     v_out
 }
 
 fn f_interp__text_list(v_texts: Rc<Vec<Rc<String>>>) -> Rc<Vec<Rc<T_interp__Value>>> {
-    t_enter("stage1/interp.tes:387:4 in function `interp__text_list`");
+    t_enter("stage1/interp.tes:486:4 in function `interp__text_list`");
     let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     for v_t in t_iter(v_texts.clone()) {
-        t_tick("stage1/interp.tes:389:16 in function `interp__text_list`");
+        t_tick("stage1/interp.tes:488:16 in function `interp__text_list`");
         v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![Rc::new(T_interp__Value::V_TextV(v_t.clone()))]));
     }
     v_out
 }
 
 fn f_interp__texts_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<Rc<String>>> {
-    t_enter("stage1/interp.tes:395:4 in function `interp__texts_of`");
+    t_enter("stage1/interp.tes:494:4 in function `interp__texts_of`");
     let mut v_out: Rc<Vec<Rc<String>>> = Rc::new(Vec::<Rc<String>>::new());
     for v_item in t_iter(f_interp__list_of(v_v.clone())) {
-        t_tick("stage1/interp.tes:397:24 in function `interp__texts_of`");
+        t_tick("stage1/interp.tes:496:24 in function `interp__texts_of`");
         v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![f_interp__text_of(v_item.clone())]));
     }
     v_out
 }
 
 fn f_interp__ints_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<i64>> {
-    t_enter("stage1/interp.tes:403:4 in function `interp__ints_of`");
+    t_enter("stage1/interp.tes:502:4 in function `interp__ints_of`");
     let mut v_out: Rc<Vec<i64>> = Rc::new(Vec::<i64>::new());
     for v_item in t_iter(f_interp__list_of(v_v.clone())) {
-        t_tick("stage1/interp.tes:405:24 in function `interp__ints_of`");
+        t_tick("stage1/interp.tes:504:24 in function `interp__ints_of`");
         v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![f_interp__int_of(v_item.clone())]));
     }
     v_out
 }
 
 fn f_interp__floats_of(v_v: Rc<T_interp__Value>) -> Rc<Vec<f64>> {
-    t_enter("stage1/interp.tes:411:4 in function `interp__floats_of`");
+    t_enter("stage1/interp.tes:510:4 in function `interp__floats_of`");
     let mut v_out: Rc<Vec<f64>> = Rc::new(Vec::<f64>::new());
     for v_item in t_iter(f_interp__list_of(v_v.clone())) {
-        t_tick("stage1/interp.tes:413:24 in function `interp__floats_of`");
+        t_tick("stage1/interp.tes:512:24 in function `interp__floats_of`");
         v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![f_interp__float_of(v_item.clone())]));
     }
     v_out
 }
 
 fn f_interp__field_index(v_p: Rc<T_interp__Program>, v_type_name: Rc<String>, v_name: Rc<String>) -> i64 {
-    t_enter("stage1/interp.tes:419:4 in function `interp__field_index`");
+    t_enter("stage1/interp.tes:518:4 in function `interp__field_index`");
     let v_def: Rc<T_checker__TypeDef> = match t_map_get(&(v_p.clone()).f_types.clone(), &v_type_name.clone()) { Some(t_value) => t_value, None => { return (-1i64) } };
-    for v_index in t_iter(t_range(0i64, t_list_length(&(v_def.clone()).f_fields.clone()), "stage1/interp.tes:421:14 in function `interp__field_index`")) {
-        t_tick("stage1/interp.tes:421:43 in function `interp__field_index`");
-        if ((t_index(&(v_def.clone()).f_fields.clone(), v_index.clone(), "stage1/interp.tes:422:4 in function `interp__field_index`")).f_name.clone() == v_name.clone()) {
+    for v_index in t_iter(t_range(0i64, t_list_length(&(v_def.clone()).f_fields.clone()), "stage1/interp.tes:520:14 in function `interp__field_index`")) {
+        t_tick("stage1/interp.tes:520:43 in function `interp__field_index`");
+        if ((t_index(&(v_def.clone()).f_fields.clone(), v_index.clone(), "stage1/interp.tes:521:4 in function `interp__field_index`")).f_name.clone() == v_name.clone()) {
             return v_index
         }
     }
@@ -20153,14 +20341,14 @@ fn f_interp__field_index(v_p: Rc<T_interp__Program>, v_type_name: Rc<String>, v_
 }
 
 fn f_interp__field_of(v_p: Rc<T_interp__Program>, v_record: Rc<T_interp__Value>, v_name: Rc<String>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:429:4 in function `interp__field_of`");
+    t_enter("stage1/interp.tes:528:4 in function `interp__field_of`");
     match &*(v_record) {
         T_interp__Value::V_RecordV(t1, t2) => { let v_type_name = t1.clone(); let v_fields = t2.clone(); {
             let v_index: i64 = f_interp__field_index(v_p.clone(), v_type_name.clone(), v_name.clone());
             if (v_index.clone() < 0i64) {
                 Rc::new(T_interp__Value::V_UnitV)
             } else {
-                t_index(&v_fields, v_index.clone(), "stage1/interp.tes:433:37 in function `interp__field_of`")
+                t_index(&v_fields, v_index.clone(), "stage1/interp.tes:532:37 in function `interp__field_of`")
             }
         } }
         _ => { Rc::new(T_interp__Value::V_UnitV) }
@@ -20170,10 +20358,10 @@ fn f_interp__field_of(v_p: Rc<T_interp__Program>, v_record: Rc<T_interp__Value>,
 // note: The text of a value as Rust's `{:?}` writes a text: quoted, with escapes for quotes, backslashes and control characters.
 // note: The escaping of `\(value)` in `Html` text (spec section 5.7), as `t_html_escape` in runtime/extra.rs.
 fn f_interp__html_escaped(v_text: Rc<String>) -> Rc<String> {
-    t_enter("stage1/interp.tes:441:4 in function `interp__html_escaped`");
+    t_enter("stage1/interp.tes:540:4 in function `interp__html_escaped`");
     let mut v_out: Rc<String> = t_text("");
     for v_piece in t_iter(t_split(&v_text.clone(), &t_text(""))) {
-        t_tick("stage1/interp.tes:443:30 in function `interp__html_escaped`");
+        t_tick("stage1/interp.tes:542:30 in function `interp__html_escaped`");
         v_out = t_concat(std::mem::take(&mut v_out), match (v_piece.clone()).as_str() {
             "&" => { t_text("&amp;") }
             "<" => { t_text("&lt;") }
@@ -20187,10 +20375,10 @@ fn f_interp__html_escaped(v_text: Rc<String>) -> Rc<String> {
 }
 
 fn f_interp__debug_quoted(v_text: Rc<String>) -> Rc<String> {
-    t_enter("stage1/interp.tes:456:4 in function `interp__debug_quoted`");
+    t_enter("stage1/interp.tes:555:4 in function `interp__debug_quoted`");
     let mut v_out: Rc<String> = t_text("\"");
     for v_code in t_iter(t_code_points(&v_text.clone())) {
-        t_tick("stage1/interp.tes:458:31 in function `interp__debug_quoted`");
+        t_tick("stage1/interp.tes:557:31 in function `interp__debug_quoted`");
         let v_piece: Rc<String> = match v_code.clone() {
             0 => { t_text("\\0") }
             9 => { t_text("\\t") }
@@ -20201,7 +20389,7 @@ fn f_interp__debug_quoted(v_text: Rc<String>) -> Rc<String> {
             _ => { if ((v_code.clone() < 32i64) || (v_code.clone() == 127i64)) {
                 t_concat(t_concat(t_text("\\u{"), (f_interp__hex_digits(v_code.clone()))), t_text("}"))
             } else {
-                t_from_code_point(v_code.clone(), "stage1/interp.tes:466:72 in function `interp__debug_quoted`")
+                t_from_code_point(v_code.clone(), "stage1/interp.tes:565:72 in function `interp__debug_quoted`")
             } }
         };
         v_out = t_concat(std::mem::take(&mut v_out), v_piece.clone());
@@ -20210,97 +20398,97 @@ fn f_interp__debug_quoted(v_text: Rc<String>) -> Rc<String> {
 }
 
 fn f_interp__hex_digits(v_value: i64) -> Rc<String> {
-    t_enter("stage1/interp.tes:473:4 in function `interp__hex_digits`");
+    t_enter("stage1/interp.tes:572:4 in function `interp__hex_digits`");
     let v_digits: Rc<Vec<Rc<String>>> = t_split(&t_text("0123456789abcdef"), &t_text(""));
     if (v_value.clone() < 16i64) {
-        return t_index(&v_digits, v_value, "stage1/interp.tes:476:8 in function `interp__hex_digits`")
+        return t_index(&v_digits, v_value, "stage1/interp.tes:575:8 in function `interp__hex_digits`")
     };
-    t_concat(t_concat((f_interp__hex_digits(t_div(v_value.clone(), 16i64, "stage1/interp.tes:478:21 in function `interp__hex_digits`"))), t_text("")), (t_index(&v_digits, t_rem(v_value.clone(), 16i64, "stage1/interp.tes:478:42 in function `interp__hex_digits`"), "stage1/interp.tes:478:29 in function `interp__hex_digits`")))
+    t_concat(t_concat((f_interp__hex_digits(t_div(v_value.clone(), 16i64, "stage1/interp.tes:577:21 in function `interp__hex_digits`"))), t_text("")), (t_index(&v_digits, t_rem(v_value.clone(), 16i64, "stage1/interp.tes:577:42 in function `interp__hex_digits`"), "stage1/interp.tes:577:29 in function `interp__hex_digits`")))
 }
 
 fn f_interp__max_int() -> i64 {
-    t_enter("stage1/interp.tes:483:4 in function `interp__max_int`");
+    t_enter("stage1/interp.tes:582:4 in function `interp__max_int`");
     9223372036854775807i64
 }
 
 fn f_interp__min_int() -> i64 {
-    t_enter("stage1/interp.tes:485:4 in function `interp__min_int`");
-    t_sub((-9223372036854775807i64), 1i64, "stage1/interp.tes:485:44 in function `interp__min_int`")
+    t_enter("stage1/interp.tes:584:4 in function `interp__min_int`");
+    t_sub((-9223372036854775807i64), 1i64, "stage1/interp.tes:584:44 in function `interp__min_int`")
 }
 
 fn f_interp__int_add(v_a: i64, v_b: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:487:4 in function `interp__int_add`");
-    if (((v_b.clone() > 0i64) && (v_a.clone() > t_sub(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:488:29 in function `interp__int_add`"))) || ((v_b.clone() < 0i64) && (v_a.clone() < t_sub(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:488:62 in function `interp__int_add`")))) {
+    t_enter("stage1/interp.tes:586:4 in function `interp__int_add`");
+    if (((v_b.clone() > 0i64) && (v_a.clone() > t_sub(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:587:29 in function `interp__int_add`"))) || ((v_b.clone() < 0i64) && (v_a.clone() < t_sub(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:587:62 in function `interp__int_add`")))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("integer overflow: "), t_int_to_text(v_a)), t_text(" + ")), t_int_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_add(v_a, v_b, "stage1/interp.tes:491:13 in function `interp__int_add`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_add(v_a, v_b, "stage1/interp.tes:590:13 in function `interp__int_add`"))))
 }
 
 fn f_interp__int_sub(v_a: i64, v_b: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:494:4 in function `interp__int_sub`");
-    if (((v_b.clone() < 0i64) && (v_a.clone() > t_add(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:495:29 in function `interp__int_sub`"))) || ((v_b.clone() > 0i64) && (v_a.clone() < t_add(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:495:62 in function `interp__int_sub`")))) {
+    t_enter("stage1/interp.tes:593:4 in function `interp__int_sub`");
+    if (((v_b.clone() < 0i64) && (v_a.clone() > t_add(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:594:29 in function `interp__int_sub`"))) || ((v_b.clone() > 0i64) && (v_a.clone() < t_add(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:594:62 in function `interp__int_sub`")))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("integer overflow: "), t_int_to_text(v_a)), t_text(" - ")), t_int_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_sub(v_a, v_b, "stage1/interp.tes:498:13 in function `interp__int_sub`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_sub(v_a, v_b, "stage1/interp.tes:597:13 in function `interp__int_sub`"))))
 }
 
 fn f_interp__int_mul_overflows(v_a: i64, v_b: i64) -> bool {
-    t_enter("stage1/interp.tes:501:4 in function `interp__int_mul_overflows`");
+    t_enter("stage1/interp.tes:600:4 in function `interp__int_mul_overflows`");
     if ((v_a.clone() == 0i64) || (v_b.clone() == 0i64)) {
         return false
     };
     if (v_a.clone() > 0i64) {
         return if (v_b.clone() > 0i64) {
-            (v_a > t_div(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:506:33 in function `interp__int_mul_overflows`"))
+            (v_a > t_div(f_interp__max_int(), v_b.clone(), "stage1/interp.tes:605:33 in function `interp__int_mul_overflows`"))
         } else {
-            (v_b.clone() < t_div(f_interp__min_int(), v_a, "stage1/interp.tes:506:60 in function `interp__int_mul_overflows`"))
+            (v_b.clone() < t_div(f_interp__min_int(), v_a, "stage1/interp.tes:605:60 in function `interp__int_mul_overflows`"))
         }
     };
     if (v_b.clone() > 0i64) {
-        (v_a < t_div(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:508:26 in function `interp__int_mul_overflows`"))
+        (v_a < t_div(f_interp__min_int(), v_b.clone(), "stage1/interp.tes:607:26 in function `interp__int_mul_overflows`"))
     } else {
-        (v_b.clone() < t_div(f_interp__max_int(), v_a, "stage1/interp.tes:508:53 in function `interp__int_mul_overflows`"))
+        (v_b.clone() < t_div(f_interp__max_int(), v_a, "stage1/interp.tes:607:53 in function `interp__int_mul_overflows`"))
     }
 }
 
 fn f_interp__int_mul(v_a: i64, v_b: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:511:4 in function `interp__int_mul`");
+    t_enter("stage1/interp.tes:610:4 in function `interp__int_mul`");
     if f_interp__int_mul_overflows(v_a.clone(), v_b.clone()) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("integer overflow: "), t_int_to_text(v_a)), t_text(" * ")), t_int_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_mul(v_a, v_b, "stage1/interp.tes:515:13 in function `interp__int_mul`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_mul(v_a, v_b, "stage1/interp.tes:614:13 in function `interp__int_mul`"))))
 }
 
 fn f_interp__int_div(v_a: i64, v_b: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:518:4 in function `interp__int_div`");
+    t_enter("stage1/interp.tes:617:4 in function `interp__int_div`");
     if (v_b.clone() == 0i64) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R003"), t_concat(t_concat(t_text("division by zero: "), t_int_to_text(v_a)), t_text(" / 0"))))
     };
     if ((v_a.clone() == f_interp__min_int()) && (v_b.clone() == (-1i64))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("integer overflow: "), t_int_to_text(v_a)), t_text(" / ")), t_int_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_div(v_a, v_b, "stage1/interp.tes:525:13 in function `interp__int_div`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_div(v_a, v_b, "stage1/interp.tes:624:13 in function `interp__int_div`"))))
 }
 
 fn f_interp__int_rem(v_a: i64, v_b: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:528:4 in function `interp__int_rem`");
+    t_enter("stage1/interp.tes:627:4 in function `interp__int_rem`");
     if (v_b.clone() == 0i64) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R003"), t_concat(t_concat(t_text("remainder by zero: "), t_int_to_text(v_a)), t_text(" % 0"))))
     };
     if ((v_a.clone() == f_interp__min_int()) && (v_b.clone() == (-1i64))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("integer overflow: "), t_int_to_text(v_a)), t_text(" % ")), t_int_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_rem(v_a, v_b, "stage1/interp.tes:535:13 in function `interp__int_rem`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_rem(v_a, v_b, "stage1/interp.tes:634:13 in function `interp__int_rem`"))))
 }
 
 // note: The largest Float, (2 - 2^-52) * 2^1023; a literal must stay below 10^308.
 fn f_interp__float_max() -> f64 {
-    t_enter("stage1/interp.tes:541:4 in function `interp__float_max`");
-    t_float_mul(t_float_sub(2.0f64, 2.220446049250313e-16f64, "stage1/interp.tes:541:32 in function `interp__float_max`"), 8.98846567431158e307f64, "stage1/interp.tes:541:57 in function `interp__float_max`")
+    t_enter("stage1/interp.tes:640:4 in function `interp__float_max`");
+    t_float_mul(t_float_sub(2.0f64, 2.220446049250313e-16f64, "stage1/interp.tes:640:32 in function `interp__float_max`"), 8.98846567431158e307f64, "stage1/interp.tes:640:57 in function `interp__float_max`")
 }
 
 fn f_interp__abs_float(v_x: f64) -> f64 {
-    t_enter("stage1/interp.tes:543:4 in function `interp__abs_float`");
+    t_enter("stage1/interp.tes:642:4 in function `interp__abs_float`");
     if (v_x.clone() < 0.0f64) {
         (-v_x.clone())
     } else {
@@ -20310,14 +20498,14 @@ fn f_interp__abs_float(v_x: f64) -> f64 {
 
 // note: Halving both sides cannot overflow and is exact, and the halved sum rounds as the full sum does, so the sum overflows exactly when the halved sum exceeds half the largest Float.
 fn f_interp__float_add(v_a: f64, v_b: f64, v_minus: bool) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:546:4 in function `interp__float_add`");
+    t_enter("stage1/interp.tes:645:4 in function `interp__float_add`");
     let v_other: f64 = if v_minus.clone() {
         (-v_b.clone())
     } else {
         v_b.clone()
     };
-    let v_half: f64 = t_float_add(t_float_div(v_a.clone(), 2.0f64, "stage1/interp.tes:548:14 in function `interp__float_add`"), t_float_div(v_other.clone(), 2.0f64, "stage1/interp.tes:548:28 in function `interp__float_add`"), "stage1/interp.tes:548:20 in function `interp__float_add`");
-    if (f_interp__abs_float(v_half.clone()) > t_float_div(f_interp__float_max(), 2.0f64, "stage1/interp.tes:549:34 in function `interp__float_add`")) {
+    let v_half: f64 = t_float_add(t_float_div(v_a.clone(), 2.0f64, "stage1/interp.tes:647:14 in function `interp__float_add`"), t_float_div(v_other.clone(), 2.0f64, "stage1/interp.tes:647:28 in function `interp__float_add`"), "stage1/interp.tes:647:20 in function `interp__float_add`");
+    if (f_interp__abs_float(v_half.clone()) > t_float_div(f_interp__float_max(), 2.0f64, "stage1/interp.tes:648:34 in function `interp__float_add`")) {
         let v_symbol: Rc<String> = if v_minus.clone() {
             t_text("-")
         } else {
@@ -20325,25 +20513,25 @@ fn f_interp__float_add(v_a: f64, v_b: f64, v_minus: bool) -> Result<Rc<T_interp_
         };
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_concat(t_text("float overflow: "), t_float_to_text(v_a)), t_text(" ")), (v_symbol)), t_text(" ")), t_float_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_add(v_a, v_other, "stage1/interp.tes:553:15 in function `interp__float_add`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_add(v_a, v_other, "stage1/interp.tes:652:15 in function `interp__float_add`"))))
 }
 
 // note: Below 1 in size a factor cannot make the product overflow. Otherwise both factors are scaled by 2^-512 (exact), so the product is computed 2^1024 smaller, rounding the same way; it overflows exactly when that scaled product reaches 1.
 fn f_interp__float_mul(v_a: f64, v_b: f64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:557:4 in function `interp__float_mul`");
+    t_enter("stage1/interp.tes:656:4 in function `interp__float_mul`");
     let v_scale: f64 = 7.458340731200207e-155f64;
     if ((f_interp__abs_float(v_a.clone()) > 1.0f64) && (f_interp__abs_float(v_b.clone()) > 1.0f64)) {
-        let v_scaled: f64 = t_float_mul(t_float_mul(v_a.clone(), v_scale.clone(), "stage1/interp.tes:560:16 in function `interp__float_mul`"), t_float_mul(v_b.clone(), v_scale.clone(), "stage1/interp.tes:560:29 in function `interp__float_mul`"), "stage1/interp.tes:560:24 in function `interp__float_mul`");
+        let v_scaled: f64 = t_float_mul(t_float_mul(v_a.clone(), v_scale.clone(), "stage1/interp.tes:659:16 in function `interp__float_mul`"), t_float_mul(v_b.clone(), v_scale.clone(), "stage1/interp.tes:659:29 in function `interp__float_mul`"), "stage1/interp.tes:659:24 in function `interp__float_mul`");
         if (f_interp__abs_float(v_scaled.clone()) >= 1.0f64) {
             return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("float overflow: "), t_float_to_text(v_a)), t_text(" * ")), t_float_to_text(v_b))))
         }
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_mul(v_a, v_b, "stage1/interp.tes:565:15 in function `interp__float_mul`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_mul(v_a, v_b, "stage1/interp.tes:664:15 in function `interp__float_mul`"))))
 }
 
 // note: Division by at least 1 in size cannot overflow. Otherwise the quotient is computed from exactly scaled operands, 2^1023 smaller for a normal divisor (overflow from 2) and 2^1126 smaller for a subnormal one (overflow from 2^-102); a dividend below 1e-290 cannot overflow by a subnormal divisor.
 fn f_interp__float_div(v_a: f64, v_b: f64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:569:4 in function `interp__float_div`");
+    t_enter("stage1/interp.tes:668:4 in function `interp__float_div`");
     if (v_b.clone() == 0.0f64) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R003"), t_concat(t_concat(t_concat(t_text("division by zero: "), t_float_to_text(v_a)), t_text(" / ")), t_float_to_text(v_b))))
     };
@@ -20353,66 +20541,66 @@ fn f_interp__float_div(v_a: f64, v_b: f64) -> Result<Rc<T_interp__Value>, Rc<T_i
         let v_smallest_normal: f64 = 2.2250738585072014e-308f64;
         let mut v_overflow: bool = false;
         if (v_size.clone() >= v_smallest_normal.clone()) {
-            v_overflow = (f_interp__abs_float(t_float_div(t_float_div(v_a.clone(), 2.0f64, "stage1/interp.tes:579:28 in function `interp__float_div`"), t_float_mul(v_b.clone(), v_two_1022.clone(), "stage1/interp.tes:579:39 in function `interp__float_div`"), "stage1/interp.tes:579:34 in function `interp__float_div`")) >= 2.0f64);
+            v_overflow = (f_interp__abs_float(t_float_div(t_float_div(v_a.clone(), 2.0f64, "stage1/interp.tes:678:28 in function `interp__float_div`"), t_float_mul(v_b.clone(), v_two_1022.clone(), "stage1/interp.tes:678:39 in function `interp__float_div`"), "stage1/interp.tes:678:34 in function `interp__float_div`")) >= 2.0f64);
         } else if (f_interp__abs_float(v_a.clone()) >= 1e-290f64) {
             let v_two_52: f64 = 4503599627370496.0f64;
             let v_two_minus_52: f64 = 2.220446049250313e-16f64;
             let v_two_minus_102: f64 = 1.9721522630525295e-31f64;
-            v_overflow = (f_interp__abs_float(t_float_div(t_float_mul(v_a.clone(), v_two_minus_52.clone(), "stage1/interp.tes:584:28 in function `interp__float_div`"), t_float_mul(t_float_mul(v_b.clone(), v_two_1022.clone(), "stage1/interp.tes:584:48 in function `interp__float_div`"), v_two_52.clone(), "stage1/interp.tes:584:59 in function `interp__float_div`"), "stage1/interp.tes:584:43 in function `interp__float_div`")) >= v_two_minus_102.clone());
+            v_overflow = (f_interp__abs_float(t_float_div(t_float_mul(v_a.clone(), v_two_minus_52.clone(), "stage1/interp.tes:683:28 in function `interp__float_div`"), t_float_mul(t_float_mul(v_b.clone(), v_two_1022.clone(), "stage1/interp.tes:683:48 in function `interp__float_div`"), v_two_52.clone(), "stage1/interp.tes:683:59 in function `interp__float_div`"), "stage1/interp.tes:683:43 in function `interp__float_div`")) >= v_two_minus_102.clone());
         };
         if v_overflow.clone() {
             return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("float overflow: "), t_float_to_text(v_a)), t_text(" / ")), t_float_to_text(v_b))))
         }
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_div(v_a, v_b, "stage1/interp.tes:590:15 in function `interp__float_div`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_div(v_a, v_b, "stage1/interp.tes:689:15 in function `interp__float_div`"))))
 }
 
 fn f_interp__float_to_int(v_a: f64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:593:4 in function `interp__float_to_int`");
+    t_enter("stage1/interp.tes:692:4 in function `interp__float_to_int`");
     if ((v_a.clone() >= 9.223372036854775808e18f64) || (v_a.clone() < (-9.223372036854775808e18f64))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_float_to_text(v_a), t_text(" does not fit in Int"))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_float_to_int(v_a, "stage1/interp.tes:597:11 in function `interp__float_to_int`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_float_to_int(v_a, "stage1/interp.tes:696:11 in function `interp__float_to_int`"))))
 }
 
 fn f_interp__float_pow(v_a: f64, v_b: f64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:600:4 in function `interp__float_pow`");
+    t_enter("stage1/interp.tes:699:4 in function `interp__float_pow`");
     if ((v_a.clone() < 0.0f64) && ((v_b.clone()).floor() != v_b.clone())) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R021"), t_concat(t_concat(t_concat(t_concat(t_text("pow("), t_float_to_text(v_a)), t_text(", ")), t_float_to_text(v_b)), t_text(") has no real result"))))
     };
     if ((v_a.clone() == 0.0f64) && (v_b.clone() < 0.0f64)) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_text("float overflow: pow("), t_float_to_text(v_a)), t_text(", ")), t_float_to_text(v_b)), t_text(")"))))
     };
-    if ((v_a.clone() != 0.0f64) && (t_float_mul(t_float_ln(f_interp__abs_float(v_a.clone()), "stage1/interp.tes:607:17 in function `interp__float_pow`"), v_b.clone(), "stage1/interp.tes:607:34 in function `interp__float_pow`") > 709.782712893384f64)) {
+    if ((v_a.clone() != 0.0f64) && (t_float_mul(t_float_ln(f_interp__abs_float(v_a.clone()), "stage1/interp.tes:706:17 in function `interp__float_pow`"), v_b.clone(), "stage1/interp.tes:706:34 in function `interp__float_pow`") > 709.782712893384f64)) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_text("float overflow: pow("), t_float_to_text(v_a)), t_text(", ")), t_float_to_text(v_b)), t_text(")"))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_pow(v_a, v_b, "stage1/interp.tes:610:13 in function `interp__float_pow`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_pow(v_a, v_b, "stage1/interp.tes:709:13 in function `interp__float_pow`"))))
 }
 
 fn f_interp__decimal_max() -> TDecimal {
-    t_enter("stage1/interp.tes:615:4 in function `interp__decimal_max`");
+    t_enter("stage1/interp.tes:714:4 in function `interp__decimal_max`");
     t_value_or(tw_dec_parse(t_text("170141183460469231731687303715.884105727")), tw_dec_from_int(0i64))
 }
 
 fn f_interp__decimal_min() -> TDecimal {
-    t_enter("stage1/interp.tes:617:4 in function `interp__decimal_min`");
-    tw_dec_sub(tw_dec_neg(f_interp__decimal_max(), "stage1/interp.tes:617:31 in function `interp__decimal_min`"), t_value_or(tw_dec_parse(t_text("0.000000001")), tw_dec_from_int(0i64)), "stage1/interp.tes:617:46 in function `interp__decimal_min`")
+    t_enter("stage1/interp.tes:716:4 in function `interp__decimal_min`");
+    tw_dec_sub(tw_dec_neg(f_interp__decimal_max(), "stage1/interp.tes:716:31 in function `interp__decimal_min`"), t_value_or(tw_dec_parse(t_text("0.000000001")), tw_dec_from_int(0i64)), "stage1/interp.tes:716:46 in function `interp__decimal_min`")
 }
 
 fn f_interp__abs_decimal(v_d: TDecimal) -> TDecimal {
-    t_enter("stage1/interp.tes:619:4 in function `interp__abs_decimal`");
+    t_enter("stage1/interp.tes:718:4 in function `interp__abs_decimal`");
     if (v_d.clone() == f_interp__decimal_min()) {
         return f_interp__decimal_max()
     };
     if (v_d.clone() < tw_dec_from_int(0i64)) {
-        tw_dec_neg(v_d.clone(), "stage1/interp.tes:623:21 in function `interp__abs_decimal`")
+        tw_dec_neg(v_d.clone(), "stage1/interp.tes:722:21 in function `interp__abs_decimal`")
     } else {
         v_d.clone()
     }
 }
 
 fn f_interp__decimal_add(v_a: TDecimal, v_b: TDecimal, v_minus: bool) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:626:4 in function `interp__decimal_add`");
+    t_enter("stage1/interp.tes:725:4 in function `interp__decimal_add`");
     let v_zero: TDecimal = tw_dec_from_int(0i64);
     let v_symbol: Rc<String> = if v_minus.clone() {
         t_text("-")
@@ -20420,93 +20608,93 @@ fn f_interp__decimal_add(v_a: TDecimal, v_b: TDecimal, v_minus: bool) -> Result<
         t_text("+")
     };
     let v_overflow: bool = if v_minus.clone() {
-        (((v_b.clone() < v_zero.clone()) && (v_a.clone() > tw_dec_add(f_interp__decimal_max(), v_b.clone(), "stage1/interp.tes:629:59 in function `interp__decimal_add`"))) || ((v_b.clone() > v_zero.clone()) && (v_a.clone() < tw_dec_add(f_interp__decimal_min(), v_b.clone(), "stage1/interp.tes:629:99 in function `interp__decimal_add`"))))
+        (((v_b.clone() < v_zero.clone()) && (v_a.clone() > tw_dec_add(f_interp__decimal_max(), v_b.clone(), "stage1/interp.tes:728:59 in function `interp__decimal_add`"))) || ((v_b.clone() > v_zero.clone()) && (v_a.clone() < tw_dec_add(f_interp__decimal_min(), v_b.clone(), "stage1/interp.tes:728:99 in function `interp__decimal_add`"))))
     } else {
-        (((v_b.clone() > v_zero.clone()) && (v_a.clone() > tw_dec_sub(f_interp__decimal_max(), v_b.clone(), "stage1/interp.tes:629:145 in function `interp__decimal_add`"))) || ((v_b.clone() < v_zero.clone()) && (v_a.clone() < tw_dec_sub(f_interp__decimal_min(), v_b.clone(), "stage1/interp.tes:629:185 in function `interp__decimal_add`"))))
+        (((v_b.clone() > v_zero.clone()) && (v_a.clone() > tw_dec_sub(f_interp__decimal_max(), v_b.clone(), "stage1/interp.tes:728:145 in function `interp__decimal_add`"))) || ((v_b.clone() < v_zero.clone()) && (v_a.clone() < tw_dec_sub(f_interp__decimal_min(), v_b.clone(), "stage1/interp.tes:728:185 in function `interp__decimal_add`"))))
     };
     if v_overflow.clone() {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_concat(t_text("decimal overflow: "), tw_dec_to_text(v_a)), t_text(" ")), (v_symbol)), t_text(" ")), tw_dec_to_text(v_b))))
     };
     Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(if v_minus {
-        tw_dec_sub(v_a, v_b, "stage1/interp.tes:633:28 in function `interp__decimal_add`")
+        tw_dec_sub(v_a, v_b, "stage1/interp.tes:732:28 in function `interp__decimal_add`")
     } else {
-        tw_dec_add(v_a, v_b, "stage1/interp.tes:633:43 in function `interp__decimal_add`")
+        tw_dec_add(v_a, v_b, "stage1/interp.tes:732:43 in function `interp__decimal_add`")
     })))
 }
 
 fn f_interp__decimal_mul(v_a: TDecimal, v_b: TDecimal) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:636:4 in function `interp__decimal_mul`");
+    t_enter("stage1/interp.tes:735:4 in function `interp__decimal_mul`");
     let v_size: TDecimal = f_interp__abs_decimal(v_b.clone());
-    if ((v_size.clone() >= tw_dec_from_int(1i64)) && (f_interp__abs_decimal(v_a.clone()) > tw_dec_div(f_interp__decimal_max(), v_size.clone(), "stage1/interp.tes:638:58 in function `interp__decimal_mul`"))) {
+    if ((v_size.clone() >= tw_dec_from_int(1i64)) && (f_interp__abs_decimal(v_a.clone()) > tw_dec_div(f_interp__decimal_max(), v_size.clone(), "stage1/interp.tes:737:58 in function `interp__decimal_mul`"))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("decimal overflow: "), tw_dec_to_text(v_a)), t_text(" * ")), tw_dec_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_mul(v_a, v_b, "stage1/interp.tes:641:17 in function `interp__decimal_mul`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_mul(v_a, v_b, "stage1/interp.tes:740:17 in function `interp__decimal_mul`"))))
 }
 
 fn f_interp__decimal_div(v_a: TDecimal, v_b: TDecimal) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:644:4 in function `interp__decimal_div`");
+    t_enter("stage1/interp.tes:743:4 in function `interp__decimal_div`");
     if (v_b.clone() == tw_dec_from_int(0i64)) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R003"), t_concat(t_concat(t_text("division by zero: "), tw_dec_to_text(v_a)), t_text(" / 0"))))
     };
     let v_size: TDecimal = f_interp__abs_decimal(v_b.clone());
-    if ((v_size.clone() < tw_dec_from_int(1i64)) && (f_interp__abs_decimal(v_a.clone()) > tw_dec_mul(f_interp__decimal_max(), v_size.clone(), "stage1/interp.tes:649:57 in function `interp__decimal_div`"))) {
+    if ((v_size.clone() < tw_dec_from_int(1i64)) && (f_interp__abs_decimal(v_a.clone()) > tw_dec_mul(f_interp__decimal_max(), v_size.clone(), "stage1/interp.tes:748:57 in function `interp__decimal_div`"))) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_text("decimal overflow: "), tw_dec_to_text(v_a)), t_text(" / ")), tw_dec_to_text(v_b))))
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_div(v_a, v_b, "stage1/interp.tes:652:17 in function `interp__decimal_div`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_div(v_a, v_b, "stage1/interp.tes:751:17 in function `interp__decimal_div`"))))
 }
 
 // note: Rounding half away from zero can carry past the largest Decimal. The exact digits of `to_text` tell whether the value rounds up; the kept digits plus one unit overflow when they exceed the limit, compared without computing the sum.
 fn f_interp__decimal_round(v_d: TDecimal, v_places: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:656:4 in function `interp__decimal_round`");
+    t_enter("stage1/interp.tes:755:4 in function `interp__decimal_round`");
     if (v_places.clone() < 9i64) {
         let v_text: Rc<String> = tw_dec_to_text(v_d.clone());
         let v_negative: bool = t_starts_with(&v_text.clone(), &t_text("-"));
         let v_parts: Rc<Vec<Rc<String>>> = t_split(&if v_negative.clone() {
-            t_slice_text(v_text.clone(), 1i64, t_text_length(&v_text.clone()), "stage1/interp.tes:660:33 in function `interp__decimal_round`")
+            t_slice_text(v_text.clone(), 1i64, t_text_length(&v_text.clone()), "stage1/interp.tes:759:33 in function `interp__decimal_round`")
         } else {
             v_text.clone()
         }, &t_text("."));
         let v_digits: Rc<String> = t_pad_right(if (t_list_length(&v_parts.clone()) > 1i64) {
-            t_index(&v_parts.clone(), 1i64, "stage1/interp.tes:661:47 in function `interp__decimal_round`")
+            t_index(&v_parts.clone(), 1i64, "stage1/interp.tes:760:47 in function `interp__decimal_round`")
         } else {
             t_text("")
-        }, 9i64, t_text("0"), "stage1/interp.tes:661:14 in function `interp__decimal_round`");
-        if (t_index(&t_code_points(&v_digits.clone()), v_places.clone(), "stage1/interp.tes:662:4 in function `interp__decimal_round`") >= 53i64) {
+        }, 9i64, t_text("0"), "stage1/interp.tes:760:14 in function `interp__decimal_round`");
+        if (t_index(&t_code_points(&v_digits.clone()), v_places.clone(), "stage1/interp.tes:761:4 in function `interp__decimal_round`") >= 53i64) {
             let v_kept: TDecimal = t_value_or(tw_dec_parse(if (v_places.clone() == 0i64) {
-                t_index(&v_parts.clone(), 0i64, "stage1/interp.tes:663:52 in function `interp__decimal_round`")
+                t_index(&v_parts.clone(), 0i64, "stage1/interp.tes:762:52 in function `interp__decimal_round`")
             } else {
-                t_concat(t_concat((t_index(&v_parts.clone(), 0i64, "stage1/interp.tes:663:73 in function `interp__decimal_round`")), t_text(".")), (t_slice_text(v_digits.clone(), 0i64, v_places.clone(), "stage1/interp.tes:663:85 in function `interp__decimal_round`")))
+                t_concat(t_concat((t_index(&v_parts.clone(), 0i64, "stage1/interp.tes:762:73 in function `interp__decimal_round`")), t_text(".")), (t_slice_text(v_digits.clone(), 0i64, v_places.clone(), "stage1/interp.tes:762:85 in function `interp__decimal_round`")))
             }), tw_dec_from_int(0i64));
             let v_unit: TDecimal = t_value_or(tw_dec_parse(if (v_places.clone() == 0i64) {
                 t_text("1")
             } else {
-                t_concat(t_concat(t_text("0."), (t_repeat(t_text("0"), t_sub(v_places.clone(), 1i64, "stage1/interp.tes:664:89 in function `interp__decimal_round`"), "stage1/interp.tes:664:70 in function `interp__decimal_round`"))), t_text("1"))
+                t_concat(t_concat(t_text("0."), (t_repeat(t_text("0"), t_sub(v_places.clone(), 1i64, "stage1/interp.tes:763:89 in function `interp__decimal_round`"), "stage1/interp.tes:763:70 in function `interp__decimal_round`"))), t_text("1"))
             }), tw_dec_from_int(0i64));
             let v_limit: TDecimal = if v_negative.clone() {
-                tw_dec_add(tw_dec_sub(f_interp__decimal_max(), v_unit.clone(), "stage1/interp.tes:665:41 in function `interp__decimal_round`"), TDecimal(1i128), "stage1/interp.tes:665:48 in function `interp__decimal_round`")
+                tw_dec_add(tw_dec_sub(f_interp__decimal_max(), v_unit.clone(), "stage1/interp.tes:764:41 in function `interp__decimal_round`"), TDecimal(1i128), "stage1/interp.tes:764:48 in function `interp__decimal_round`")
             } else {
-                tw_dec_sub(f_interp__decimal_max(), v_unit.clone(), "stage1/interp.tes:665:85 in function `interp__decimal_round`")
+                tw_dec_sub(f_interp__decimal_max(), v_unit.clone(), "stage1/interp.tes:764:85 in function `interp__decimal_round`")
             };
             if (v_kept.clone() > v_limit.clone()) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_text("decimal overflow: round("), tw_dec_to_text(v_d)), t_text(", ")), t_int_to_text(v_places)), t_text(")"))))
             }
         }
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_round(v_d, v_places, "stage1/interp.tes:671:15 in function `interp__decimal_round`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_round(v_d, v_places, "stage1/interp.tes:770:15 in function `interp__decimal_round`"))))
 }
 
 fn f_interp__negate(v_v: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:676:4 in function `interp__negate`");
+    t_enter("stage1/interp.tes:775:4 in function `interp__negate`");
     match &*(v_v.clone()) {
         T_interp__Value::V_IntV(t1) => { let v_n = t1.clone(); if (v_n.clone() == f_interp__min_int()) {
             Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_text("integer overflow: -("), t_int_to_text(v_n.clone())), t_text(")"))))
         } else {
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_neg(v_n.clone(), "stage1/interp.tes:678:122 in function `interp__negate`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_neg(v_n.clone(), "stage1/interp.tes:777:122 in function `interp__negate`"))))
         } }
         T_interp__Value::V_DecimalV(t2) => { let v_d = t2.clone(); if (v_d.clone() == f_interp__decimal_min()) {
             Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_text("decimal overflow: -("), tw_dec_to_text(v_d.clone())), t_text(")"))))
         } else {
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_neg(v_d.clone(), "stage1/interp.tes:679:134 in function `interp__negate`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_DecimalV(tw_dec_neg(v_d.clone(), "stage1/interp.tes:778:134 in function `interp__negate`"))))
         } }
         T_interp__Value::V_FloatV(t3) => { let v_x = t3.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV((-v_x)))) }
         _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(v_v.clone()) }
@@ -20515,7 +20703,7 @@ fn f_interp__negate(v_v: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<
 
 // note: Order of two numbers (or texts, by code points): -1, 0 or 1. Floats compare as numbers, so -0.0 equals 0.0.
 fn f_interp__compare(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> i64 {
-    t_enter("stage1/interp.tes:686:4 in function `interp__compare`");
+    t_enter("stage1/interp.tes:785:4 in function `interp__compare`");
     match &*(v_a) {
         T_interp__Value::V_IntV(t1) => { let v_x = t1.clone(); {
             let v_y: i64 = f_interp__int_of(v_b.clone());
@@ -20551,7 +20739,7 @@ fn f_interp__compare(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> i64 
             let v_y: Rc<String> = f_interp__text_of(v_b.clone());
             if (v_x.clone() == v_y.clone()) {
                 0i64
-            } else if (t_index(&t_sort(Rc::new(vec![v_x.clone(), v_y.clone()])), 0i64, "stage1/interp.tes:702:25 in function `interp__compare`") == v_x.clone()) {
+            } else if (t_index(&t_sort(Rc::new(vec![v_x.clone(), v_y.clone()])), 0i64, "stage1/interp.tes:801:25 in function `interp__compare`") == v_x.clone()) {
                 (-1i64)
             } else {
                 1i64
@@ -20563,7 +20751,7 @@ fn f_interp__compare(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> i64 
 
 // note: The order `sort` and `sort_by` use: as `compare`, but -0.0 comes before 0.0 (Rust's `total_cmp`).
 fn f_interp__sort_order(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> i64 {
-    t_enter("stage1/interp.tes:709:4 in function `interp__sort_order`");
+    t_enter("stage1/interp.tes:808:4 in function `interp__sort_order`");
     let v_order: i64 = f_interp__compare(v_a.clone(), v_b.clone());
     if (v_order.clone() != 0i64) {
         return v_order
@@ -20585,7 +20773,7 @@ fn f_interp__sort_order(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> i
 }
 
 fn f_interp__binary(v_op: Rc<T_ast__BinaryOp>, v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:724:4 in function `interp__binary`");
+    t_enter("stage1/interp.tes:823:4 in function `interp__binary`");
     match &*(v_op) {
         T_ast__BinaryOp::V_Equal => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV((v_a.clone() == v_b)))) }
         T_ast__BinaryOp::V_NotEqual => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV((v_a.clone() != v_b)))) }
@@ -20616,7 +20804,7 @@ fn f_interp__binary(v_op: Rc<T_ast__BinaryOp>, v_a: Rc<T_interp__Value>, v_b: Rc
 }
 
 fn f_interp__add(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:754:4 in function `interp__add`");
+    t_enter("stage1/interp.tes:853:4 in function `interp__add`");
     match &*(v_a.clone()) {
         T_interp__Value::V_IntV(t1) => { let v_x = t1.clone(); f_interp__int_add(v_x, f_interp__int_of(v_b)) }
         T_interp__Value::V_TextV(t2) => { let v_x = t2.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_concat(v_x, f_interp__text_of(v_b))))) }
@@ -20629,11 +20817,11 @@ fn f_interp__add(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> Result<R
 }
 
 fn f_interp__eval_all(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_exprs: Rc<Vec<Rc<T_ast__Expr>>>) -> Rc<T_interp__Evs> {
-    t_enter("stage1/interp.tes:768:4 in function `interp__eval_all`");
+    t_enter("stage1/interp.tes:867:4 in function `interp__eval_all`");
     let mut v_current: Rc<T_interp__Frame> = v_frame;
     let mut v_values: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     for v_e in t_iter(v_exprs.clone()) {
-        t_tick("stage1/interp.tes:771:16 in function `interp__eval_all`");
+        t_tick("stage1/interp.tes:870:16 in function `interp__eval_all`");
         let v_r: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_current.clone(), v_e.clone());
         if ((v_r.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
             return Rc::new(T_interp__Evs { f_frame: (v_r.clone()).f_frame.clone(), f_values: v_values, f_flow: (v_r.clone()).f_flow.clone() })
@@ -20645,7 +20833,7 @@ fn f_interp__eval_all(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_fr
 }
 
 fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_e: Rc<T_ast__Expr>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:782:4 in function `interp__eval`");
+    t_enter("stage1/interp.tes:881:4 in function `interp__eval`");
     match &*((v_e.clone()).f_kind.clone()) {
         T_ast__ExprKind::V_IntLiteral(t1) => { let v_n = t1.clone(); f_interp__done(v_frame.clone(), Rc::new(T_interp__Value::V_IntV(v_n.clone()))) }
         T_ast__ExprKind::V_BoolLiteral(t2) => { let v_b = t2.clone(); f_interp__done(v_frame.clone(), Rc::new(T_interp__Value::V_BoolV(v_b.clone()))) }
@@ -20708,7 +20896,7 @@ fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
             let mut v_names: Rc<Vec<Rc<String>>> = Rc::new(Vec::<Rc<String>>::new());
             let mut v_values: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
             for v_init in t_iter(v_inits.clone()) {
-                t_tick("stage1/interp.tes:844:19 in function `interp__eval`");
+                t_tick("stage1/interp.tes:943:19 in function `interp__eval`");
                 let v_v: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_current.clone(), (v_init.clone()).f_value.clone());
                 if ((v_v.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
                     return v_v
@@ -20727,7 +20915,7 @@ fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
             let mut v_current: Rc<T_interp__Frame> = (v_t.clone()).f_frame.clone();
             let mut v_record: Rc<T_interp__Value> = (v_t.clone()).f_value.clone();
             for v_change in t_iter(v_changes.clone()) {
-                t_tick("stage1/interp.tes:862:23 in function `interp__eval`");
+                t_tick("stage1/interp.tes:961:23 in function `interp__eval`");
                 let v_v: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_current.clone(), (v_change.clone()).f_value.clone());
                 if ((v_v.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
                     return v_v
@@ -20744,7 +20932,7 @@ fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
             };
             match &*((v_o.clone()).f_value.clone()) {
                 T_interp__Value::V_VariantV(_, t32, t33) => { let v_variant = t32.clone(); let v_values = t33.clone(); if ((v_variant.clone() == t_text("Some")) || (v_variant.clone() == t_text("Ok"))) {
-                    f_interp__done((v_o.clone()).f_frame.clone(), t_index(&v_values.clone(), 0i64, "stage1/interp.tes:878:90 in function `interp__eval`"))
+                    f_interp__done((v_o.clone()).f_frame.clone(), t_index(&v_values.clone(), 0i64, "stage1/interp.tes:977:90 in function `interp__eval`"))
                 } else {
                     Rc::new(T_interp__Ev { f_frame: (v_o.clone()).f_frame.clone(), f_value: (v_o.clone()).f_value.clone(), f_flow: Rc::new(T_interp__Flow::V_Return) })
                 } }
@@ -20795,7 +20983,7 @@ fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
             };
             match &*((v_v.clone()).f_value.clone()) {
                 T_interp__Value::V_VariantV(_, t47, t48) => { let v_variant = t47.clone(); let v_values = t48.clone(); if ((v_variant.clone() == t_text("Some")) || (v_variant.clone() == t_text("Ok"))) {
-                    f_interp__done((v_v.clone()).f_frame.clone(), t_index(&v_values.clone(), 0i64, "stage1/interp.tes:921:90 in function `interp__eval`"))
+                    f_interp__done((v_v.clone()).f_frame.clone(), t_index(&v_values.clone(), 0i64, "stage1/interp.tes:1020:90 in function `interp__eval`"))
                 } else {
                     f_interp__eval(v_p.clone(), v_ctx.clone(), (v_v.clone()).f_frame.clone(), v_otherwise.clone())
                 } }
@@ -20806,7 +20994,7 @@ fn f_interp__eval(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
 }
 
 fn f_interp__eval_binary(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_op: Rc<T_ast__BinaryOp>, v_op_span: Rc<T_source__Span>, v_left: Rc<T_ast__Expr>, v_right: Rc<T_ast__Expr>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:928:4 in function `interp__eval_binary`");
+    t_enter("stage1/interp.tes:1027:4 in function `interp__eval_binary`");
     let v_l: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_left.clone());
     if ((v_l.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
         return v_l
@@ -20834,7 +21022,7 @@ fn f_interp__eval_binary(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v
 }
 
 fn f_interp__eval_index(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_target: Rc<T_ast__Expr>, v_index: Rc<T_ast__Expr>, v_span: Rc<T_source__Span>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:955:4 in function `interp__eval_index`");
+    t_enter("stage1/interp.tes:1054:4 in function `interp__eval_index`");
     let v_t: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_target.clone());
     if ((v_t.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
         return v_t
@@ -20849,20 +21037,20 @@ fn f_interp__eval_index(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_
             if ((v_n.clone() < 0i64) || (v_n.clone() >= t_list_length(&v_b.clone()))) {
                 return f_interp__failed_at(v_p, v_ctx, (v_i).f_frame.clone(), v_span, f_interp__problem(t_text("R001"), t_concat(t_concat(t_concat(t_text("index "), t_int_to_text(v_n)), t_text(" is out of bounds for bytes of length ")), t_int_to_text(t_list_length(&v_b)))))
             };
-            f_interp__done((v_i.clone()).f_frame.clone(), Rc::new(T_interp__Value::V_IntV(t_bytes_index(&v_b.clone(), v_n.clone(), "stage1/interp.tes:970:21 in function `interp__eval_index`"))))
+            f_interp__done((v_i.clone()).f_frame.clone(), Rc::new(T_interp__Value::V_IntV(t_bytes_index(&v_b.clone(), v_n.clone(), "stage1/interp.tes:1069:21 in function `interp__eval_index`"))))
         } }
         _ => { {
             let v_items: Rc<Vec<Rc<T_interp__Value>>> = f_interp__list_of((v_t.clone()).f_value.clone());
             if ((v_n.clone() < 0i64) || (v_n.clone() >= t_list_length(&v_items.clone()))) {
                 return f_interp__failed_at(v_p, v_ctx, (v_i).f_frame.clone(), v_span, f_interp__problem(t_text("R001"), t_concat(t_concat(t_concat(t_text("list index "), t_int_to_text(v_n)), t_text(" is out of bounds for a list of length ")), t_int_to_text(t_list_length(&v_items)))))
             };
-            f_interp__done((v_i.clone()).f_frame.clone(), t_index(&v_items.clone(), v_n.clone(), "stage1/interp.tes:977:15 in function `interp__eval_index`"))
+            f_interp__done((v_i.clone()).f_frame.clone(), t_index(&v_items.clone(), v_n.clone(), "stage1/interp.tes:1076:15 in function `interp__eval_index`"))
         } }
     }
 }
 
 fn f_interp__eval_map(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_keys: Rc<Vec<Rc<T_ast__Expr>>>, v_values: Rc<Vec<Rc<T_ast__Expr>>>, v_ty: Rc<T_ast__Type>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:982:4 in function `interp__eval_map`");
+    t_enter("stage1/interp.tes:1081:4 in function `interp__eval_map`");
     let v_k: Rc<T_interp__Evs> = f_interp__eval_all(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_keys.clone());
     if ((v_k.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
         return f_interp__stop((v_k.clone()).f_frame.clone(), (v_k.clone()).f_flow.clone())
@@ -20877,14 +21065,14 @@ fn f_interp__eval_map(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_fr
     };
     let mut v_ints: Rc<std::collections::BTreeMap<i64, Rc<T_interp__Value>>> = t_map_new::<i64, Rc<T_interp__Value>>(vec![]);
     let mut v_texts: Rc<std::collections::BTreeMap<Rc<String>, Rc<T_interp__Value>>> = t_map_new::<Rc<String>, Rc<T_interp__Value>>(vec![]);
-    for v_index in t_iter(t_range(0i64, t_list_length(&(v_k.clone()).f_values.clone()), "stage1/interp.tes:997:14 in function `interp__eval_map`")) {
-        t_tick("stage1/interp.tes:997:41 in function `interp__eval_map`");
-        match &*(t_index(&(v_k.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:998:7 in function `interp__eval_map`")) {
+    for v_index in t_iter(t_range(0i64, t_list_length(&(v_k.clone()).f_values.clone()), "stage1/interp.tes:1096:14 in function `interp__eval_map`")) {
+        t_tick("stage1/interp.tes:1096:41 in function `interp__eval_map`");
+        match &*(t_index(&(v_k.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:1097:7 in function `interp__eval_map`")) {
             T_interp__Value::V_IntV(t2) => { let v_n = t2.clone(); {
-                v_ints = t_map_put(std::mem::take(&mut v_ints), v_n.clone(), t_index(&(v_v.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:999:37 in function `interp__eval_map`"));
+                v_ints = t_map_put(std::mem::take(&mut v_ints), v_n.clone(), t_index(&(v_v.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:1098:37 in function `interp__eval_map`"));
             } }
             T_interp__Value::V_TextV(t3) => { let v_t = t3.clone(); {
-                v_texts = t_map_put(std::mem::take(&mut v_texts), v_t.clone(), t_index(&(v_v.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:1000:40 in function `interp__eval_map`"));
+                v_texts = t_map_put(std::mem::take(&mut v_texts), v_t.clone(), t_index(&(v_v.clone()).f_values.clone(), v_index.clone(), "stage1/interp.tes:1099:40 in function `interp__eval_map`"));
             } }
             _ => { {
             } }
@@ -20898,14 +21086,14 @@ fn f_interp__eval_map(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_fr
 }
 
 fn f_interp__in_declared_order(v_p: Rc<T_interp__Program>, v_type_name: Rc<String>, v_names: Rc<Vec<Rc<String>>>, v_values: Rc<Vec<Rc<T_interp__Value>>>) -> Rc<Vec<Rc<T_interp__Value>>> {
-    t_enter("stage1/interp.tes:1007:4 in function `interp__in_declared_order`");
+    t_enter("stage1/interp.tes:1106:4 in function `interp__in_declared_order`");
     let v_def: Rc<T_checker__TypeDef> = match t_map_get(&(v_p.clone()).f_types.clone(), &v_type_name.clone()) { Some(t_value) => t_value, None => { return v_values } };
     let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
     for v_field in t_iter((v_def.clone()).f_fields.clone()) {
-        t_tick("stage1/interp.tes:1010:25 in function `interp__in_declared_order`");
+        t_tick("stage1/interp.tes:1109:25 in function `interp__in_declared_order`");
         match &(t_index_of(&v_names.clone(), &(v_field.clone()).f_name.clone())) {
             Some(t1) => { let v_index = t1.clone(); {
-                v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![t_index(&v_values.clone(), v_index.clone(), "stage1/interp.tes:1012:29 in function `interp__in_declared_order`")]));
+                v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![t_index(&v_values.clone(), v_index.clone(), "stage1/interp.tes:1111:29 in function `interp__in_declared_order`")]));
             } }
             None => { {
                 v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![Rc::new(T_interp__Value::V_UnitV)]));
@@ -20916,7 +21104,7 @@ fn f_interp__in_declared_order(v_p: Rc<T_interp__Program>, v_type_name: Rc<Strin
 }
 
 fn f_interp__with_field(v_p: Rc<T_interp__Program>, v_record: Rc<T_interp__Value>, v_name: Rc<String>, v_value: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1019:4 in function `interp__with_field`");
+    t_enter("stage1/interp.tes:1118:4 in function `interp__with_field`");
     match &*(v_record.clone()) {
         T_interp__Value::V_RecordV(t1, t2) => { let v_type_name = t1.clone(); let v_fields = t2.clone(); {
             let v_index: i64 = f_interp__field_index(v_p.clone(), v_type_name.clone(), v_name.clone());
@@ -20924,7 +21112,7 @@ fn f_interp__with_field(v_p: Rc<T_interp__Program>, v_record: Rc<T_interp__Value
                 return v_record
             };
             let mut v_changed: Rc<Vec<Rc<T_interp__Value>>> = v_fields.clone();
-            { let t_place0: i64 = v_index.clone(); let t_value = v_value.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1027:5 in function `interp__with_field`") = t_value; }
+            { let t_place0: i64 = v_index.clone(); let t_value = v_value.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1126:5 in function `interp__with_field`") = t_value; }
             Rc::new(T_interp__Value::V_RecordV(v_type_name.clone(), v_changed.clone()))
         } }
         _ => { v_record.clone() }
@@ -20932,10 +21120,10 @@ fn f_interp__with_field(v_p: Rc<T_interp__Program>, v_record: Rc<T_interp__Value
 }
 
 fn f_interp__eval_block(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_block: Rc<T_ast__Block>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1036:4 in function `interp__eval_block`");
+    t_enter("stage1/interp.tes:1135:4 in function `interp__eval_block`");
     let mut v_current: Rc<T_interp__Frame> = v_frame;
     for v_statement in t_iter((v_block.clone()).f_statements.clone()) {
-        t_tick("stage1/interp.tes:1038:35 in function `interp__eval_block`");
+        t_tick("stage1/interp.tes:1137:35 in function `interp__eval_block`");
         let v_r: Rc<T_interp__Ev> = f_interp__exec(v_p.clone(), v_ctx.clone(), v_current.clone(), v_statement.clone());
         if ((v_r.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
             return v_r
@@ -20949,7 +21137,7 @@ fn f_interp__eval_block(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_
 }
 
 fn f_interp__exec(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_statement: Rc<T_ast__Statement>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1051:4 in function `interp__exec`");
+    t_enter("stage1/interp.tes:1150:4 in function `interp__exec`");
     match &*(v_statement.clone()) {
         T_ast__Statement::V_Let(t1, _, _, t2, _) => { let v_name = t1.clone(); let v_value = t2.clone(); {
             let v_v: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_value.clone());
@@ -20973,7 +21161,7 @@ fn f_interp__exec(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
             };
             let mut v_current: Rc<T_interp__Frame> = (v_it.clone()).f_frame.clone();
             for v_item in t_iter(f_interp__list_of((v_it.clone()).f_value.clone())) {
-                t_tick("stage1/interp.tes:1074:31 in function `interp__exec`");
+                t_tick("stage1/interp.tes:1173:31 in function `interp__exec`");
                 let v_r: Rc<T_interp__Ev> = f_interp__eval_block(v_p.clone(), v_ctx.clone(), f_interp__bind(v_current.clone(), v_variable.clone(), v_item.clone()), v_body.clone());
                 match &*((v_r.clone()).f_flow.clone()) {
                     T_interp__Flow::V_Normal => { {
@@ -20991,7 +21179,7 @@ fn f_interp__exec(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
         T_ast__Statement::V_While(t10, t11) => { let v_condition = t10.clone(); let v_body = t11.clone(); {
             let mut v_current: Rc<T_interp__Frame> = v_frame.clone();
             while true {
-                t_tick("stage1/interp.tes:1087:12 in function `interp__exec`");
+                t_tick("stage1/interp.tes:1186:12 in function `interp__exec`");
                 let v_c: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_current.clone(), v_condition.clone());
                 if ((v_c.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
                     return v_c
@@ -21024,7 +21212,7 @@ fn f_interp__exec(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
 }
 
 fn f_interp__place_root_name(v_target: Rc<T_ast__Expr>) -> Rc<String> {
-    t_enter("stage1/interp.tes:1115:4 in function `interp__place_root_name`");
+    t_enter("stage1/interp.tes:1214:4 in function `interp__place_root_name`");
     match &*((v_target).f_kind.clone()) {
         T_ast__ExprKind::V_Name(t1) => { let v_name = t1.clone(); v_name }
         T_ast__ExprKind::V_FieldAccess(t2, _, _) => { let v_inner = t2.clone(); f_interp__place_root_name(v_inner) }
@@ -21035,7 +21223,7 @@ fn f_interp__place_root_name(v_target: Rc<T_ast__Expr>) -> Rc<String> {
 
 // note: The field and index steps of a place, from the variable outwards.
 fn f_interp__place_chain(v_target: Rc<T_ast__Expr>) -> Rc<Vec<Rc<T_ast__Expr>>> {
-    t_enter("stage1/interp.tes:1125:4 in function `interp__place_chain`");
+    t_enter("stage1/interp.tes:1224:4 in function `interp__place_chain`");
     let v_empty: Rc<Vec<Rc<T_ast__Expr>>> = Rc::new(Vec::<Rc<T_ast__Expr>>::new());
     match &*((v_target.clone()).f_kind.clone()) {
         T_ast__ExprKind::V_FieldAccess(t1, _, _) => { let v_inner = t1.clone(); t_concat_lists(f_interp__place_chain(v_inner), Rc::new(vec![v_target.clone()])) }
@@ -21046,11 +21234,11 @@ fn f_interp__place_chain(v_target: Rc<T_ast__Expr>) -> Rc<Vec<Rc<T_ast__Expr>>> 
 
 // note: `set place = value` as compiled code does it: the indexes from left to right, then the value, then the checked write.
 fn f_interp__set_place(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_target: Rc<T_ast__Expr>, v_value: Rc<T_ast__Expr>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1135:4 in function `interp__set_place`");
+    t_enter("stage1/interp.tes:1234:4 in function `interp__set_place`");
     let mut v_current: Rc<T_interp__Frame> = v_frame;
     let mut v_steps: Rc<Vec<Rc<T_interp__Step>>> = Rc::new(Vec::<Rc<T_interp__Step>>::new());
     for v_link in t_iter(f_interp__place_chain(v_target.clone())) {
-        t_tick("stage1/interp.tes:1138:33 in function `interp__set_place`");
+        t_tick("stage1/interp.tes:1237:33 in function `interp__set_place`");
         match &*((v_link.clone()).f_kind.clone()) {
             T_ast__ExprKind::V_FieldAccess(_, t1, _) => { let v_field = t1.clone(); {
                 v_steps = t_concat_lists(std::mem::take(&mut v_steps), Rc::new(vec![Rc::new(T_interp__Step { f_field: v_field.clone(), f_index: 0i64, f_span: (v_link.clone()).f_span.clone() })]));
@@ -21079,20 +21267,20 @@ fn f_interp__set_place(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_f
 }
 
 fn f_interp__write_place(v_p: Rc<T_interp__Program>, v_container: Rc<T_interp__Value>, v_steps: Rc<Vec<Rc<T_interp__Step>>>, v_at: i64, v_value: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__PlaceError>> {
-    t_enter("stage1/interp.tes:1163:4 in function `interp__write_place`");
+    t_enter("stage1/interp.tes:1262:4 in function `interp__write_place`");
     if (v_at.clone() == t_list_length(&v_steps.clone())) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(v_value)
     };
-    let v_step: Rc<T_interp__Step> = t_index(&v_steps.clone(), v_at.clone(), "stage1/interp.tes:1167:12 in function `interp__write_place`");
+    let v_step: Rc<T_interp__Step> = t_index(&v_steps.clone(), v_at.clone(), "stage1/interp.tes:1266:12 in function `interp__write_place`");
     match &*(v_container.clone()) {
         T_interp__Value::V_RecordV(t1, t2) => { let v_type_name = t1.clone(); let v_fields = t2.clone(); {
             let v_index: i64 = f_interp__field_index(v_p.clone(), v_type_name.clone(), (v_step.clone()).f_field.clone());
             if (v_index.clone() < 0i64) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(v_container)
             };
-            let v_inner: Rc<T_interp__Value> = match f_interp__write_place(v_p.clone(), t_index(&v_fields.clone(), v_index.clone(), "stage1/interp.tes:1174:32 in function `interp__write_place`"), v_steps.clone(), t_add(v_at.clone(), 1i64, "stage1/interp.tes:1174:57 in function `interp__write_place`"), v_value.clone()) { Ok(ok_value) => ok_value, Err(error_value) => return Err(error_value) };
+            let v_inner: Rc<T_interp__Value> = match f_interp__write_place(v_p.clone(), t_index(&v_fields.clone(), v_index.clone(), "stage1/interp.tes:1273:32 in function `interp__write_place`"), v_steps.clone(), t_add(v_at.clone(), 1i64, "stage1/interp.tes:1273:57 in function `interp__write_place`"), v_value.clone()) { Ok(ok_value) => ok_value, Err(error_value) => return Err(error_value) };
             let mut v_changed: Rc<Vec<Rc<T_interp__Value>>> = v_fields.clone();
-            { let t_place0: i64 = v_index.clone(); let t_value = v_inner.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1176:5 in function `interp__write_place`") = t_value; }
+            { let t_place0: i64 = v_index.clone(); let t_value = v_inner.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1275:5 in function `interp__write_place`") = t_value; }
             Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(Rc::new(T_interp__Value::V_RecordV(v_type_name.clone(), v_changed.clone())))
         } }
         T_interp__Value::V_BytesV(t3) => { let v_b = t3.clone(); {
@@ -21104,16 +21292,16 @@ fn f_interp__write_place(v_p: Rc<T_interp__Program>, v_container: Rc<T_interp__V
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Err(Rc::new(T_interp__PlaceError { f_code: t_text("R018"), f_message: t_concat(t_concat(t_text("byte value "), t_int_to_text(v_byte)), t_text(" is outside 0..255")), f_span: (v_step).f_span.clone() }))
             };
             let mut v_changed: Rc<Vec<u8>> = v_b.clone();
-            { let t_place0: i64 = (v_step.clone()).f_index.clone(); let t_value = v_byte.clone(); t_set_byte(&mut v_changed, t_place0, t_value, "stage1/interp.tes:1188:5 in function `interp__write_place`"); }
+            { let t_place0: i64 = (v_step.clone()).f_index.clone(); let t_value = v_byte.clone(); t_set_byte(&mut v_changed, t_place0, t_value, "stage1/interp.tes:1287:5 in function `interp__write_place`"); }
             Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(Rc::new(T_interp__Value::V_BytesV(v_changed.clone())))
         } }
         T_interp__Value::V_ListV(t4) => { let v_items = t4.clone(); {
             if (((v_step.clone()).f_index.clone() < 0i64) || ((v_step.clone()).f_index.clone() >= t_list_length(&v_items.clone()))) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Err(Rc::new(T_interp__PlaceError { f_code: t_text("R001"), f_message: t_concat(t_concat(t_concat(t_text("list index "), t_int_to_text((v_step.clone()).f_index.clone())), t_text(" is out of bounds for a list of length ")), t_int_to_text(t_list_length(&v_items))), f_span: (v_step.clone()).f_span.clone() }))
             };
-            let v_inner: Rc<T_interp__Value> = match f_interp__write_place(v_p.clone(), t_index(&v_items.clone(), (v_step.clone()).f_index.clone(), "stage1/interp.tes:1195:32 in function `interp__write_place`"), v_steps.clone(), t_add(v_at.clone(), 1i64, "stage1/interp.tes:1195:61 in function `interp__write_place`"), v_value.clone()) { Ok(ok_value) => ok_value, Err(error_value) => return Err(error_value) };
+            let v_inner: Rc<T_interp__Value> = match f_interp__write_place(v_p.clone(), t_index(&v_items.clone(), (v_step.clone()).f_index.clone(), "stage1/interp.tes:1294:32 in function `interp__write_place`"), v_steps.clone(), t_add(v_at.clone(), 1i64, "stage1/interp.tes:1294:61 in function `interp__write_place`"), v_value.clone()) { Ok(ok_value) => ok_value, Err(error_value) => return Err(error_value) };
             let mut v_changed: Rc<Vec<Rc<T_interp__Value>>> = v_items.clone();
-            { let t_place0: i64 = (v_step.clone()).f_index.clone(); let t_value = v_inner.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1197:5 in function `interp__write_place`") = t_value; }
+            { let t_place0: i64 = (v_step.clone()).f_index.clone(); let t_value = v_inner.clone(); *t_slot(&mut v_changed, t_place0, "stage1/interp.tes:1296:5 in function `interp__write_place`") = t_value; }
             Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(Rc::new(T_interp__Value::V_ListV(v_changed.clone())))
         } }
         _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__PlaceError>>::Ok(v_container.clone()) }
@@ -21121,13 +21309,13 @@ fn f_interp__write_place(v_p: Rc<T_interp__Program>, v_container: Rc<T_interp__V
 }
 
 fn f_interp__eval_match(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_scrutinee: Rc<T_ast__Expr>, v_arms: Rc<Vec<Rc<T_ast__Arm>>>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1204:4 in function `interp__eval_match`");
+    t_enter("stage1/interp.tes:1303:4 in function `interp__eval_match`");
     let v_s: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_scrutinee.clone());
     if ((v_s.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
         return v_s
     };
     for v_arm in t_iter(v_arms.clone()) {
-        t_tick("stage1/interp.tes:1209:17 in function `interp__eval_match`");
+        t_tick("stage1/interp.tes:1308:17 in function `interp__eval_match`");
         if f_interp__pattern_fits((v_s.clone()).f_value.clone(), (v_arm.clone()).f_pattern.clone()) {
             return f_interp__eval(v_p, v_ctx, f_interp__bind_pattern((v_s.clone()).f_frame.clone(), (v_s.clone()).f_value.clone(), (v_arm.clone()).f_pattern.clone()), (v_arm.clone()).f_body.clone())
         }
@@ -21136,7 +21324,7 @@ fn f_interp__eval_match(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_
 }
 
 fn f_interp__pattern_fits(v_v: Rc<T_interp__Value>, v_pattern: Rc<T_ast__Pattern>) -> bool {
-    t_enter("stage1/interp.tes:1217:4 in function `interp__pattern_fits`");
+    t_enter("stage1/interp.tes:1316:4 in function `interp__pattern_fits`");
     match &*((v_pattern).f_kind.clone()) {
         T_ast__PatternKind::V_Wildcard => { true }
         T_ast__PatternKind::V_IntPattern(t1) => { let v_n = t1.clone(); (v_v == Rc::new(T_interp__Value::V_IntV(v_n))) }
@@ -21150,15 +21338,15 @@ fn f_interp__pattern_fits(v_v: Rc<T_interp__Value>, v_pattern: Rc<T_ast__Pattern
 }
 
 fn f_interp__bind_pattern(v_frame: Rc<T_interp__Frame>, v_v: Rc<T_interp__Value>, v_pattern: Rc<T_ast__Pattern>) -> Rc<T_interp__Frame> {
-    t_enter("stage1/interp.tes:1230:4 in function `interp__bind_pattern`");
+    t_enter("stage1/interp.tes:1329:4 in function `interp__bind_pattern`");
     let mut v_out: Rc<T_interp__Frame> = v_frame;
     match &*((v_pattern.clone()).f_kind.clone()) {
         T_ast__PatternKind::V_VariantPattern(_, _, t1) => { let v_bindings = t1.clone(); match &*(v_v.clone()) {
             T_interp__Value::V_VariantV(_, _, t2) => { let v_args = t2.clone(); {
-                for v_index in t_iter(t_range(0i64, t_list_length(&v_bindings.clone()), "stage1/interp.tes:1234:39 in function `interp__bind_pattern`")) {
-                    t_tick("stage1/interp.tes:1234:66 in function `interp__bind_pattern`");
+                for v_index in t_iter(t_range(0i64, t_list_length(&v_bindings.clone()), "stage1/interp.tes:1333:39 in function `interp__bind_pattern`")) {
+                    t_tick("stage1/interp.tes:1333:66 in function `interp__bind_pattern`");
                     if (v_index.clone() < t_list_length(&v_args.clone())) {
-                        v_out = f_interp__bind(v_out, (t_index(&v_bindings.clone(), v_index.clone(), "stage1/interp.tes:1236:21 in function `interp__bind_pattern`")).f_name.clone(), t_index(&v_args.clone(), v_index.clone(), "stage1/interp.tes:1236:43 in function `interp__bind_pattern`"));
+                        v_out = f_interp__bind(v_out, (t_index(&v_bindings.clone(), v_index.clone(), "stage1/interp.tes:1335:21 in function `interp__bind_pattern`")).f_name.clone(), t_index(&v_args.clone(), v_index.clone(), "stage1/interp.tes:1335:43 in function `interp__bind_pattern`"));
                     }
                 }
             } }
@@ -21172,12 +21360,12 @@ fn f_interp__bind_pattern(v_frame: Rc<T_interp__Frame>, v_v: Rc<T_interp__Value>
 }
 
 fn f_interp__call(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_name: Rc<String>, v_args: Rc<Vec<Rc<T_interp__Value>>>, v_span: Rc<T_source__Span>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1248:4 in function `interp__call`");
+    t_enter("stage1/interp.tes:1347:4 in function `interp__call`");
     match &(t_map_get(&(v_p.clone()).f_functions.clone(), &v_name.clone())) {
         Some(t1) => { let v_f = t1.clone(); f_interp__call_function(v_p.clone(), v_ctx, v_frame, v_f, v_args) }
         None => { {
             let v_builtin_name: Rc<String> = if t_starts_with(&v_name.clone(), &t_text("#")) {
-                t_slice_text(v_name.clone(), 1i64, t_text_length(&v_name.clone()), "stage1/interp.tes:1252:48 in function `interp__call`")
+                t_slice_text(v_name.clone(), 1i64, t_text_length(&v_name.clone()), "stage1/interp.tes:1351:48 in function `interp__call`")
             } else {
                 v_name.clone()
             };
@@ -21187,14 +21375,14 @@ fn f_interp__call(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame:
 }
 
 fn f_interp__call_function(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_f: Rc<T_ast__Function>, v_args: Rc<Vec<Rc<T_interp__Value>>>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1258:4 in function `interp__call_function`");
-    let v_inner: Rc<T_interp__Ctx> = Rc::new(T_interp__Ctx { f_function_name: (v_f.clone()).f_name.clone(), f_depth: t_add((v_ctx.clone()).f_depth.clone(), 1i64, "stage1/interp.tes:1259:59 in function `interp__call_function`") });
+    t_enter("stage1/interp.tes:1357:4 in function `interp__call_function`");
+    let v_inner: Rc<T_interp__Ctx> = Rc::new(T_interp__Ctx { f_function_name: (v_f.clone()).f_name.clone(), f_depth: t_add((v_ctx.clone()).f_depth.clone(), 1i64, "stage1/interp.tes:1358:59 in function `interp__call_function`") });
     if ((v_inner.clone()).f_depth.clone() > (v_p.clone()).f_max_depth.clone()) {
         return f_interp__failed_at(v_p, v_inner, v_frame, (v_f).f_name_span.clone(), f_interp__problem(t_text("R013"), t_text("recursion is too deep: the stack is full")))
     };
     let mut v_names: Rc<Vec<Rc<String>>> = Rc::new(Vec::<Rc<String>>::new());
     for v_param in t_iter((v_f.clone()).f_params.clone()) {
-        t_tick("stage1/interp.tes:1264:23 in function `interp__call_function`");
+        t_tick("stage1/interp.tes:1363:23 in function `interp__call_function`");
         v_names = t_concat_lists(std::mem::take(&mut v_names), Rc::new(vec![(v_param.clone()).f_name.clone()]));
     }
     let v_body: Rc<T_interp__Ev> = f_interp__eval(v_p.clone(), v_inner.clone(), Rc::new(T_interp__Frame { f_names: v_names.clone(), f_values: v_args.clone() }), (v_f.clone()).f_body.clone());
@@ -21206,12 +21394,12 @@ fn f_interp__call_function(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>,
 }
 
 fn f_interp__call_builtin(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, v_frame: Rc<T_interp__Frame>, v_name: Rc<String>, v_args: Rc<Vec<Rc<T_interp__Value>>>, v_span: Rc<T_source__Span>) -> Rc<T_interp__Ev> {
-    t_enter("stage1/interp.tes:1275:4 in function `interp__call_builtin`");
+    t_enter("stage1/interp.tes:1374:4 in function `interp__call_builtin`");
     if ((v_name.clone() == t_text("map")) || (v_name.clone() == t_text("filter"))) {
         let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
-        let v_function: Rc<String> = f_interp__function_name_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1278:33 in function `interp__call_builtin`"));
-        for v_item in t_iter(f_interp__list_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1279:21 in function `interp__call_builtin`"))) {
-            t_tick("stage1/interp.tes:1279:30 in function `interp__call_builtin`");
+        let v_function: Rc<String> = f_interp__function_name_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1377:33 in function `interp__call_builtin`"));
+        for v_item in t_iter(f_interp__list_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1378:21 in function `interp__call_builtin`"))) {
+            t_tick("stage1/interp.tes:1378:30 in function `interp__call_builtin`");
             let v_r: Rc<T_interp__Ev> = f_interp__call(v_p.clone(), v_ctx.clone(), v_frame.clone(), v_function.clone(), Rc::new(vec![v_item.clone()]), v_span.clone());
             if ((v_r.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
                 return v_r
@@ -21225,11 +21413,11 @@ fn f_interp__call_builtin(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, 
         return f_interp__done(v_frame, Rc::new(T_interp__Value::V_ListV(v_out)))
     };
     if (v_name.clone() == t_text("sort_by")) {
-        let v_items: Rc<Vec<Rc<T_interp__Value>>> = f_interp__list_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1293:21 in function `interp__call_builtin`"));
+        let v_items: Rc<Vec<Rc<T_interp__Value>>> = f_interp__list_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1392:21 in function `interp__call_builtin`"));
         let mut v_keys: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
         for v_item in t_iter(v_items.clone()) {
-            t_tick("stage1/interp.tes:1295:19 in function `interp__call_builtin`");
-            let v_r: Rc<T_interp__Ev> = f_interp__call(v_p.clone(), v_ctx.clone(), v_frame.clone(), f_interp__function_name_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1296:46 in function `interp__call_builtin`")), Rc::new(vec![v_item.clone()]), v_span.clone());
+            t_tick("stage1/interp.tes:1394:19 in function `interp__call_builtin`");
+            let v_r: Rc<T_interp__Ev> = f_interp__call(v_p.clone(), v_ctx.clone(), v_frame.clone(), f_interp__function_name_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1395:46 in function `interp__call_builtin`")), Rc::new(vec![v_item.clone()]), v_span.clone());
             if ((v_r.clone()).f_flow.clone() != Rc::new(T_interp__Flow::V_Normal)) {
                 return v_r
             };
@@ -21237,18 +21425,18 @@ fn f_interp__call_builtin(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, 
         }
         let mut v_sorted: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
         for v_index in t_iter(f_interp__sorted_positions(v_keys.clone())) {
-            t_tick("stage1/interp.tes:1303:37 in function `interp__call_builtin`");
-            v_sorted = t_concat_lists(std::mem::take(&mut v_sorted), Rc::new(vec![t_index(&v_items.clone(), v_index.clone(), "stage1/interp.tes:1304:16 in function `interp__call_builtin`")]));
+            t_tick("stage1/interp.tes:1402:37 in function `interp__call_builtin`");
+            v_sorted = t_concat_lists(std::mem::take(&mut v_sorted), Rc::new(vec![t_index(&v_items.clone(), v_index.clone(), "stage1/interp.tes:1403:16 in function `interp__call_builtin`")]));
         }
         return f_interp__done(v_frame, Rc::new(T_interp__Value::V_ListV(v_sorted)))
     };
     if ((v_name.clone() == t_text("exit")) || (v_name.clone() == t_text("exit_with"))) {
-        let v_code: i64 = f_interp__int_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1309:19 in function `interp__call_builtin`"));
+        let v_code: i64 = f_interp__int_of(t_index(&v_args.clone(), 0i64, "stage1/interp.tes:1408:19 in function `interp__call_builtin`"));
         if ((v_code.clone() < 0i64) || (v_code.clone() > 255i64)) {
             return f_interp__failed_at(v_p, v_ctx, v_frame, v_span, f_interp__problem(t_text("R009"), t_concat(t_concat(t_text("exit code "), t_int_to_text(v_code)), t_text(" is outside 0..255"))))
         };
         if (v_name.clone() == t_text("exit_with")) {
-            t_print_error(f_interp__text_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1314:21 in function `interp__call_builtin`")))
+            t_print_error(f_interp__text_of(t_index(&v_args.clone(), 1i64, "stage1/interp.tes:1413:21 in function `interp__call_builtin`")))
         };
         return f_interp__stop(v_frame, Rc::new(T_interp__Flow::V_Exit(v_code)))
     };
@@ -21260,48 +21448,48 @@ fn f_interp__call_builtin(v_p: Rc<T_interp__Program>, v_ctx: Rc<T_interp__Ctx>, 
 
 // note: The positions of `keys` in stable ascending order (merge sort).
 fn f_interp__sorted_positions(v_keys: Rc<Vec<Rc<T_interp__Value>>>) -> Rc<Vec<i64>> {
-    t_enter("stage1/interp.tes:1325:4 in function `interp__sorted_positions`");
-    let mut v_positions: Rc<Vec<i64>> = t_range(0i64, t_list_length(&v_keys.clone()), "stage1/interp.tes:1326:17 in function `interp__sorted_positions`");
+    t_enter("stage1/interp.tes:1424:4 in function `interp__sorted_positions`");
+    let mut v_positions: Rc<Vec<i64>> = t_range(0i64, t_list_length(&v_keys.clone()), "stage1/interp.tes:1425:17 in function `interp__sorted_positions`");
     let mut v_width: i64 = 1i64;
     let v_count: i64 = t_list_length(&v_keys.clone());
     while (v_width.clone() < v_count.clone()) {
-        t_tick("stage1/interp.tes:1329:21 in function `interp__sorted_positions`");
+        t_tick("stage1/interp.tes:1428:21 in function `interp__sorted_positions`");
         let mut v_merged: Rc<Vec<i64>> = Rc::new(Vec::<i64>::new());
         let mut v_start: i64 = 0i64;
         while (v_start.clone() < v_count.clone()) {
-            t_tick("stage1/interp.tes:1332:21 in function `interp__sorted_positions`");
-            let v_middle: i64 = if (t_add(v_start.clone(), v_width.clone(), "stage1/interp.tes:1333:23 in function `interp__sorted_positions`") < v_count.clone()) {
-                t_add(v_start.clone(), v_width.clone(), "stage1/interp.tes:1333:47 in function `interp__sorted_positions`")
+            t_tick("stage1/interp.tes:1431:21 in function `interp__sorted_positions`");
+            let v_middle: i64 = if (t_add(v_start.clone(), v_width.clone(), "stage1/interp.tes:1432:23 in function `interp__sorted_positions`") < v_count.clone()) {
+                t_add(v_start.clone(), v_width.clone(), "stage1/interp.tes:1432:47 in function `interp__sorted_positions`")
             } else {
                 v_count.clone()
             };
-            let v_finish: i64 = if (t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1334:27 in function `interp__sorted_positions`"), "stage1/interp.tes:1334:23 in function `interp__sorted_positions`") < v_count.clone()) {
-                t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1334:55 in function `interp__sorted_positions`"), "stage1/interp.tes:1334:51 in function `interp__sorted_positions`")
+            let v_finish: i64 = if (t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1433:27 in function `interp__sorted_positions`"), "stage1/interp.tes:1433:23 in function `interp__sorted_positions`") < v_count.clone()) {
+                t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1433:55 in function `interp__sorted_positions`"), "stage1/interp.tes:1433:51 in function `interp__sorted_positions`")
             } else {
                 v_count.clone()
             };
             let mut v_i: i64 = v_start.clone();
             let mut v_j: i64 = v_middle.clone();
             while ((v_i.clone() < v_middle.clone()) || (v_j.clone() < v_finish.clone())) {
-                t_tick("stage1/interp.tes:1337:32 in function `interp__sorted_positions`");
-                if ((v_j.clone() >= v_finish.clone()) || ((v_i.clone() < v_middle.clone()) && (f_interp__sort_order(t_index(&v_keys.clone(), t_index(&v_positions.clone(), v_i.clone(), "stage1/interp.tes:1338:51 in function `interp__sorted_positions`"), "stage1/interp.tes:1338:46 in function `interp__sorted_positions`"), t_index(&v_keys.clone(), t_index(&v_positions.clone(), v_j.clone(), "stage1/interp.tes:1338:71 in function `interp__sorted_positions`"), "stage1/interp.tes:1338:66 in function `interp__sorted_positions`")) <= 0i64))) {
-                    v_merged = t_concat_lists(std::mem::take(&mut v_merged), Rc::new(vec![t_index(&v_positions.clone(), v_i.clone(), "stage1/interp.tes:1339:16 in function `interp__sorted_positions`")]));
-                    v_i = t_add(v_i.clone(), 1i64, "stage1/interp.tes:1340:7 in function `interp__sorted_positions`");
+                t_tick("stage1/interp.tes:1436:32 in function `interp__sorted_positions`");
+                if ((v_j.clone() >= v_finish.clone()) || ((v_i.clone() < v_middle.clone()) && (f_interp__sort_order(t_index(&v_keys.clone(), t_index(&v_positions.clone(), v_i.clone(), "stage1/interp.tes:1437:51 in function `interp__sorted_positions`"), "stage1/interp.tes:1437:46 in function `interp__sorted_positions`"), t_index(&v_keys.clone(), t_index(&v_positions.clone(), v_j.clone(), "stage1/interp.tes:1437:71 in function `interp__sorted_positions`"), "stage1/interp.tes:1437:66 in function `interp__sorted_positions`")) <= 0i64))) {
+                    v_merged = t_concat_lists(std::mem::take(&mut v_merged), Rc::new(vec![t_index(&v_positions.clone(), v_i.clone(), "stage1/interp.tes:1438:16 in function `interp__sorted_positions`")]));
+                    v_i = t_add(v_i.clone(), 1i64, "stage1/interp.tes:1439:7 in function `interp__sorted_positions`");
                 } else {
-                    v_merged = t_concat_lists(std::mem::take(&mut v_merged), Rc::new(vec![t_index(&v_positions.clone(), v_j.clone(), "stage1/interp.tes:1342:16 in function `interp__sorted_positions`")]));
-                    v_j = t_add(v_j.clone(), 1i64, "stage1/interp.tes:1343:7 in function `interp__sorted_positions`");
+                    v_merged = t_concat_lists(std::mem::take(&mut v_merged), Rc::new(vec![t_index(&v_positions.clone(), v_j.clone(), "stage1/interp.tes:1441:16 in function `interp__sorted_positions`")]));
+                    v_j = t_add(v_j.clone(), 1i64, "stage1/interp.tes:1442:7 in function `interp__sorted_positions`");
                 }
             }
-            v_start = t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1346:16 in function `interp__sorted_positions`"), "stage1/interp.tes:1346:11 in function `interp__sorted_positions`");
+            v_start = t_add(v_start.clone(), t_mul(2i64, v_width.clone(), "stage1/interp.tes:1445:16 in function `interp__sorted_positions`"), "stage1/interp.tes:1445:11 in function `interp__sorted_positions`");
         }
         v_positions = v_merged.clone();
-        v_width = t_mul(v_width.clone(), 2i64, "stage1/interp.tes:1349:19 in function `interp__sorted_positions`");
+        v_width = t_mul(v_width.clone(), 2i64, "stage1/interp.tes:1448:19 in function `interp__sorted_positions`");
     }
     v_positions
 }
 
 fn f_interp__value_text(v_v: Rc<T_interp__Value>) -> Rc<String> {
-    t_enter("stage1/interp.tes:1356:4 in function `interp__value_text`");
+    t_enter("stage1/interp.tes:1455:4 in function `interp__value_text`");
     match &*(v_v) {
         T_interp__Value::V_IntV(t1) => { let v_n = t1.clone(); t_int_to_text(v_n) }
         T_interp__Value::V_BoolV(t2) => { let v_b = t2.clone(); t_bool_to_text(v_b) }
@@ -21313,7 +21501,7 @@ fn f_interp__value_text(v_v: Rc<T_interp__Value>) -> Rc<String> {
 }
 
 fn f_interp__length_of(v_v: Rc<T_interp__Value>) -> i64 {
-    t_enter("stage1/interp.tes:1367:4 in function `interp__length_of`");
+    t_enter("stage1/interp.tes:1466:4 in function `interp__length_of`");
     match &*(v_v) {
         T_interp__Value::V_TextV(t1) => { let v_t = t1.clone(); t_text_length(&v_t) }
         T_interp__Value::V_ListV(t2) => { let v_items = t2.clone(); t_list_length(&v_items) }
@@ -21325,30 +21513,30 @@ fn f_interp__length_of(v_v: Rc<T_interp__Value>) -> i64 {
 }
 
 fn f_interp__slice_value(v_v: Rc<T_interp__Value>, v_start: i64, v_finish: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1378:4 in function `interp__slice_value`");
+    t_enter("stage1/interp.tes:1477:4 in function `interp__slice_value`");
     let v_count: i64 = f_interp__length_of(v_v.clone());
     if (((v_start.clone() < 0i64) || (v_finish.clone() < v_start.clone())) || (v_finish.clone() > v_count.clone())) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_concat(t_concat(t_concat(t_text("invalid slice "), t_int_to_text(v_start)), t_text("..")), t_int_to_text(v_finish)), t_text(" of a list of length ")), t_int_to_text(v_count))))
     };
     match &*(v_v.clone()) {
-        T_interp__Value::V_BytesV(t1) => { let v_b = t1.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(t_slice(v_b, v_start, v_finish, "stage1/interp.tes:1384:27 in function `interp__slice_value`")))) }
-        _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_slice(f_interp__list_of(v_v.clone()), v_start, v_finish, "stage1/interp.tes:1385:17 in function `interp__slice_value`")))) }
+        T_interp__Value::V_BytesV(t1) => { let v_b = t1.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(t_slice(v_b, v_start, v_finish, "stage1/interp.tes:1483:27 in function `interp__slice_value`")))) }
+        _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_slice(f_interp__list_of(v_v.clone()), v_start, v_finish, "stage1/interp.tes:1484:17 in function `interp__slice_value`")))) }
     }
 }
 
 fn f_interp__sort_value(v_v: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1389:4 in function `interp__sort_value`");
+    t_enter("stage1/interp.tes:1488:4 in function `interp__sort_value`");
     let v_items: Rc<Vec<Rc<T_interp__Value>>> = f_interp__list_of(v_v.clone());
     if (t_list_length(&v_items.clone()) == 0i64) {
         return v_v
     };
-    match &*(t_index(&v_items.clone(), 0i64, "stage1/interp.tes:1394:7 in function `interp__sort_value`")) {
+    match &*(t_index(&v_items.clone(), 0i64, "stage1/interp.tes:1493:7 in function `interp__sort_value`")) {
         T_interp__Value::V_IntV(_) => { Rc::new(T_interp__Value::V_ListV(f_interp__int_list(t_sort(f_interp__ints_of(v_v.clone()))))) }
         T_interp__Value::V_TextV(_) => { Rc::new(T_interp__Value::V_ListV(f_interp__text_list(t_sort(f_interp__texts_of(v_v.clone()))))) }
         T_interp__Value::V_FloatV(_) => { {
             let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
             for v_x in t_iter(t_sort_floats(f_interp__floats_of(v_v.clone()))) {
-                t_tick("stage1/interp.tes:1399:29 in function `interp__sort_value`");
+                t_tick("stage1/interp.tes:1498:29 in function `interp__sort_value`");
                 v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![Rc::new(T_interp__Value::V_FloatV(v_x.clone()))]));
             }
             Rc::new(T_interp__Value::V_ListV(v_out.clone()))
@@ -21356,8 +21544,8 @@ fn f_interp__sort_value(v_v: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
         _ => { {
             let mut v_out: Rc<Vec<Rc<T_interp__Value>>> = Rc::new(Vec::<Rc<T_interp__Value>>::new());
             for v_index in t_iter(f_interp__sorted_positions(v_items.clone())) {
-                t_tick("stage1/interp.tes:1406:38 in function `interp__sort_value`");
-                v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![t_index(&v_items.clone(), v_index.clone(), "stage1/interp.tes:1407:13 in function `interp__sort_value`")]));
+                t_tick("stage1/interp.tes:1505:38 in function `interp__sort_value`");
+                v_out = t_concat_lists(std::mem::take(&mut v_out), Rc::new(vec![t_index(&v_items.clone(), v_index.clone(), "stage1/interp.tes:1506:13 in function `interp__sort_value`")]));
             }
             Rc::new(T_interp__Value::V_ListV(v_out.clone()))
         } }
@@ -21365,7 +21553,7 @@ fn f_interp__sort_value(v_v: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__index_of_value(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1414:4 in function `interp__index_of_value`");
+    t_enter("stage1/interp.tes:1513:4 in function `interp__index_of_value`");
     match &*(v_a.clone()) {
         T_interp__Value::V_TextV(t1) => { let v_t = t1.clone(); f_interp__option_int(t_text_index_of(&v_t, &f_interp__text_of(v_b))) }
         _ => { f_interp__option_int(t_index_of(&f_interp__list_of(v_a.clone()), &v_b)) }
@@ -21373,7 +21561,7 @@ fn f_interp__index_of_value(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) 
 }
 
 fn f_interp__contains_value(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) -> bool {
-    t_enter("stage1/interp.tes:1421:4 in function `interp__contains_value`");
+    t_enter("stage1/interp.tes:1520:4 in function `interp__contains_value`");
     match &*(v_a.clone()) {
         T_interp__Value::V_TextV(t1) => { let v_t = t1.clone(); t_text_contains(&v_t, &f_interp__text_of(v_b)) }
         T_interp__Value::V_IntMapV(t2) => { let v_m = t2.clone(); t_map_contains(&v_m, &f_interp__int_of(v_b)) }
@@ -21383,7 +21571,7 @@ fn f_interp__contains_value(v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>) 
 }
 
 fn f_interp__map_get(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1430:4 in function `interp__map_get`");
+    t_enter("stage1/interp.tes:1529:4 in function `interp__map_get`");
     match &*(v_m) {
         T_interp__Value::V_IntMapV(t1) => { let v_entries = t1.clone(); f_interp__option_value(t_map_get(&v_entries, &f_interp__int_of(v_key))) }
         T_interp__Value::V_TextMapV(t2) => { let v_entries = t2.clone(); f_interp__option_value(t_map_get(&v_entries, &f_interp__text_of(v_key))) }
@@ -21392,7 +21580,7 @@ fn f_interp__map_get(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>) -> Rc
 }
 
 fn f_interp__map_put(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>, v_v: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1438:4 in function `interp__map_put`");
+    t_enter("stage1/interp.tes:1537:4 in function `interp__map_put`");
     match &*(v_m.clone()) {
         T_interp__Value::V_IntMapV(t1) => { let v_entries = t1.clone(); Rc::new(T_interp__Value::V_IntMapV(t_map_put(v_entries, f_interp__int_of(v_key), v_v))) }
         T_interp__Value::V_TextMapV(t2) => { let v_entries = t2.clone(); Rc::new(T_interp__Value::V_TextMapV(t_map_put(v_entries, f_interp__text_of(v_key), v_v))) }
@@ -21401,7 +21589,7 @@ fn f_interp__map_put(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>, v_v: 
 }
 
 fn f_interp__map_remove(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1446:4 in function `interp__map_remove`");
+    t_enter("stage1/interp.tes:1545:4 in function `interp__map_remove`");
     match &*(v_m.clone()) {
         T_interp__Value::V_IntMapV(t1) => { let v_entries = t1.clone(); Rc::new(T_interp__Value::V_IntMapV(t_map_remove(v_entries, &f_interp__int_of(v_key)))) }
         T_interp__Value::V_TextMapV(t2) => { let v_entries = t2.clone(); Rc::new(T_interp__Value::V_TextMapV(t_map_remove(v_entries, &f_interp__text_of(v_key)))) }
@@ -21410,7 +21598,7 @@ fn f_interp__map_remove(v_m: Rc<T_interp__Value>, v_key: Rc<T_interp__Value>) ->
 }
 
 fn f_interp__map_keys(v_m: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1454:4 in function `interp__map_keys`");
+    t_enter("stage1/interp.tes:1553:4 in function `interp__map_keys`");
     match &*(v_m.clone()) {
         T_interp__Value::V_IntMapV(t1) => { let v_entries = t1.clone(); Rc::new(T_interp__Value::V_ListV(f_interp__int_list(t_map_keys(&v_entries)))) }
         T_interp__Value::V_TextMapV(t2) => { let v_entries = t2.clone(); Rc::new(T_interp__Value::V_ListV(f_interp__text_list(t_map_keys(&v_entries)))) }
@@ -21419,7 +21607,7 @@ fn f_interp__map_keys(v_m: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__map_values(v_m: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1462:4 in function `interp__map_values`");
+    t_enter("stage1/interp.tes:1561:4 in function `interp__map_values`");
     match &*(v_m.clone()) {
         T_interp__Value::V_IntMapV(t1) => { let v_entries = t1.clone(); Rc::new(T_interp__Value::V_ListV(t_map_values(&v_entries))) }
         T_interp__Value::V_TextMapV(t2) => { let v_entries = t2.clone(); Rc::new(T_interp__Value::V_ListV(t_map_values(&v_entries))) }
@@ -21428,80 +21616,80 @@ fn f_interp__map_values(v_m: Rc<T_interp__Value>) -> Rc<T_interp__Value> {
 }
 
 fn f_interp__valid_code_point(v_c: i64) -> bool {
-    t_enter("stage1/interp.tes:1470:4 in function `interp__valid_code_point`");
+    t_enter("stage1/interp.tes:1569:4 in function `interp__valid_code_point`");
     (((v_c.clone() >= 0i64) && (v_c.clone() <= 1114111i64)) && ((v_c.clone() < 55296i64) || (v_c.clone() > 57343i64)))
 }
 
 fn f_interp__code_points_text(v_codes: Rc<Vec<i64>>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1472:4 in function `interp__code_points_text`");
+    t_enter("stage1/interp.tes:1571:4 in function `interp__code_points_text`");
     for v_c in t_iter(v_codes.clone()) {
-        t_tick("stage1/interp.tes:1473:16 in function `interp__code_points_text`");
+        t_tick("stage1/interp.tes:1572:16 in function `interp__code_points_text`");
         if (!f_interp__valid_code_point(v_c.clone())) {
             return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R005"), t_concat(t_int_to_text(v_c), t_text(" is not a valid unicode code point"))))
         }
     }
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_from_code_points(&v_codes, "stage1/interp.tes:1478:12 in function `interp__code_points_text`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_from_code_points(&v_codes, "stage1/interp.tes:1577:12 in function `interp__code_points_text`"))))
 }
 
 fn f_interp__pad_text(v_text: Rc<String>, v_width: i64, v_fill: Rc<String>, v_left: bool) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1481:4 in function `interp__pad_text`");
+    t_enter("stage1/interp.tes:1580:4 in function `interp__pad_text`");
     if (t_text_length(&v_fill.clone()) != 1i64) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_text("the fill text must be exactly one character, found "), (f_interp__debug_quoted(v_fill)))))
     };
     Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(if v_left {
-        t_pad_left(v_text, v_width, v_fill, "stage1/interp.tes:1485:22 in function `interp__pad_text`")
+        t_pad_left(v_text, v_width, v_fill, "stage1/interp.tes:1584:22 in function `interp__pad_text`")
     } else {
-        t_pad_right(v_text, v_width, v_fill, "stage1/interp.tes:1485:59 in function `interp__pad_text`")
+        t_pad_right(v_text, v_width, v_fill, "stage1/interp.tes:1584:59 in function `interp__pad_text`")
     })))
 }
 
 fn f_interp__repeat_value(v_v: Rc<T_interp__Value>, v_times: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1488:4 in function `interp__repeat_value`");
+    t_enter("stage1/interp.tes:1587:4 in function `interp__repeat_value`");
     if (v_times.clone() < 0i64) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("repeat count "), t_int_to_text(v_times)), t_text(" is negative"))))
     };
     match &*(v_v.clone()) {
-        T_interp__Value::V_ListV(t1) => { let v_items = t1.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_repeat_list(v_items, v_times, "stage1/interp.tes:1493:29 in function `interp__repeat_value`")))) }
-        _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_repeat(f_interp__text_of(v_v.clone()), v_times, "stage1/interp.tes:1494:17 in function `interp__repeat_value`")))) }
+        T_interp__Value::V_ListV(t1) => { let v_items = t1.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_repeat_list(v_items, v_times, "stage1/interp.tes:1592:29 in function `interp__repeat_value`")))) }
+        _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_repeat(f_interp__text_of(v_v.clone()), v_times, "stage1/interp.tes:1593:17 in function `interp__repeat_value`")))) }
     }
 }
 
 fn f_interp__shift_value(v_a: i64, v_n: i64, v_left: bool) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1498:4 in function `interp__shift_value`");
+    t_enter("stage1/interp.tes:1597:4 in function `interp__shift_value`");
     if ((v_n.clone() < 0i64) || (v_n.clone() > 63i64)) {
         return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R020"), t_concat(t_concat(t_text("shift amount "), t_int_to_text(v_n)), t_text(" is outside 0..63"))))
     };
     if (!v_left.clone()) {
-        return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_shift_right(v_a, v_n, "stage1/interp.tes:1503:18 in function `interp__shift_value`"))))
+        return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_shift_right(v_a, v_n, "stage1/interp.tes:1602:18 in function `interp__shift_value`"))))
     };
     if (v_n.clone() > 0i64) {
-        let v_bound: i64 = t_shift_left(1i64, t_sub(63i64, v_n.clone(), "stage1/interp.tes:1506:30 in function `interp__shift_value`"), "stage1/interp.tes:1506:13 in function `interp__shift_value`");
-        if ((v_a.clone() >= v_bound.clone()) || (v_a.clone() < t_neg(v_bound.clone(), "stage1/interp.tes:1507:22 in function `interp__shift_value`"))) {
+        let v_bound: i64 = t_shift_left(1i64, t_sub(63i64, v_n.clone(), "stage1/interp.tes:1605:30 in function `interp__shift_value`"), "stage1/interp.tes:1605:13 in function `interp__shift_value`");
+        if ((v_a.clone() >= v_bound.clone()) || (v_a.clone() < t_neg(v_bound.clone(), "stage1/interp.tes:1606:22 in function `interp__shift_value`"))) {
             return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_concat(t_concat(t_text("shift_left("), t_int_to_text(v_a)), t_text(", ")), t_int_to_text(v_n)), t_text(") does not fit in Int"))))
         }
     };
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_shift_left(v_a, v_n, "stage1/interp.tes:1511:11 in function `interp__shift_value`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_shift_left(v_a, v_n, "stage1/interp.tes:1610:11 in function `interp__shift_value`"))))
 }
 
 fn f_interp__bytes_value(v_values: Rc<Vec<i64>>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1514:4 in function `interp__bytes_value`");
+    t_enter("stage1/interp.tes:1613:4 in function `interp__bytes_value`");
     for v_v in t_iter(v_values.clone()) {
-        t_tick("stage1/interp.tes:1515:17 in function `interp__bytes_value`");
+        t_tick("stage1/interp.tes:1614:17 in function `interp__bytes_value`");
         if ((v_v.clone() < 0i64) || (v_v.clone() > 255i64)) {
             return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R018"), t_concat(t_concat(t_text("byte value "), t_int_to_text(v_v)), t_text(" is outside 0..255"))))
         }
     }
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(t_bytes(v_values, "stage1/interp.tes:1520:13 in function `interp__bytes_value`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(t_bytes(v_values, "stage1/interp.tes:1619:13 in function `interp__bytes_value`"))))
 }
 
 fn f_interp__round_value(v_v: Rc<T_interp__Value>, v_places: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1523:4 in function `interp__round_value`");
+    t_enter("stage1/interp.tes:1622:4 in function `interp__round_value`");
     match &*(v_v.clone()) {
         T_interp__Value::V_FloatV(t1) => { let v_x = t1.clone(); {
             if ((v_places.clone() < 0i64) || (v_places.clone() > 15i64)) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("round: places "), t_int_to_text(v_places)), t_text(" is outside 0..15"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_round(v_x.clone(), v_places.clone(), "stage1/interp.tes:1529:13 in function `interp__round_value`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_round(v_x.clone(), v_places.clone(), "stage1/interp.tes:1628:13 in function `interp__round_value`"))))
         } }
         _ => { {
             if ((v_places.clone() < 0i64) || (v_places.clone() > 9i64)) {
@@ -21513,21 +21701,21 @@ fn f_interp__round_value(v_v: Rc<T_interp__Value>, v_places: i64) -> Result<Rc<T
 }
 
 fn f_interp__to_int_value(v_v: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1540:4 in function `interp__to_int_value`");
+    t_enter("stage1/interp.tes:1639:4 in function `interp__to_int_value`");
     match &*(v_v.clone()) {
         T_interp__Value::V_FloatV(t1) => { let v_x = t1.clone(); f_interp__float_to_int(v_x.clone()) }
         _ => { {
             let v_d: TDecimal = f_interp__decimal_of(v_v.clone());
-            if ((v_d.clone() >= tw_dec_add(tw_dec_from_int(f_interp__max_int()), tw_dec_from_int(1i64), "stage1/interp.tes:1545:28 in function `interp__to_int_value`")) || (v_d.clone() <= tw_dec_sub(tw_dec_from_int(f_interp__min_int()), tw_dec_from_int(1i64), "stage1/interp.tes:1545:68 in function `interp__to_int_value`"))) {
+            if ((v_d.clone() >= tw_dec_add(tw_dec_from_int(f_interp__max_int()), tw_dec_from_int(1i64), "stage1/interp.tes:1644:28 in function `interp__to_int_value`")) || (v_d.clone() <= tw_dec_sub(tw_dec_from_int(f_interp__min_int()), tw_dec_from_int(1i64), "stage1/interp.tes:1644:68 in function `interp__to_int_value`"))) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_text("decimal "), tw_dec_to_text(v_d)), t_text(" does not fit in an Int"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_dec_to_int(v_d.clone(), "stage1/interp.tes:1548:11 in function `interp__to_int_value`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_dec_to_int(v_d.clone(), "stage1/interp.tes:1647:11 in function `interp__to_int_value`"))))
         } }
     }
 }
 
 fn f_interp__aead_check(v_name: Rc<String>, v_key: Rc<Vec<u8>>, v_nonce: Rc<Vec<u8>>) -> Option<Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1553:4 in function `interp__aead_check`");
+    t_enter("stage1/interp.tes:1652:4 in function `interp__aead_check`");
     if (t_list_length(&v_key.clone()) != 32i64) {
         return Some(f_interp__problem(t_text("R004"), t_concat(t_concat((v_name), t_text(": the key must be 32 bytes, not ")), t_int_to_text(t_list_length(&v_key)))))
     };
@@ -21538,40 +21726,40 @@ fn f_interp__aead_check(v_name: Rc<String>, v_key: Rc<Vec<u8>>, v_nonce: Rc<Vec<
 }
 
 fn f_interp__rgb_value(v_red: i64, v_green: i64, v_blue: i64) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1563:4 in function `interp__rgb_value`");
+    t_enter("stage1/interp.tes:1662:4 in function `interp__rgb_value`");
     let v_parts: Rc<Vec<i64>> = Rc::new(vec![v_red.clone(), v_green.clone(), v_blue.clone()]);
     let v_names: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("red"), t_text("green"), t_text("blue")]);
-    for v_index in t_iter(t_range(0i64, 3i64, "stage1/interp.tes:1566:14 in function `interp__rgb_value`")) {
-        t_tick("stage1/interp.tes:1566:26 in function `interp__rgb_value`");
-        if ((t_index(&v_parts.clone(), v_index.clone(), "stage1/interp.tes:1567:4 in function `interp__rgb_value`") < 0i64) || (t_index(&v_parts.clone(), v_index.clone(), "stage1/interp.tes:1567:24 in function `interp__rgb_value`") > 255i64)) {
-            return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R011"), t_concat(t_concat(t_concat((t_index(&v_names, v_index.clone(), "stage1/interp.tes:1568:34 in function `interp__rgb_value`")), t_text(" component ")), t_int_to_text(t_index(&v_parts, v_index.clone(), "stage1/interp.tes:1568:60 in function `interp__rgb_value`"))), t_text(" is outside 0..255"))))
+    for v_index in t_iter(t_range(0i64, 3i64, "stage1/interp.tes:1665:14 in function `interp__rgb_value`")) {
+        t_tick("stage1/interp.tes:1665:26 in function `interp__rgb_value`");
+        if ((t_index(&v_parts.clone(), v_index.clone(), "stage1/interp.tes:1666:4 in function `interp__rgb_value`") < 0i64) || (t_index(&v_parts.clone(), v_index.clone(), "stage1/interp.tes:1666:24 in function `interp__rgb_value`") > 255i64)) {
+            return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R011"), t_concat(t_concat(t_concat((t_index(&v_names, v_index.clone(), "stage1/interp.tes:1667:34 in function `interp__rgb_value`")), t_text(" component ")), t_int_to_text(t_index(&v_parts, v_index.clone(), "stage1/interp.tes:1667:60 in function `interp__rgb_value`"))), t_text(" is outside 0..255"))))
         }
     }
-    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_rgb(v_red, v_green, v_blue, "stage1/interp.tes:1571:11 in function `interp__rgb_value`"))))
+    Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(t_rgb(v_red, v_green, v_blue, "stage1/interp.tes:1670:11 in function `interp__rgb_value`"))))
 }
 
 fn f_interp__page_builtin_names() -> Rc<Vec<Rc<String>>> {
-    t_enter("stage1/interp.tes:1574:4 in function `interp__page_builtin_names`");
+    t_enter("stage1/interp.tes:1673:4 in function `interp__page_builtin_names`");
     Rc::new(vec![t_text("page_select"), t_text("element_select"), t_text("element_text"), t_text("set_element_text"), t_text("element_attribute"), t_text("set_element_attribute"), t_text("remove_element_attribute"), t_text("element_has_class"), t_text("add_element_class"), t_text("remove_element_class"), t_text("set_element_style"), t_text("create_element"), t_text("append_element"), t_text("insert_element_before"), t_text("on_event"), t_text("on_timer"), t_text("prevent_default"), t_text("page_confirm"), t_text("copy_to_clipboard"), t_text("media_matches"), t_text("stored_text"), t_text("store_text")])
 }
 
 fn f_interp__argument(v_args: Rc<Vec<Rc<T_interp__Value>>>, v_index: i64) -> Rc<T_interp__Value> {
-    t_enter("stage1/interp.tes:1576:4 in function `interp__argument`");
+    t_enter("stage1/interp.tes:1675:4 in function `interp__argument`");
     if (v_index.clone() < t_list_length(&v_args.clone())) {
-        t_index(&v_args.clone(), v_index.clone(), "stage1/interp.tes:1576:81 in function `interp__argument`")
+        t_index(&v_args.clone(), v_index.clone(), "stage1/interp.tes:1675:81 in function `interp__argument`")
     } else {
         Rc::new(T_interp__Value::V_UnitV)
     }
 }
 
 fn f_interp__unit_result() -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1578:4 in function `interp__unit_result`");
+    t_enter("stage1/interp.tes:1677:4 in function `interp__unit_result`");
     Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_UnitV))
 }
 
 // note: The built-in functions without effects or with the effects a script may use. The rest cannot be reached: `interpret` refuses a program whose `main` uses another effect (E0707).
 fn f_interp__builtin(v_p: Rc<T_interp__Program>, v_name: Rc<String>, v_args: Rc<Vec<Rc<T_interp__Value>>>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1581:4 in function `interp__builtin`");
+    t_enter("stage1/interp.tes:1680:4 in function `interp__builtin`");
     let v_a: Rc<T_interp__Value> = f_interp__argument(v_args.clone(), 0i64);
     let v_b: Rc<T_interp__Value> = f_interp__argument(v_args.clone(), 1i64);
     let v_c: Rc<T_interp__Value> = f_interp__argument(v_args.clone(), 2i64);
@@ -21589,15 +21777,15 @@ fn f_interp__builtin(v_p: Rc<T_interp__Program>, v_name: Rc<String>, v_args: Rc<
             t_log(f_interp__text_of(v_a.clone()), f_interp__text_of(v_b.clone()));
             f_interp__unit_result()
         } }
-        "read_line" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_read_line("stage1/interp.tes:1599:32 in function `interp__builtin`"))) }
-        "read_input" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_read_input("stage1/interp.tes:1600:28 in function `interp__builtin`")))) }
+        "read_line" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_text(t_read_line("stage1/interp.tes:1698:32 in function `interp__builtin`"))) }
+        "read_input" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_read_input("stage1/interp.tes:1699:28 in function `interp__builtin`")))) }
         "args" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(f_interp__text_list((v_p.clone()).f_arguments.clone())))) }
         "environment_variable" => { {
             let v_variable: Rc<String> = f_interp__text_of(v_a.clone());
             if ((v_p.clone()).f_env_scoped.clone() && (!t_contains(&(v_p.clone()).f_env_names.clone(), &v_variable.clone()))) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R024"), t_concat(t_concat(t_text("environment variable `"), (v_variable)), t_text("` is not among those that `env` in the signature of `main` allows"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_environment_variable_at(v_variable.clone(), "stage1/interp.tes:1607:12 in function `interp__builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_environment_variable_at(v_variable.clone(), "stage1/interp.tes:1706:12 in function `interp__builtin`"))))
         } }
         "now" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_now_ms()))) }
         "monotonic" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_monotonic_ms()))) }
@@ -21605,22 +21793,22 @@ fn f_interp__builtin(v_p: Rc<T_interp__Program>, v_name: Rc<String>, v_args: Rc<
             if (f_interp__int_of(v_a.clone()) < 0i64) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("sleep: "), t_int_to_text(f_interp__int_of(v_a))), t_text(" milliseconds is negative"))))
             };
-            tw_sleep_ms(f_interp__int_of(v_a.clone()), "stage1/interp.tes:1615:1 in function `interp__builtin`");
+            tw_sleep_ms(f_interp__int_of(v_a.clone()), "stage1/interp.tes:1714:1 in function `interp__builtin`");
             f_interp__unit_result()
         } }
         "random_int" => { {
             if (f_interp__int_of(v_a.clone()) >= f_interp__int_of(v_b.clone())) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_concat(t_concat(t_text("random_int: low ("), t_int_to_text(f_interp__int_of(v_a))), t_text(") must be less than high (")), t_int_to_text(f_interp__int_of(v_b))), t_text(")"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_random_int(f_interp__int_of(v_a.clone()), f_interp__int_of(v_b.clone()), "stage1/interp.tes:1622:11 in function `interp__builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_IntV(tw_random_int(f_interp__int_of(v_a.clone()), f_interp__int_of(v_b.clone()), "stage1/interp.tes:1721:11 in function `interp__builtin`"))))
         } }
         "random_bytes" => { {
             if ((f_interp__int_of(v_a.clone()) < 0i64) || (f_interp__int_of(v_a.clone()) > 1048576i64)) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("random_bytes: count "), t_int_to_text(f_interp__int_of(v_a))), t_text(" is outside 0..1048576"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_random_bytes(f_interp__int_of(v_a.clone()), "stage1/interp.tes:1628:13 in function `interp__builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_random_bytes(f_interp__int_of(v_a.clone()), "stage1/interp.tes:1727:13 in function `interp__builtin`"))))
         } }
-        "password_hash" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(tw_password_hash(f_interp__text_of(v_a.clone()), "stage1/interp.tes:1630:31 in function `interp__builtin`")))) }
+        "password_hash" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(tw_password_hash(f_interp__text_of(v_a.clone()), "stage1/interp.tes:1729:31 in function `interp__builtin`")))) }
         _ => { if t_contains(&f_interp__page_builtin_names(), &v_name.clone()) {
             f_interp__page_builtin(v_name.clone(), v_a.clone(), v_b.clone(), v_c.clone())
         } else {
@@ -21630,7 +21818,7 @@ fn f_interp__builtin(v_p: Rc<T_interp__Program>, v_name: Rc<String>, v_args: Rc<
 }
 
 fn f_interp__pure_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<T_interp__Value>, v_c: Rc<T_interp__Value>, v_d: Rc<T_interp__Value>) -> Result<Rc<T_interp__Value>, Rc<T_interp__Failure>> {
-    t_enter("stage1/interp.tes:1635:4 in function `interp__pure_builtin`");
+    t_enter("stage1/interp.tes:1734:4 in function `interp__pure_builtin`");
     match (v_name.clone()).as_str() {
         "to_text" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(f_interp__value_text(v_a.clone())))) }
         "trusted_html" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(v_a.clone()) }
@@ -21653,17 +21841,17 @@ fn f_interp__pure_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<
             if ((v_index.clone() < 0i64) || (v_index.clone() >= t_list_length(&v_items.clone()))) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R001"), t_concat(t_concat(t_concat(t_text("list index "), t_int_to_text(v_index)), t_text(" is out of bounds for a list of length ")), t_int_to_text(t_list_length(&v_items)))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_replace_at(v_items.clone(), v_index.clone(), v_c.clone(), "stage1/interp.tes:1658:12 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(t_replace_at(v_items.clone(), v_index.clone(), v_c.clone(), "stage1/interp.tes:1757:12 in function `interp__pure_builtin`"))))
         } }
         "value_or" => { match &*(v_a.clone()) {
             T_interp__Value::V_VariantV(_, t1, t2) => { let v_variant = t1.clone(); let v_values = t2.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(if (v_variant.clone() == t_text("Some")) {
-                t_index(&v_values.clone(), 0i64, "stage1/interp.tes:1661:61 in function `interp__pure_builtin`")
+                t_index(&v_values.clone(), 0i64, "stage1/interp.tes:1760:61 in function `interp__pure_builtin`")
             } else {
                 v_b.clone()
             }) }
             _ => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(v_b.clone()) }
         } }
-        "range" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(f_interp__int_list(t_range(f_interp__int_of(v_a.clone()), f_interp__int_of(v_b.clone()), "stage1/interp.tes:1664:32 in function `interp__pure_builtin`"))))) }
+        "range" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_ListV(f_interp__int_list(t_range(f_interp__int_of(v_a.clone()), f_interp__int_of(v_b.clone()), "stage1/interp.tes:1763:32 in function `interp__pure_builtin`"))))) }
         "sort" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__sort_value(v_a.clone())) }
         "index_of" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__index_of_value(v_a.clone(), v_b.clone())) }
         "contains" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BoolV(f_interp__contains_value(v_a.clone(), v_b.clone())))) }
@@ -21692,7 +21880,7 @@ fn f_interp__pure_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<
             if (((v_start.clone() < 0i64) || (v_finish.clone() < v_start.clone())) || (v_finish.clone() > t_text_length(&v_text.clone()))) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_concat(t_concat(t_concat(t_text("invalid slice_text "), t_int_to_text(v_start)), t_text("..")), t_int_to_text(v_finish)), t_text(" of a text of length ")), t_int_to_text(t_text_length(&v_text)))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_slice_text(v_text.clone(), v_start.clone(), v_finish.clone(), "stage1/interp.tes:1693:12 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(t_slice_text(v_text.clone(), v_start.clone(), v_finish.clone(), "stage1/interp.tes:1792:12 in function `interp__pure_builtin`"))))
         } }
         "repeat" => { f_interp__repeat_value(v_a.clone(), f_interp__int_of(v_b.clone())) }
         "pad_left" => { f_interp__pad_text(f_interp__text_of(v_a.clone()), f_interp__int_of(v_b.clone()), f_interp__text_of(v_c.clone()), true) }
@@ -21716,21 +21904,21 @@ fn f_interp__pure_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<
         "sqrt" => { if (f_interp__float_of(v_a.clone()) < 0.0f64) {
             Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R021"), t_concat(t_concat(t_text("sqrt("), t_float_to_text(f_interp__float_of(v_a.clone()))), t_text(") has no real result"))))
         } else {
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_sqrt(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1714:139 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_sqrt(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1813:139 in function `interp__pure_builtin`"))))
         } }
         "ln" => { if (f_interp__float_of(v_a.clone()) <= 0.0f64) {
             Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R021"), t_concat(t_concat(t_text("ln("), t_float_to_text(f_interp__float_of(v_a.clone()))), t_text(") has no real result"))))
         } else {
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_ln(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1715:136 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_ln(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1814:136 in function `interp__pure_builtin`"))))
         } }
         "exp" => { if (f_interp__float_of(v_a.clone()) > 709.782712893384f64) {
             Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R002"), t_concat(t_concat(t_text("float overflow: exp("), t_float_to_text(f_interp__float_of(v_a.clone()))), t_text(")"))))
         } else {
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_exp(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1716:147 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_exp(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1815:147 in function `interp__pure_builtin`"))))
         } }
         "sin" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV((f_interp__float_of(v_a.clone())).sin()))) }
         "cos" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV((f_interp__float_of(v_a.clone())).cos()))) }
-        "tan" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_tan(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1719:22 in function `interp__pure_builtin`")))) }
+        "tan" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(t_float_tan(f_interp__float_of(v_a.clone()), "stage1/interp.tes:1818:22 in function `interp__pure_builtin`")))) }
         "atan2" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV((f_interp__float_of(v_a.clone())).atan2(f_interp__float_of(v_b.clone()))))) }
         "pow" => { f_interp__float_pow(f_interp__float_of(v_a.clone()), f_interp__float_of(v_b.clone())) }
         "pi" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_FloatV(std::f64::consts::PI))) }
@@ -21747,20 +21935,20 @@ fn f_interp__pure_builtin(v_name: Rc<String>, v_a: Rc<T_interp__Value>, v_b: Rc<
             if ((v_size.clone() < 1i64) || (v_size.clone() > 8160i64)) {
                 return Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(f_interp__problem(t_text("R004"), t_concat(t_concat(t_text("hkdf_sha256: length "), t_int_to_text(v_size)), t_text(" is outside 1..8160"))))
             };
-            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_hkdf_sha256(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), v_size.clone(), "stage1/interp.tes:1736:13 in function `interp__pure_builtin`"))))
+            Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_hkdf_sha256(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), v_size.clone(), "stage1/interp.tes:1835:13 in function `interp__pure_builtin`"))))
         } }
         "aead_seal" => { {
             let v_wrong: Option<Rc<T_interp__Failure>> = f_interp__aead_check(t_text("aead_seal"), f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()));
             match &(v_wrong.clone()) {
                 Some(t3) => { let v_f = t3.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(v_f.clone()) }
-                None => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_aead_seal(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), f_interp__bytes_of(v_d.clone()), "stage1/interp.tes:1742:22 in function `interp__pure_builtin`")))) }
+                None => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_BytesV(tw_aead_seal(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), f_interp__bytes_of(v_d.clone()), "stage1/interp.tes:1841:22 in function `interp__pure_builtin`")))) }
             }
         } }
         "aead_open" => { {
             let v_wrong: Option<Rc<T_interp__Failure>> = f_interp__aead_check(t_text("aead_open"), f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()));
             match &(v_wrong.clone()) {
                 Some(t4) => { let v_f = t4.clone(); Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Err(v_f.clone()) }
-                None => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_bytes(tw_aead_open(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), f_interp__bytes_of(v_d.clone()), "stage1/interp.tes:1749:27 in function `interp__pure_builtin`"))) }
+                None => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(f_interp__option_bytes(tw_aead_open(f_interp__bytes_of(v_a.clone()), f_interp__bytes_of(v_b.clone()), f_interp__bytes_of(v_c.clone()), f_interp__bytes_of(v_d.clone()), "stage1/interp.tes:1848:27 in function `interp__pure_builtin`"))) }
             }
         } }
         "base64_encode" => { Result::<Rc<T_interp__Value>, Rc<T_interp__Failure>>::Ok(Rc::new(T_interp__Value::V_TextV(tw_base64_encode(f_interp__bytes_of(v_a.clone()))))) }
@@ -22340,139 +22528,139 @@ fn f_runtime_text__wasm_runtime() -> Rc<String> {
 // note: Generated from runtime/page.rs; do not edit by hand.
 fn f_runtime_text__page_runtime() -> Rc<String> {
     t_enter("stage1/runtime_text.tes:7496:8 in function `runtime_text__page_runtime`");
-    let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text(""), t_text("// ==========================================================================="), t_text("// The `page` effect (spec section 21.5): the web page of a browser host."), t_text("// Embedded when a program uses it. In WebAssembly every call is one `get`"), t_text("// from the host with the key \"page/\" and a JSON array of the operation and"), t_text("// its arguments (runtime/wasm.rs, browser/tessera.js); a list of elements"), t_text("// comes back as their ids separated by NUL. Anywhere else there is no page,"), t_text("// and every call is runtime error R022."), t_text("// ==========================================================================="), t_text(""), t_text("fn t_page_call(op: &str, args: &[&str], loc: &str) -> Option<String> {"), t_text("    #[cfg(target_arch = \"wasm32\")]"), t_text("    {"), t_text("        let _ = loc;"), t_text("        let mut key = String::from(\"page/[\");"), t_text("        t_page_json(&mut key, op);"), t_text("        for a in args {"), t_text("            key.push(',');"), t_text("            t_page_json(&mut key, a);"), t_text("        }"), t_text("        key.push(']');"), t_text("        return crate::wasm_get(&key).map(|v| String::from_utf8_lossy(&v).into_owned());"), t_text("    }"), t_text("    #[cfg(not(target_arch = \"wasm32\"))]"), t_text("    {"), t_text("        let _ = args;"), t_text("        t_fail(\"R022\", format!(\"`{}` needs a web page: run the program in a browser with browser/tessera.js\", op), loc)"), t_text("    }"), t_text("}"), t_text("#[cfg(target_arch = \"wasm32\")]"), t_text("fn t_page_json(out: &mut String, text: &str) {"), t_text("    out.push('\"');"), t_text("    for c in text.chars() {"), t_text("        match c {"), t_text("            '\"' => out.push_str(\"\\\\\\\"\"),"), t_text("            '\\\\' => out.push_str(\"\\\\\\\\\"),"), t_text("            c if (c as u32) < 32 => out.push_str(&format!(\"\\\\u{:04x}\", c as u32)),"), t_text("            c => out.push(c),"), t_text("        }"), t_text("    }"), t_text("    out.push('\"');"), t_text("}"), t_text("fn t_page_element(id: i64) -> Rc<T_PageElement> { Rc::new(T_PageElement { f_id: id }) }"), t_text("fn t_page_elements(found: Option<String>) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    let text = found.unwrap_or_default();"), t_text("    Rc::new(text.split('\\0').filter(|part| !part.is_empty()).filter_map(|part| part.parse::<i64>().ok()).map(t_page_element).collect())"), t_text("}"), t_text("fn t_page_id(e: &Rc<T_PageElement>) -> String { e.f_id.to_string() }"), t_text("fn t_page_select(selector: Rc<String>, loc: &str) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    t_page_elements(t_page_call(\"page_select\", &[&selector], loc))"), t_text("}"), t_text("fn t_element_select(e: Rc<T_PageElement>, selector: Rc<String>, loc: &str) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    t_page_elements(t_page_call(\"element_select\", &[&t_page_id(&e), &selector], loc))"), t_text("}"), t_text("fn t_element_text(e: Rc<T_PageElement>, loc: &str) -> Rc<String> {"), t_text("    Rc::new(t_page_call(\"element_text\", &[&t_page_id(&e)], loc).unwrap_or_default())"), t_text("}"), t_text("fn t_set_element_text(e: Rc<T_PageElement>, text: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"set_element_text\", &[&t_page_id(&e), &text], loc);"), t_text("}"), t_text("fn t_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) -> Option<Rc<String>> {"), t_text("    t_page_call(\"element_attribute\", &[&t_page_id(&e), &name], loc).map(Rc::new)"), t_text("}"), t_text("fn t_set_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"set_element_attribute\", &[&t_page_id(&e), &name, &value], loc);"), t_text("}"), t_text("fn t_remove_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"remove_element_attribute\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_element_has_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"element_has_class\", &[&t_page_id(&e), &name], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_add_element_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"add_element_class\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_remove_element_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"remove_element_class\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_set_element_style(e: Rc<T_PageElement>, property: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"set_element_style\", &[&t_page_id(&e), &property, &value], loc);"), t_text("}"), t_text("fn t_create_element(tag: Rc<String>, loc: &str) -> Rc<T_PageElement> {"), t_text("    t_page_element(t_page_call(\"create_element\", &[&tag], loc).and_then(|id| id.parse::<i64>().ok()).unwrap_or(0))"), t_text("}"), t_text("fn t_append_element(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, loc: &str) {"), t_text("    let _ = t_page_call(\"append_element\", &[&t_page_id(&parent), &t_page_id(&child)], loc);"), t_text("}"), t_text("fn t_insert_element_before(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, before: Rc<T_PageElement>, loc: &str) {"), t_text("    let _ = t_page_call(\"insert_element_before\", &[&t_page_id(&parent), &t_page_id(&child), &t_page_id(&before)], loc);"), t_text("}"), t_text("// A compiled program has no names for its function values, which the host needs to call a handler"), t_text("// back; handlers work in interpreted programs (`tessera.js` `run`), see spec section 21.5."), t_text("fn t_on_event(e: Rc<T_PageElement>, kind: Rc<String>, handler: fn(Rc<T_PageEvent>), loc: &str) {"), t_text("    let _ = (e, kind, handler);"), t_text("    t_fail(\"R022\", \"`on_event` needs the interpreter: run the program with browser/tessera.js\".to_string(), loc)"), t_text("}"), t_text("fn t_on_timer(e: Rc<T_PageElement>, ms: i64, handler: fn(Rc<T_PageEvent>), loc: &str) {"), t_text("    let _ = (e, ms, handler);"), t_text("    t_fail(\"R022\", \"`on_timer` needs the interpreter: run the program with browser/tessera.js\".to_string(), loc)"), t_text("}"), t_text("fn t_prevent_default(loc: &str) {"), t_text("    let _ = t_page_call(\"prevent_default\", &[], loc);"), t_text("}"), t_text("fn t_page_confirm(message: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"page_confirm\", &[&message], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_copy_to_clipboard(text: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"copy_to_clipboard\", &[&text], loc);"), t_text("}"), t_text("fn t_media_matches(query: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"media_matches\", &[&query], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_stored_text(key: Rc<String>, loc: &str) -> Option<Rc<String>> {"), t_text("    t_page_call(\"stored_text\", &[&key], loc).map(Rc::new)"), t_text("}"), t_text("fn t_store_text(key: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"store_text\", &[&key, &value], loc);"), t_text("}"), t_text("")]);
+    let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text(""), t_text("// ==========================================================================="), t_text("// The `page` effect (spec section 21.5): the web page of a browser host."), t_text("// Embedded when a program uses it. In WebAssembly every call is one `get`"), t_text("// from the host with the key \"page/\" and a JSON array of the operation and"), t_text("// its arguments (runtime/wasm.rs, browser/tessera.js); a list of elements"), t_text("// comes back as their ids separated by NUL. Anywhere else there is no page,"), t_text("// and every call is runtime error R022."), t_text("// ==========================================================================="), t_text(""), t_text("fn t_page_call(op: &str, args: &[&str], loc: &str) -> Option<String> {"), t_text("    #[cfg(target_arch = \"wasm32\")]"), t_text("    {"), t_text("        let _ = loc;"), t_text("        let mut key = String::from(\"page/[\");"), t_text("        t_page_json(&mut key, op);"), t_text("        for a in args {"), t_text("            key.push(',');"), t_text("            t_page_json(&mut key, a);"), t_text("        }"), t_text("        key.push(']');"), t_text("        return crate::wasm_get(&key).map(|v| String::from_utf8_lossy(&v).into_owned());"), t_text("    }"), t_text("    #[cfg(not(target_arch = \"wasm32\"))]"), t_text("    {"), t_text("        let _ = args;"), t_text("        t_fail(\"R022\", format!(\"`{}` needs a web page: run the program in a browser with browser/tessera.js\", op), loc)"), t_text("    }"), t_text("}"), t_text("#[cfg(target_arch = \"wasm32\")]"), t_text("fn t_page_json(out: &mut String, text: &str) {"), t_text("    out.push('\"');"), t_text("    for c in text.chars() {"), t_text("        match c {"), t_text("            '\"' => out.push_str(\"\\\\\\\"\"),"), t_text("            '\\\\' => out.push_str(\"\\\\\\\\\"),"), t_text("            c if (c as u32) < 32 => out.push_str(&format!(\"\\\\u{:04x}\", c as u32)),"), t_text("            c => out.push(c),"), t_text("        }"), t_text("    }"), t_text("    out.push('\"');"), t_text("}"), t_text("fn t_page_element(id: i64) -> Rc<T_PageElement> { Rc::new(T_PageElement { f_id: id }) }"), t_text("fn t_page_elements(found: Option<String>) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    let text = found.unwrap_or_default();"), t_text("    Rc::new(text.split('\\0').filter(|part| !part.is_empty()).filter_map(|part| part.parse::<i64>().ok()).map(t_page_element).collect())"), t_text("}"), t_text("fn t_page_id(e: &Rc<T_PageElement>) -> String { e.f_id.to_string() }"), t_text("fn t_page_select(selector: Rc<String>, loc: &str) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    t_page_elements(t_page_call(\"page_select\", &[&selector], loc))"), t_text("}"), t_text("fn t_element_select(e: Rc<T_PageElement>, selector: Rc<String>, loc: &str) -> Rc<Vec<Rc<T_PageElement>>> {"), t_text("    t_page_elements(t_page_call(\"element_select\", &[&t_page_id(&e), &selector], loc))"), t_text("}"), t_text("fn t_element_text(e: Rc<T_PageElement>, loc: &str) -> Rc<String> {"), t_text("    Rc::new(t_page_call(\"element_text\", &[&t_page_id(&e)], loc).unwrap_or_default())"), t_text("}"), t_text("fn t_set_element_text(e: Rc<T_PageElement>, text: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"set_element_text\", &[&t_page_id(&e), &text], loc);"), t_text("}"), t_text("fn t_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) -> Option<Rc<String>> {"), t_text("    t_page_call(\"element_attribute\", &[&t_page_id(&e), &name], loc).map(Rc::new)"), t_text("}"), t_text("// What a program may not put into a page (spec section 21.5): an element or an attribute that"), t_text("// runs code or loads another document. The same rules are in stage1/interp.tes (so that an"), t_text("// interpreted program gets the error with its own location) and in browser/tessera.js (the host"), t_text("// refuses what gets past both)."), t_text("fn t_page_name(text: &str, extra: &str) -> bool {"), t_text("    let mut chars = text.chars();"), t_text("    match chars.next() {"), t_text("        Some(c) if c.is_ascii_alphabetic() || (c == '_' && extra.contains('_')) => {}"), t_text("        _ => return false,"), t_text("    }"), t_text("    chars.all(|c| c.is_ascii_alphanumeric() || extra.contains(c))"), t_text("}"), t_text("fn t_page_tag_problem(tag: &str) -> Option<String> {"), t_text("    if !t_page_name(tag, \"-\") {"), t_text("        return Some(format!(\"`{}` is not a tag name\", tag));"), t_text("    }"), t_text("    let lower = tag.to_ascii_lowercase();"), t_text("    if [\"script\", \"style\", \"link\", \"meta\", \"base\", \"iframe\", \"frame\", \"frameset\", \"object\", \"embed\", \"applet\", \"portal\", \"fencedframe\"].contains(&lower.as_str()) {"), t_text("        return Some(format!(\"a `{}` element runs code or loads another document, so a program cannot create one\", lower));"), t_text("    }"), t_text("    None"), t_text("}"), t_text("// The scheme of an address the way a browser reads it: leading spaces and control characters do"), t_text("// not count and tabs and line ends are skipped. \"\" for a relative address."), t_text("fn t_page_scheme(value: &str) -> String {"), t_text("    let mut scheme = String::new();"), t_text("    for c in value.trim_start_matches(|c: char| (c as u32) <= 32).chars() {"), t_text("        match c {"), t_text("            '\\t' | '\\n' | '\\r' => {}"), t_text("            ':' => return scheme.to_ascii_lowercase(),"), t_text("            c if c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.' => scheme.push(c),"), t_text("            _ => return String::new(),"), t_text("        }"), t_text("    }"), t_text("    String::new()"), t_text("}"), t_text("fn t_page_attribute_problem(name: &str, value: &str) -> Option<String> {"), t_text("    if !t_page_name(name, \"_-.:\") {"), t_text("        return Some(format!(\"`{}` is not an attribute name\", name));"), t_text("    }"), t_text("    let lower = name.to_ascii_lowercase();"), t_text("    if lower.starts_with(\"on\") {"), t_text("        return Some(format!(\"`{}` is an event handler attribute, which runs its value as script; register a handler with `on_event`\", name));"), t_text("    }"), t_text("    if lower == \"style\" {"), t_text("        return Some(\"the `style` attribute holds any number of properties; set one property with `set_element_style`\".to_string());"), t_text("    }"), t_text("    if lower == \"srcdoc\" {"), t_text("        return Some(\"`srcdoc` holds a whole document, scripts included\".to_string());"), t_text("    }"), t_text("    if [\"href\", \"xlink:href\", \"src\", \"action\", \"formaction\", \"data\", \"poster\", \"background\", \"cite\"].contains(&lower.as_str()) {"), t_text("        let scheme = t_page_scheme(value);"), t_text("        if ![\"\", \"http\", \"https\", \"mailto\", \"tel\"].contains(&scheme.as_str()) {"), t_text("            return Some(format!(\"`{}` cannot be given a `{}:` address; only `http:`, `https:`, `mailto:`, `tel:` and relative addresses\", name, scheme));"), t_text("        }"), t_text("    }"), t_text("    None"), t_text("}"), t_text("fn t_set_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    if let Some(problem) = t_page_attribute_problem(&name, &value) {"), t_text("        t_fail(\"R025\", format!(\"set_element_attribute: {}\", problem), loc)"), t_text("    }"), t_text("    let _ = t_page_call(\"set_element_attribute\", &[&t_page_id(&e), &name, &value], loc);"), t_text("}"), t_text("fn t_remove_element_attribute(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"remove_element_attribute\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_element_has_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"element_has_class\", &[&t_page_id(&e), &name], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_add_element_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"add_element_class\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_remove_element_class(e: Rc<T_PageElement>, name: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"remove_element_class\", &[&t_page_id(&e), &name], loc);"), t_text("}"), t_text("fn t_set_element_style(e: Rc<T_PageElement>, property: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"set_element_style\", &[&t_page_id(&e), &property, &value], loc);"), t_text("}"), t_text("fn t_create_element(tag: Rc<String>, loc: &str) -> Rc<T_PageElement> {"), t_text("    if let Some(problem) = t_page_tag_problem(&tag) {"), t_text("        t_fail(\"R025\", format!(\"create_element: {}\", problem), loc)"), t_text("    }"), t_text("    t_page_element(t_page_call(\"create_element\", &[&tag], loc).and_then(|id| id.parse::<i64>().ok()).unwrap_or(0))"), t_text("}"), t_text("fn t_append_element(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, loc: &str) {"), t_text("    let _ = t_page_call(\"append_element\", &[&t_page_id(&parent), &t_page_id(&child)], loc);"), t_text("}"), t_text("fn t_insert_element_before(parent: Rc<T_PageElement>, child: Rc<T_PageElement>, before: Rc<T_PageElement>, loc: &str) {"), t_text("    let _ = t_page_call(\"insert_element_before\", &[&t_page_id(&parent), &t_page_id(&child), &t_page_id(&before)], loc);"), t_text("}"), t_text("// A compiled program has no names for its function values, which the host needs to call a handler"), t_text("// back; handlers work in interpreted programs (`tessera.js` `run`), see spec section 21.5. The"), t_text("// interpreter is itself a program that calls these two: it registers a handler by giving `kind` as"), t_text("// `<kind> <function>`, or `timer <ms> <function>`, which goes to the host as the operation"), t_text("// `on_event`. A host that is not interpreting a program answers nothing, and that is R022 too."), t_text("fn t_on_event(e: Rc<T_PageElement>, kind: Rc<String>, handler: fn(Rc<T_PageEvent>), loc: &str) {"), t_text("    let _ = handler;"), t_text("    #[cfg(target_arch = \"wasm32\")]"), t_text("    if kind.contains(' ') {"), t_text("        let mut args: Vec<&str> = Vec::new();"), t_text("        let id = t_page_id(&e);"), t_text("        args.push(&id);"), t_text("        args.extend(kind.split(' '));"), t_text("        if t_page_call(\"on_event\", &args, loc).is_some() {"), t_text("            return;"), t_text("        }"), t_text("    }"), t_text("    let _ = (e, kind);"), t_text("    t_fail(\"R022\", \"`on_event` needs the interpreter: run the program with browser/tessera.js\".to_string(), loc)"), t_text("}"), t_text("fn t_on_timer(e: Rc<T_PageElement>, ms: i64, handler: fn(Rc<T_PageEvent>), loc: &str) {"), t_text("    let _ = (e, ms, handler);"), t_text("    t_fail(\"R022\", \"`on_timer` needs the interpreter: run the program with browser/tessera.js\".to_string(), loc)"), t_text("}"), t_text("fn t_prevent_default(loc: &str) {"), t_text("    let _ = t_page_call(\"prevent_default\", &[], loc);"), t_text("}"), t_text("fn t_page_confirm(message: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"page_confirm\", &[&message], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_copy_to_clipboard(text: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"copy_to_clipboard\", &[&text], loc);"), t_text("}"), t_text("fn t_media_matches(query: Rc<String>, loc: &str) -> bool {"), t_text("    t_page_call(\"media_matches\", &[&query], loc).as_deref() == Some(\"true\")"), t_text("}"), t_text("fn t_stored_text(key: Rc<String>, loc: &str) -> Option<Rc<String>> {"), t_text("    t_page_call(\"stored_text\", &[&key], loc).map(Rc::new)"), t_text("}"), t_text("fn t_store_text(key: Rc<String>, value: Rc<String>, loc: &str) {"), t_text("    let _ = t_page_call(\"store_text\", &[&key, &value], loc);"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from runtime/tessera.gbnf; do not edit by hand.
 fn f_runtime_text__grammar_gbnf() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:7622:8 in function `runtime_text__grammar_gbnf`");
+    t_enter("stage1/runtime_text.tes:7700:8 in function `runtime_text__grammar_gbnf`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("# Tessera canonical text (spec sections 14 and 20.3), in GBNF for grammar-constrained decoding."), t_text("# It accepts the canonical form that `tessera1 format` writes: no indentation, single spaces,"), t_text("# one statement per line. A decoder that follows it cannot produce a syntax error the"), t_text("# canonical printer would not; type and effect errors are still the compiler's to find."), t_text("# Exported by `tessera1 grammar --format gbnf`; harness/tools/check_grammar.py checks it"), t_text("# against every canonical file in the repository."), t_text(""), t_text("root ::= gap* (item gap*)*"), t_text("gap ::= \"\\n\" | comment \"\\n\""), t_text("comment ::= \"//\" [^\\n]*"), t_text(""), t_text("item ::= notes? declaration | import | test"), t_text("notes ::= (\"note \" text \"\\n\")+"), t_text("declaration ::= (\"pub \")? (function | record | enum)"), t_text("import ::= \"import \" modpath (\" uses \" name (\", \" name)*)? \"\\n\""), t_text("modpath ::= name (\"/\" name)*"), t_text("test ::= \"test \" text \" \" block \"\\n\""), t_text(""), t_text("function ::= \"fn \" name \"(\" (param (\", \" param)*)? \") -> \" type (\" uses \" effect (\", \" effect)*)? (\" = \" expr | \" \" block) \"\\n\""), t_text("effect ::= name (\"(\" scope (\", \" scope)* \")\")?"), t_text("scope ::= \"\\\"\" (text-char | escape)* \"\\\"\""), t_text("param ::= name \": \" type"), t_text("record ::= \"type \" upper \" {\" (\"}\" | \"\\n\" (field \"\\n\" | comment \"\\n\")* \"}\") \"\\n\""), t_text("field ::= name \": \" type"), t_text("enum ::= \"enum \" upper \" {\\n\" (variant \"\\n\" | comment \"\\n\")* \"}\\n\""), t_text("variant ::= upper (\"(\" field (\", \" field)* \")\")?"), t_text(""), t_text("type ::= typename (\"[\" type (\", \" type)* \"]\")? | \"fn(\" (type (\", \" type)*)? \") -> \" type (\" uses \" name (\", \" name)*)?"), t_text("typename ::= (name \".\")? upper"), t_text(""), t_text("block ::= \"{}\" | \"{\\n\" (line \"\\n\")* \"}\""), t_text("line ::= comment | statement"), t_text("statement ::= binding | assignment | for | while | expr"), t_text("binding ::= (\"let \" | \"var \") (name | \"_\") (\": \" type)? \" = \" expr (\" else \" expr)?"), t_text("assignment ::= \"set \" place (\" = \" | \" += \" | \" -= \") expr"), t_text("place ::= name (\".\" name | \"[\" expr \"]\")*"), t_text("for ::= \"for \" (name | \"_\") \" in \" expr \" \" block"), t_text("while ::= \"while \" expr \" \" block"), t_text(""), t_text("expr ::= comparison ((\" and \" | \" or \") comparison)*"), t_text("comparison ::= sum ((\" == \" | \" != \" | \" < \" | \" <= \" | \" > \" | \" >= \") sum)?"), t_text("sum ::= product ((\" + \" | \" - \") product)*"), t_text("product ::= prefix ((\" * \" | \" / \" | \" % \") prefix)*"), t_text("prefix ::= \"-\" prefix | \"not \" prefix | \"try \" prefix | postfix"), t_text("postfix ::= primary (\"[\" expr \"]\" | \".\" name | \"(\" args? \")\" | \" with \" inits)*"), t_text("args ::= expr (\", \" expr)*"), t_text("inits ::= \"{}\" | \"{ \" init (\", \" init)* \" }\""), t_text("init ::= name \": \" expr"), t_text(""), t_text("primary ::= number | text | \"true\" | \"false\" | \"()\" | \"(\" expr \")\" | list | map | call | name"), t_text("  | record-literal | variant-literal | if | match | block"), t_text("  | \"return\" (\" \" expr)? | \"break\" | \"continue\""), t_text("call ::= name (\".\" name)? \"(\" args? \")\""), t_text("list ::= \"[\" args? \"]\""), t_text("map ::= \"[:]\" | \"[\" expr \": \" expr (\", \" expr \": \" expr)* \"]\""), t_text("record-literal ::= typename \" \" inits"), t_text("variant-literal ::= typename? \".\" upper (\"(\" args \")\")?"), t_text("if ::= \"if \" expr \" \" branch (\" else \" (if | branch))?"), t_text("branch ::= block | \"{ \" expr \" }\""), t_text("match ::= \"match \" expr \" {\\n\" (arm \"\\n\" | comment \"\\n\")* \"}\""), t_text("arm ::= pattern \" => \" (binding | assignment | for | while | expr)"), t_text("pattern ::= \"_\" | \"-\"? digits | text | \"true\" | \"false\" | typename? \".\" upper (\"(\" binder (\", \" binder)* \")\")?"), t_text("binder ::= name | \"_\""), t_text(""), t_text("name ::= [a-z] [a-z0-9_]*"), t_text("upper ::= [A-Z] [A-Za-z0-9]*"), t_text("digits ::= [0-9]+"), t_text("number ::= digits (\".\" digits)? ([eE] [+-]? digits)?"), t_text("text ::= \"\\\"\" (text-char | escape | \"\\\\(\" expr \")\")* \"\\\"\""), t_text("text-char ::= [^\"\\\\\\n]"), t_text("escape ::= \"\\\\\" [\"\\\\nt] | \"\\\\u{\" [0-9a-fA-F]+ \"}\""), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/bytes.tes; do not edit by hand.
 fn f_runtime_text__std_bytes() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:7701:8 in function `runtime_text__std_bytes`");
+    t_enter("stage1/runtime_text.tes:7779:8 in function `runtime_text__std_bytes`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/bytes: little-endian numbers and ASCII names in binary data (WAD, BMP, WAV and most other file formats)."), t_text("// Effects: none. Reading past the end of the data is runtime error R001, as for `data[i]`."), t_text(""), t_text("note \"Unsigned 16-bit little-endian number at `at`: 0 to 65535.\""), t_text("pub fn read_u16_le(data: Bytes, at: Int) -> Int = bit_or(data[at], shift_left(data[at + 1], 8))"), t_text(""), t_text("note \"Signed 16-bit little-endian number at `at`: -32768 to 32767.\""), t_text("pub fn read_i16_le(data: Bytes, at: Int) -> Int {"), t_text("let raw = read_u16_le(data, at)"), t_text("if raw >= 32768 { raw - 65536 } else { raw }"), t_text("}"), t_text(""), t_text("note \"Unsigned 32-bit little-endian number at `at`: 0 to 4294967295.\""), t_text("pub fn read_u32_le(data: Bytes, at: Int) -> Int = bit_or(read_u16_le(data, at), shift_left(read_u16_le(data, at + 2), 16))"), t_text(""), t_text("note \"Signed 32-bit little-endian number at `at`: -2147483648 to 2147483647.\""), t_text("pub fn read_i32_le(data: Bytes, at: Int) -> Int {"), t_text("let raw = read_u32_le(data, at)"), t_text("if raw >= 2147483648 { raw - 4294967296 } else { raw }"), t_text("}"), t_text(""), t_text("note \"`count` bytes from `at` as text, ending early at the first zero byte, as in zero-padded names. Bytes above 127 become `?`. R004 if the range is outside the data.\""), t_text("pub fn read_ascii(data: Bytes, at: Int, count: Int) -> Text {"), t_text("var codes: List[Int] = []"), t_text("for value in byte_values(slice(data, at, at + count)) {"), t_text("if value == 0 {"), t_text("break"), t_text("}"), t_text("set codes += [if value > 127 { 63 } else { value }]"), t_text("}"), t_text("from_code_points(codes)"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/client.tes; do not edit by hand.
 fn f_runtime_text__std_client() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:7741:8 in function `runtime_text__std_client`");
+    t_enter("stage1/runtime_text.tes:7819:8 in function `runtime_text__std_client`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/client: the HTTP client (draft 0.28; in `std/http` until then). It is a module of its"), t_text("// own so that a web application can import `std/http` without allowing the `net` effect."), t_text(""), t_text("import std/http"), t_text(""), t_text("pub type Response {"), t_text("status: Int"), t_text("headers: Map[Text, Text]"), t_text("body: Bytes"), t_text("}"), t_text(""), t_text("fn find_header_end(data: Bytes) -> Option[Int] {"), t_text("if length(data) < 4 {"), t_text("return .None"), t_text("}"), t_text("for index in range(0, length(data) - 3) {"), t_text("if data[index] == 13 and data[index + 1] == 10 and data[index + 2] == 13 and data[index + 3] == 10 {"), t_text("return .Some(index)"), t_text("}"), t_text("}"), t_text(".None"), t_text("}"), t_text(""), t_text("pub fn fetch(method: Text, address: Text, headers: List[http.Header], body: Bytes) -> Result[Response, Text] uses net {"), t_text("var lines: List[Text] = []"), t_text("for h in headers {"), t_text("set lines += [\"\\(h.name): \\(h.value)\"]"), t_text("}"), t_text("let raw = try net_request(method, address, lines, body)"), t_text("let end = find_header_end(raw) else return .Error(\"malformed response\")"), t_text("let head = value_or(from_bytes(slice(raw, 0, end)), \"\")"), t_text("let head_lines = split(head, \"\\u{d}\\n\")"), t_text("let status_parts = split(head_lines[0], \" \")"), t_text("let status = if length(status_parts) > 1 { value_or(parse_int(status_parts[1]), 0) } else { 0 }"), t_text("var found: Map[Text, Text] = [:]"), t_text("for line in slice(head_lines, 1, length(head_lines)) {"), t_text("let position = index_of(line, \":\") else continue"), t_text("set found = put(found, to_lower(trim(slice_text(line, 0, position))), trim(slice_text(line, position + 1, length(line))))"), t_text("}"), t_text(".Ok(Response { status: status, headers: found, body: slice(raw, end + 4, length(raw)) })"), t_text("}"), t_text(""), t_text("pub fn get_text(address: Text) -> Result[Text, Text] uses net {"), t_text("let r = try fetch(\"GET\", address, [], to_bytes(\"\"))"), t_text(".Ok(value_or(from_bytes(r.body), \"\"))"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/config.tes; do not edit by hand.
 fn f_runtime_text__std_config() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:7795:8 in function `runtime_text__std_config`");
+    t_enter("stage1/runtime_text.tes:7873:8 in function `runtime_text__std_config`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/config: settings from configuration files, defaults and environment variables (draft 0.23)."), t_text("//"), t_text("// A configuration file has one `key = value` per line, `[section]` headers and"), t_text("// comment lines starting with `#` or `;`:"), t_text("//"), t_text("//     # app.conf"), t_text("//     name = Shop"), t_text("//     [server]"), t_text("//     port = 8080"), t_text("//     greeting = \"  Welcome!  \""), t_text("//"), t_text("// Keys are named by their section: `server.port`. A value is the rest of the line"), t_text("// without outer spaces; in double quotes it keeps its spaces and may use the"), t_text("// escapes `\\\"`, `\\\\`, `\\n`, `\\r` and `\\t`. A `#` after a value is part of the value."), t_text("//"), t_text("//     import std/config"), t_text("//     let defaults = config.from_map([\"server.port\": \"8080\", \"log.level\": \"info\"], \"default\")"), t_text("//     let file = try config.load(\"app.conf\")"), t_text("//     let settings = config.from_environment(config.merge(defaults, file), \"SHOP\")"), t_text("//     let port = try config.get_int(settings, \"server.port\")"), t_text("//"), t_text("// Every error names the key and where its value came from, such as `app.conf line 3`."), t_text(""), t_text("pub type Config {"), t_text("values: Map[Text, Text]"), t_text("origins: Map[Text, Text]"), t_text("}"), t_text(""), t_text("note \"A configuration without settings.\""), t_text("pub fn empty() -> Config = Config { values: [:], origins: [:] }"), t_text(""), t_text("note \"A configuration with the given settings, for defaults. `origin` names them in error messages, such as `\\\"default\\\"`.\""), t_text("pub fn from_map(values: Map[Text, Text], origin: Text) -> Config {"), t_text("var origins: Map[Text, Text] = [:]"), t_text("for key in keys(values) {"), t_text("set origins = put(origins, key, origin)"), t_text("}"), t_text("Config { values: values, origins: origins }"), t_text("}"), t_text(""), t_text("note \"The settings in the text of a configuration file. `name` is used in error messages, usually the file name. A line that is not a comment, a section or `key = value`, a key used twice and a quoted value without its closing quote are errors.\""), t_text("pub fn parse(text: Text, name: Text) -> Result[Config, Text] {"), t_text("var out = empty()"), t_text("var section = \"\""), t_text("var number = 0"), t_text("for raw in lines(text) {"), t_text("set number += 1"), t_text("let line = trim(raw)"), t_text("let place = \"\\(name) line \\(number)\""), t_text("if line == \"\" or starts_with(line, \"#\") or starts_with(line, \";\") {"), t_text("continue"), t_text("}"), t_text("if starts_with(line, \"[\") {"), t_text("if not ends_with(line, \"]\") {"), t_text("return .Error(\"\\(place): a section header ends with `]`\")"), t_text("}"), t_text("let header = trim(slice_text(line, 1, length(line) - 1))"), t_text("if not valid_key(header) {"), t_text("return .Error(\"\\(place): `\\(header)` is not a valid section name (letters, digits, `_`, `-` and `.`)\")"), t_text("}"), t_text("set section = \"\\(header).\""), t_text("continue"), t_text("}"), t_text("let at = index_of(line, \"=\") else return .Error(\"\\(place): expected `key = value`, `[section]` or a comment\")"), t_text("let key_part = trim(slice_text(line, 0, at))"), t_text("if not valid_key(key_part) {"), t_text("return .Error(\"\\(place): `\\(key_part)` is not a valid key (letters, digits, `_`, `-` and `.`)\")"), t_text("}"), t_text("let key = section + key_part"), t_text("if contains(out.values, key) {"), t_text("return .Error(\"\\(place): `\\(key)` is already set on \\(value_or(get(out.origins, key), \"an earlier line\"))\")"), t_text("}"), t_text("let value = try parse_value(trim(slice_text(line, at + 1, length(line))), place)"), t_text("set out = Config { values: put(out.values, key, value), origins: put(out.origins, key, place) }"), t_text("}"), t_text(".Ok(out)"), t_text("}"), t_text(""), t_text("fn valid_key(key: Text) -> Bool {"), t_text("if key == \"\" or starts_with(key, \".\") or ends_with(key, \".\") or contains(key, \"..\") {"), t_text("return false"), t_text("}"), t_text("for code in code_points(key) {"), t_text("let letter = (code >= 97 and code <= 122) or (code >= 65 and code <= 90)"), t_text("let digit = code >= 48 and code <= 57"), t_text("if not (letter or digit or code == 95 or code == 45 or code == 46) {"), t_text("return false"), t_text("}"), t_text("}"), t_text("true"), t_text("}"), t_text(""), t_text("fn parse_value(text: Text, place: Text) -> Result[Text, Text] {"), t_text("if not starts_with(text, \"\\\"\") {"), t_text("return .Ok(text)"), t_text("}"), t_text("let parts = split(text, \"\")"), t_text("var out = \"\""), t_text("var index = 1"), t_text("while index < length(parts) {"), t_text("let part = parts[index]"), t_text("if part == \"\\\"\" {"), t_text("if index != length(parts) - 1 {"), t_text("return .Error(\"\\(place): nothing may follow the closing quote\")"), t_text("}"), t_text("return .Ok(out)"), t_text("}"), t_text("if part == \"\\\\\" {"), t_text("if index + 1 >= length(parts) {"), t_text("break"), t_text("}"), t_text("let next = parts[index + 1]"), t_text("set out += match next {"), t_text("\"\\\"\" => \"\\\"\""), t_text("\"\\\\\" => \"\\\\\""), t_text("\"n\" => \"\\n\""), t_text("\"t\" => \"\\t\""), t_text("\"r\" => from_code_point(13)"), t_text("_ => return .Error(\"\\(place): unknown escape `\\\\\\(next)` (use `\\\\\\\"`, `\\\\\\\\`, `\\\\n`, `\\\\r` or `\\\\t`)\")"), t_text("}"), t_text("set index += 2"), t_text("continue"), t_text("}"), t_text("set out += part"), t_text("set index += 1"), t_text("}"), t_text(".Error(\"\\(place): the quoted value has no closing `\\\"`\")"), t_text("}"), t_text(""), t_text("note \"Reads and parses the configuration file at `path`.\""), t_text("pub fn load(path: Path) -> Result[Config, Text] uses read {"), t_text("let text = match read_text(path) {"), t_text(".Ok(t) => t"), t_text(".Error(e) => return .Error(\"cannot read the configuration file `\\(path)`: \\(file_error_text(e))\")"), t_text("}"), t_text("parse(text, to_text(path))"), t_text("}"), t_text(""), t_text("fn file_error_text(error: FileError) -> Text {"), t_text("match error {"), t_text(".NotFound => \"it does not exist\""), t_text(".PermissionDenied => \"permission denied\""), t_text(".Other(message) => message"), t_text("}"), t_text("}"), t_text(""), t_text("note \"`base` with every setting of `top` added; where both have a key, the value of `top` wins.\""), t_text("pub fn merge(base: Config, top: Config) -> Config {"), t_text("var out = base"), t_text("for key in keys(top.values) {"), t_text("set out = Config { values: put(out.values, key, value_or(get(top.values, key), \"\")), origins: put(out.origins, key, value_or(get(top.origins, key), \"\")) }"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"A copy of `config` with `key` set to `value`; `origin` names it in error messages.\""), t_text("pub fn with_value(config: Config, key: Text, value: Text, origin: Text) -> Config = Config { values: put(config.values, key, value), origins: put(config.origins, key, origin) }"), t_text(""), t_text("note \"The environment variable that `from_environment` reads for a key: `prefix`, `_` and the key in upper case with `.` and `-` replaced by `_`, so `server.port` with prefix `SHOP` is `SHOP_SERVER_PORT`.\""), t_text("pub fn environment_name(prefix: Text, key: Text) -> Text {"), t_text("let name = to_upper(replace(replace(key, \".\", \"_\"), \"-\", \"_\"))"), t_text("if prefix == \"\" { name } else { \"\\(prefix)_\\(name)\" }"), t_text("}"), t_text(""), t_text("note \"A copy of `config` in which every key it already has is replaced by its environment variable (see `environment_name`), when that variable is set and not empty. Only known keys are read, so give every setting a default first.\""), t_text("pub fn from_environment(config: Config, prefix: Text) -> Config uses env {"), t_text("var out = config"), t_text("for key in keys(config.values) {"), t_text("let name = environment_name(prefix, key)"), t_text("let value = environment_variable(name)"), t_text("if value != \"\" {"), t_text("set out = with_value(out, key, value, \"environment variable \\(name)\")"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Whether `config` has a setting for `key`.\""), t_text("pub fn has(config: Config, key: Text) -> Bool = contains(config.values, key)"), t_text(""), t_text("note \"The value of `key`, or `.None` when it is not set.\""), t_text("pub fn find(config: Config, key: Text) -> Option[Text] = get(config.values, key)"), t_text(""), t_text("note \"All keys in sorted order.\""), t_text("pub fn names(config: Config) -> List[Text] = keys(config.values)"), t_text(""), t_text("note \"The settings whose key starts with `prefix.`, with that part removed: `section(c, \\\"server\\\")` turns `server.port` into `port`.\""), t_text("pub fn section(config: Config, prefix: Text) -> Config {"), t_text("var out = empty()"), t_text("let start = \"\\(prefix).\""), t_text("for key in keys(config.values) {"), t_text("if starts_with(key, start) {"), t_text("let short = slice_text(key, length(start), length(key))"), t_text("set out = with_value(out, short, value_or(get(config.values, key), \"\"), value_or(get(config.origins, key), \"\"))"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Where the value of `key` came from, such as `app.conf line 3`, `default` or `environment variable SHOP_SERVER_PORT`; `\\\"\\\"` when it is not set.\""), t_text("pub fn origin(config: Config, key: Text) -> Text = value_or(get(config.origins, key), \"\")"), t_text(""), t_text("fn invalid(config: Config, key: Text, value: Text, expected: Text) -> Text = \"setting `\\(key)` (\\(origin(config, key))) is \\\"\\(value)\\\", expected \\(expected)\""), t_text(""), t_text("note \"The value of `key`, or an error when it is not set.\""), t_text("pub fn get_text(config: Config, key: Text) -> Result[Text, Text] {"), t_text("match get(config.values, key) {"), t_text(".Some(value) => .Ok(value)"), t_text(".None => .Error(\"setting `\\(key)` is missing\")"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The value of `key` as a whole number; an error when it is missing or not one.\""), t_text("pub fn get_int(config: Config, key: Text) -> Result[Int, Text] {"), t_text("let value = try get_text(config, key)"), t_text("match parse_int(value) {"), t_text(".Some(n) => .Ok(n)"), t_text(".None => .Error(invalid(config, key, value, \"a whole number\"))"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The value of `key` as a `Decimal`; an error when it is missing or not a number.\""), t_text("pub fn get_decimal(config: Config, key: Text) -> Result[Decimal, Text] {"), t_text("let value = try get_text(config, key)"), t_text("match parse_decimal(value) {"), t_text(".Some(n) => .Ok(n)"), t_text(".None => .Error(invalid(config, key, value, \"a number\"))"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The value of `key` as a `Float`; an error when it is missing or not a number.\""), t_text("pub fn get_float(config: Config, key: Text) -> Result[Float, Text] {"), t_text("let value = try get_text(config, key)"), t_text("match parse_float(value) {"), t_text(".Some(n) => .Ok(n)"), t_text(".None => .Error(invalid(config, key, value, \"a number\"))"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The value of `key` as a `Bool`: `true`, `yes`, `on` and `1` are true, `false`, `no`, `off` and `0` are false, in any case. Anything else, and a missing key, is an error.\""), t_text("pub fn get_bool(config: Config, key: Text) -> Result[Bool, Text] {"), t_text("let value = try get_text(config, key)"), t_text("match to_lower(value) {"), t_text("\"true\" => .Ok(true)"), t_text("\"yes\" => .Ok(true)"), t_text("\"on\" => .Ok(true)"), t_text("\"1\" => .Ok(true)"), t_text("\"false\" => .Ok(false)"), t_text("\"no\" => .Ok(false)"), t_text("\"off\" => .Ok(false)"), t_text("\"0\" => .Ok(false)"), t_text("_ => .Error(invalid(config, key, value, \"true or false\"))"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The value of `key` split at commas, each part without outer spaces; an empty value is an empty list. An error when the key is missing.\""), t_text("pub fn get_list(config: Config, key: Text) -> Result[List[Text], Text] {"), t_text("let value = try get_text(config, key)"), t_text("if trim(value) == \"\" {"), t_text("return .Ok([])"), t_text("}"), t_text(".Ok(map(split(value, \",\"), trim))"), t_text("}"), t_text(""), t_text("note \"The configuration as file text that `parse` reads back to the same settings: keys without a section first, then one `[section]` per first key part, both in key order. Values with outer spaces, quotes, backslashes or line breaks are quoted.\""), t_text("pub fn encode(config: Config) -> Text {"), t_text("var top = \"\""), t_text("var sections: Map[Text, Text] = [:]"), t_text("for key in keys(config.values) {"), t_text("let value = encode_value(value_or(get(config.values, key), \"\"))"), t_text("match index_of(key, \".\") {"), t_text(".Some(at) => {"), t_text("let name = slice_text(key, 0, at)"), t_text("let rest = slice_text(key, at + 1, length(key))"), t_text("set sections = put(sections, name, value_or(get(sections, name), \"\") + (\"\\(rest) = \\(value)\\n\"))"), t_text("}"), t_text(".None => set top += \"\\(key) = \\(value)\\n\""), t_text("}"), t_text("}"), t_text("var out = top"), t_text("for name in keys(sections) {"), t_text("if out != \"\" {"), t_text("set out += \"\\n\""), t_text("}"), t_text("set out += \"[\\(name)]\\n\\(value_or(get(sections, name), \"\"))\""), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("fn encode_value(value: Text) -> Text {"), t_text("let plain = trim(value) == value and not starts_with(value, \"\\\"\") and not contains(value, \"\\n\") and not contains(value, from_code_point(13)) and not contains(value, \"\\\\\")"), t_text("if plain {"), t_text("return value"), t_text("}"), t_text("\"\\\"\\(replace(replace(replace(replace(value, \"\\\\\", \"\\\\\\\\\"), \"\\\"\", \"\\\\\\\"\"), \"\\n\", \"\\\\n\"), from_code_point(13), \"\\\\r\"))\\\"\""), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/crypto.tes; do not edit by hand.
 fn f_runtime_text__std_crypto() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8099:8 in function `runtime_text__std_crypto`");
+    t_enter("stage1/runtime_text.tes:8177:8 in function `runtime_text__std_crypto`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/crypto: authenticated encryption and key derivation."), t_text("//"), t_text("// The primitives are built-ins, written once in the runtime (runtime/crypto.rs):"), t_text("// `aead_seal`/`aead_open` (ChaCha20-Poly1305), `hkdf_sha256`, `sha512`,"), t_text("// `hmac_sha512`, next to `sha256`, `hmac_sha256` and `random_bytes`. This module"), t_text("// only fixes the safe way to combine them, so that programs never choose nonces"), t_text("// or wire formats themselves."), t_text("//"), t_text("//     import std/crypto"), t_text("//     let key = crypto.derive_key(master_secret, \"session cookies\")"), t_text("//     let token = crypto.encrypt_text(key, user_id, \"session\")"), t_text("//     let back = crypto.decrypt_text(key, token, \"session\")   // .Some(user_id), or .None when changed"), t_text(""), t_text("note \"A new random 32-byte key for `encrypt` and `decrypt`.\""), t_text("pub fn new_key() -> Bytes uses random = random_bytes(32)"), t_text(""), t_text("note \"A 32-byte key for one purpose, derived from a longer secret with HKDF-SHA-256. Different purposes give independent keys, so one master secret can serve cookies, files and tokens without one use weakening another.\""), t_text("pub fn derive_key(secret: Bytes, purpose: Text) -> Bytes = hkdf_sha256(secret, to_bytes(\"tessera std/crypto\"), to_bytes(purpose), 32)"), t_text(""), t_text("note \"Encrypts and authenticates `plaintext` with ChaCha20-Poly1305 under `key` (32 bytes, R004 otherwise) and a random nonce. The result is the nonce (12 bytes), the ciphertext and the tag (16 bytes). `context` is authenticated but not stored: `decrypt` must be given the same one, so a value encrypted for one use is refused in another.\""), t_text("pub fn encrypt(key: Bytes, plaintext: Bytes, context: Text) -> Bytes uses random {"), t_text("let nonce = random_bytes(12)"), t_text("nonce + aead_seal(key, nonce, plaintext, to_bytes(context))"), t_text("}"), t_text(""), t_text("note \"The plaintext of an `encrypt` result, or `.None` when the data was changed, is too short, or the key or context differ.\""), t_text("pub fn decrypt(key: Bytes, sealed: Bytes, context: Text) -> Option[Bytes] {"), t_text("if length(sealed) < 28 {"), t_text("return .None"), t_text("}"), t_text("aead_open(key, slice(sealed, 0, 12), slice(sealed, 12, length(sealed)), to_bytes(context))"), t_text("}"), t_text(""), t_text("note \"`encrypt` for text, as URL-safe base64 without padding, so the result fits in a cookie or a URL unchanged.\""), t_text("pub fn encrypt_text(key: Bytes, text: Text, context: Text) -> Text uses random {"), t_text("let encoded = base64_encode(encrypt(key, to_bytes(text), context))"), t_text("replace(replace(replace(encoded, \"+\", \"-\"), \"/\", \"_\"), \"=\", \"\")"), t_text("}"), t_text(""), t_text("note \"The text of an `encrypt_text` result, or `.None` when it was changed or is not one.\""), t_text("pub fn decrypt_text(key: Bytes, token: Text, context: Text) -> Option[Text] {"), t_text("if contains(token, \"+\") or contains(token, \"/\") or contains(token, \"=\") {"), t_text("return .None"), t_text("}"), t_text("let data = try base64_decode(replace(replace(token, \"-\", \"+\"), \"_\", \"/\"))"), t_text("let plain = try decrypt(key, data, context)"), t_text("from_bytes(plain)"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/fixed.tes; do not edit by hand.
 fn f_runtime_text__std_fixed() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8155:8 in function `runtime_text__std_fixed`");
+    t_enter("stage1/runtime_text.tes:8233:8 in function `runtime_text__std_fixed`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/fixed: 16.16 fixed-point numbers, as DOOM uses them (language-design.md section 7.6)."), t_text("// A number v is stored as the Int v * 65536. Integer arithmetic only, so results are the same on"), t_text("// every platform; `mul` and `div` cannot overflow for values in -2^31 to 2^31 - 1."), t_text("// Effects: none."), t_text(""), t_text("note \"1.0 as a fixed-point number.\""), t_text("pub fn one() -> Int = 65536"), t_text(""), t_text("pub fn from_int(value: Int) -> Int = shift_left(value, 16)"), t_text(""), t_text("note \"The integer part, rounded toward negative infinity: 1.5 gives 1, -1.5 gives -2.\""), t_text("pub fn floor_int(value: Int) -> Int = shift_right(value, 16)"), t_text(""), t_text("note \"The product, rounded toward negative infinity like DOOM's FixedMul.\""), t_text("pub fn mul(a: Int, b: Int) -> Int = shift_right(a * b, 16)"), t_text(""), t_text("note \"The quotient, rounded toward zero. R003 when `b` is 0.\""), t_text("pub fn div(a: Int, b: Int) -> Int = shift_left(a, 16) / b"), t_text(""), t_text("pub fn abs(value: Int) -> Int = if value < 0 { -value } else { value }"), t_text(""), t_text("note \"sin(2\u{3c0} \u{b7} index / count) as a fixed-point number, rounded to the nearest unit. `count` must be positive (R010).\""), t_text("pub fn sine(index: Int, count: Int) -> Int = turn_sine(4 * index, 4 * count)"), t_text(""), t_text("note \"cos(2\u{3c0} \u{b7} index / count) as a fixed-point number, rounded to the nearest unit. `count` must be positive (R010).\""), t_text("pub fn cosine(index: Int, count: Int) -> Int = turn_sine(4 * index + count, 4 * count)"), t_text(""), t_text("note \"`sine(index, count)` for every index from 0 to `count - 1`.\""), t_text("pub fn sine_table(count: Int) -> List[Int] {"), t_text("var table: List[Int] = []"), t_text("for index in range(0, count) {"), t_text("set table += [sine(index, count)]"), t_text("}"), t_text("table"), t_text("}"), t_text(""), t_text("note \"`cosine(index, count)` for every index from 0 to `count - 1`.\""), t_text("pub fn cosine_table(count: Int) -> List[Int] {"), t_text("var table: List[Int] = []"), t_text("for index in range(0, count) {"), t_text("set table += [cosine(index, count)]"), t_text("}"), t_text("table"), t_text("}"), t_text(""), t_text("note \"\u{3c0} \u{b7} 2^28, rounded.\""), t_text("fn pi_28() -> Int = 843314857"), t_text(""), t_text("note \"sin(2\u{3c0} \u{b7} numerator / denominator). The angle is reduced to a quadrant, where a Taylor series with 28 fraction bits is far more precise than the 16 bits of the result. Every product stays below 2^59: the angle is below 2^28.7 and its square below 2^29.3.\""), t_text("fn turn_sine(numerator: Int, denominator: Int) -> Int {"), t_text("if denominator <= 0 {"), t_text("fail(\"sine and cosine need a positive count, found \\(denominator / 4)\")"), t_text("}"), t_text("let turn = (numerator % denominator + denominator) % denominator"), t_text("let quadrant = 4 * turn / denominator"), t_text("let rest = 4 * turn - quadrant * denominator"), t_text("// The angle inside the quadrant, from 0 up to \u{3c0}/2, with 28 fraction bits."), t_text("let x = pi_28() * rest / (2 * denominator)"), t_text("let value = match quadrant {"), t_text("0 => series_sine(x)"), t_text("1 => series_cosine(x)"), t_text("2 => -series_sine(x)"), t_text("_ => -series_cosine(x)"), t_text("}"), t_text("let magnitude = shift_right(abs(value) + 2048, 12)"), t_text("if value < 0 { -magnitude } else { magnitude }"), t_text("}"), t_text(""), t_text("fn series_sine(x: Int) -> Int {"), t_text("let square = shift_right(x * x, 28)"), t_text("var term = x"), t_text("var sum = x"), t_text("var k = 1"), t_text("while term != 0 {"), t_text("set term = -(term * square / shift_left(2 * k * (2 * k + 1), 28))"), t_text("set sum += term"), t_text("set k += 1"), t_text("}"), t_text("sum"), t_text("}"), t_text(""), t_text("fn series_cosine(x: Int) -> Int {"), t_text("let square = shift_right(x * x, 28)"), t_text("var term = shift_left(1, 28)"), t_text("var sum = term"), t_text("var k = 1"), t_text("while term != 0 {"), t_text("set term = -(term * square / shift_left((2 * k - 1) * (2 * k), 28))"), t_text("set sum += term"), t_text("set k += 1"), t_text("}"), t_text("sum"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/html.tes; do not edit by hand.
 fn f_runtime_text__std_html() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8256:8 in function `runtime_text__std_html`");
+    t_enter("stage1/runtime_text.tes:8334:8 in function `runtime_text__std_html`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/html: helpers for `Html` values (spec section 5.7)."), t_text("//"), t_text("// Markup is written as a text literal where `Html` is expected, and the values inserted with"), t_text("// `\\(...)` are escaped there: `http.html(200, \"<p>Hello \\(name)</p>\")`. User input therefore"), t_text("// cannot become markup (cross-site scripting) without `trusted_html`."), t_text(""), t_text("note \"The text as `Html`: `&`, `<`, `>`, `\\\"` and `'` are escaped; safe in element content and in quoted attribute values. The same as `\\\\(text)` in an `Html` literal.\""), t_text("pub fn escape(text: Text) -> Html = to_text(text)"), t_text(""), t_text("note \"The parts one after another, with `separator` between them.\""), t_text("pub fn joined(parts: List[Html], separator: Html) -> Html {"), t_text("var out: Html = \"\""), t_text("for index in range(0, length(parts)) {"), t_text("if index > 0 {"), t_text("set out += separator"), t_text("}"), t_text("set out += parts[index]"), t_text("}"), t_text("out"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/http.tes; do not edit by hand.
 fn f_runtime_text__std_http() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8284:8 in function `runtime_text__std_http`");
+    t_enter("stage1/runtime_text.tes:8362:8 in function `runtime_text__std_http`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/http: requests, responses and helpers for web applications (draft 0.13)."), t_text("//"), t_text("// A web application is a program whose entry file has, instead of `main`:"), t_text("//     fn handle(request: http.Request) -> http.Response uses ..."), t_text("// The same program runs as CGI, as an HTTP server, as a FastCGI server, or inside nginx,"), t_text("// Apache and IIS; see hosts/README.md."), t_text(""), t_text("import std/url"), t_text(""), t_text("pub type Header {"), t_text("name: Text"), t_text("value: Text"), t_text("}"), t_text(""), t_text("pub type Request {"), t_text("method: Text"), t_text("path: Text"), t_text("raw_path: Text"), t_text("query: Map[Text, Text]"), t_text("raw_query: Text"), t_text("headers: Map[Text, Text]"), t_text("body: Bytes"), t_text("remote_address: Text"), t_text("}"), t_text(""), t_text("pub type Response {"), t_text("status: Int"), t_text("headers: List[Header]"), t_text("body: Bytes"), t_text("}"), t_text(""), t_text("// ---------- reading requests ----------"), t_text(""), t_text("note \"A request header by name (case-insensitive).\""), t_text("pub fn header(request: Request, name: Text) -> Option[Text] = get(request.headers, to_lower(name))"), t_text(""), t_text("note \"The body as text; empty when it is not valid UTF-8.\""), t_text("pub fn text_body(request: Request) -> Text = value_or(from_bytes(request.body), \"\")"), t_text(""), t_text("note \"Fields of an `application/x-www-form-urlencoded` body (an HTML form).\""), t_text("pub fn form(request: Request) -> Map[Text, Text] = url.parse_query(text_body(request))"), t_text(""), t_text("pub fn cookies(request: Request) -> Map[Text, Text] {"), t_text("var result: Map[Text, Text] = [:]"), t_text("let line = header(request, \"cookie\") else return result"), t_text("for part in split(line, \";\") {"), t_text("let pair = trim(part)"), t_text("let position = index_of(pair, \"=\") else continue"), t_text("let name = slice_text(pair, 0, position)"), t_text("if not contains(result, name) {"), t_text("set result = put(result, name, slice_text(pair, position + 1, length(pair)))"), t_text("}"), t_text("}"), t_text("result"), t_text("}"), t_text(""), t_text("pub fn cookie(request: Request, name: Text) -> Option[Text] = get(cookies(request), name)"), t_text(""), t_text("note \"Matches `request.path` against a pattern such as `/items/:id`; the result maps parameter names to segments. `request.path` is already decoded, and decoding it a second time would turn `%252e%252e%252f` into `../` inside one segment, so the segments are taken as they are.\""), t_text("pub fn match_path(pattern: Text, path: Text) -> Option[Map[Text, Text]] {"), t_text("let wanted = split(pattern, \"/\")"), t_text("let actual = split(path, \"/\")"), t_text("if length(wanted) != length(actual) {"), t_text("return .None"), t_text("}"), t_text("var parameters: Map[Text, Text] = [:]"), t_text("for index in range(0, length(wanted)) {"), t_text("if starts_with(wanted[index], \":\") {"), t_text("set parameters = put(parameters, slice_text(wanted[index], 1, length(wanted[index])), actual[index])"), t_text("} else if wanted[index] != actual[index] {"), t_text("return .None"), t_text("}"), t_text("}"), t_text(".Some(parameters)"), t_text("}"), t_text(""), t_text("// ---------- building responses ----------"), t_text(""), t_text("fn security_headers() -> List[Header] = [Header { name: \"x-content-type-options\", value: \"nosniff\" }, Header { name: \"referrer-policy\", value: \"same-origin\" }]"), t_text(""), t_text("pub fn response(status: Int, content_type: Text, body: Text) -> Response {"), t_text("Response { status: status, headers: security_headers() + [Header { name: \"content-type\", value: content_type }], body: to_bytes(body) }"), t_text("}"), t_text(""), t_text("pub fn text(status: Int, body: Text) -> Response = response(status, \"text/plain; charset=utf-8\", body)"), t_text(""), t_text("note \"HTML with a restrictive Content-Security-Policy and framing forbidden. `body` is `Html`: write it as a text literal, in which inserted values are escaped.\""), t_text("pub fn html(status: Int, body: Html) -> Response {"), t_text("let base = response(status, \"text/html; charset=utf-8\", to_text(body))"), t_text("base with { headers: base.headers + [Header { name: \"content-security-policy\", value: \"default-src 'self'; frame-ancestors 'none'\" }, Header { name: \"x-frame-options\", value: \"DENY\" }] }"), t_text("}"), t_text(""), t_text("pub fn json(status: Int, body: Text) -> Response = response(status, \"application/json\", body)"), t_text(""), t_text("pub fn bytes_response(status: Int, content_type: Text, body: Bytes) -> Response {"), t_text("Response { status: status, headers: security_headers() + [Header { name: \"content-type\", value: content_type }], body: body }"), t_text("}"), t_text(""), t_text("note \"303 See Other: after a form post, the browser follows with a GET.\""), t_text("pub fn redirect(location: Text) -> Response = text(303, \"\") with { headers: security_headers() + [Header { name: \"location\", value: location }] }"), t_text(""), t_text("pub fn not_found() -> Response = text(404, \"not found\\n\")"), t_text(""), t_text("pub fn with_header(r: Response, name: Text, value: Text) -> Response {"), t_text("let lower = to_lower(name)"), t_text("var kept: List[Header] = []"), t_text("for h in r.headers {"), t_text("if h.name != lower {"), t_text("set kept += [h]"), t_text("}"), t_text("}"), t_text("r with { headers: kept + [Header { name: lower, value: value }] }"), t_text("}"), t_text(""), t_text("note \"Adds a cookie with safe defaults: HttpOnly, Secure, SameSite=Lax, path `/`. `max_age` in seconds; 0 deletes the cookie.\""), t_text("pub fn with_cookie(r: Response, name: Text, value: Text, max_age: Int) -> Response {"), t_text("r with { headers: r.headers + [Header { name: \"set-cookie\", value: \"\\(name)=\\(value); Max-Age=\\(max_age); Path=/; HttpOnly; Secure; SameSite=Lax\" }] }"), t_text("}"), t_text(""), t_text("// ---------- signed values, sessions and CSRF tokens ----------"), t_text(""), t_text("fn signature(secret: Text, value: Text) -> Text {"), t_text("replace(replace(replace(base64_encode(hmac_sha256(to_bytes(secret), to_bytes(value))), \"+\", \"-\"), \"/\", \"_\"), \"=\", \"\")"), t_text("}"), t_text(""), t_text("note \"`value.signature`: tamper-proof (not secret) text for cookies, with an HMAC-SHA-256 under `secret`.\""), t_text("pub fn sign(secret: Text, value: Text) -> Text = \"\\(value).\\(signature(secret, value))\""), t_text(""), t_text("pub fn verify(secret: Text, signed: Text) -> Option[Text] {"), t_text("let parts = split(signed, \".\")"), t_text("if length(parts) < 2 {"), t_text("return .None"), t_text("}"), t_text("let value = join(slice(parts, 0, length(parts) - 1), \".\")"), t_text("let given = parts[length(parts) - 1]"), t_text("if equal_constant_time(to_bytes(signature(secret, value)), to_bytes(given)) { .Some(value) } else { .None }"), t_text("}"), t_text(""), t_text("note \"A CSRF token bound to the session; put it in forms and check it with `check_csrf` on every state-changing request.\""), t_text("pub fn csrf_token(secret: Text, session_id: Text) -> Text = signature(secret, \"csrf:\\(session_id)\")"), t_text(""), t_text("pub fn check_csrf(secret: Text, session_id: Text, token: Text) -> Bool = equal_constant_time(to_bytes(csrf_token(secret, session_id)), to_bytes(token))"), t_text(""), t_text("// ---------- used by the compiler's host glue; not needed in applications ----------"), t_text(""), t_text("pub fn from_raw(method: Text, raw_path: Text, raw_query: Text, remote: Text, names: List[Text], values: List[Text], body: Bytes) -> Request {"), t_text("var headers: Map[Text, Text] = [:]"), t_text("for index in range(0, length(names)) {"), t_text("let name = to_lower(names[index])"), t_text("let joined = match get(headers, name) {"), t_text(".Some(earlier) => if name == \"cookie\" { \"\\(earlier); \\(values[index])\" } else { \"\\(earlier), \\(values[index])\" }"), t_text(".None => values[index]"), t_text("}"), t_text("set headers = put(headers, name, joined)"), t_text("}"), t_text("Request { method: to_upper(method), path: value_or(url.percent_decode(raw_path), raw_path), raw_path: raw_path, query: url.parse_query(raw_query), raw_query: raw_query, headers: headers, body: body, remote_address: remote }"), t_text("}"), t_text(""), t_text("pub fn status_of(r: Response) -> Int = r.status"), t_text(""), t_text("pub fn header_names_of(r: Response) -> List[Text] {"), t_text("var out: List[Text] = []"), t_text("for h in r.headers {"), t_text("set out += [h.name]"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("pub fn header_values_of(r: Response) -> List[Text] {"), t_text("var out: List[Text] = []"), t_text("for h in r.headers {"), t_text("set out += [h.value]"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("pub fn body_of(r: Response) -> Bytes = r.body"), t_text(""), t_text("note \"Builds a request for tests of `handle`: `http.request(\\\"GET\\\", \\\"/items?id=4\\\", \\\"\\\")`.\""), t_text("pub fn request(method: Text, target: Text, body: Text) -> Request {"), t_text("let position = index_of(target, \"?\")"), t_text("let raw_path = match position {"), t_text(".Some(p) => slice_text(target, 0, p)"), t_text(".None => target"), t_text("}"), t_text("let raw_query = match position {"), t_text(".Some(p) => slice_text(target, p + 1, length(target))"), t_text(".None => \"\""), t_text("}"), t_text("from_raw(method, raw_path, raw_query, \"127.0.0.1\", [], [], to_bytes(body))"), t_text("}"), t_text(""), t_text("pub fn response_text(r: Response) -> Text = value_or(from_bytes(r.body), \"\")"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/json.tes; do not edit by hand.
 fn f_runtime_text__std_json() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8485:8 in function `runtime_text__std_json`");
+    t_enter("stage1/runtime_text.tes:8563:8 in function `runtime_text__std_json`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/json: JSON values, parsing and encoding (RFC 8259)."), t_text("// Numbers are `Decimal` (9 decimal places); more precise numbers are rounded half away from zero."), t_text(""), t_text("pub enum Json {"), t_text("Null"), t_text("Bool(value: Bool)"), t_text("Number(value: Decimal)"), t_text("String(value: Text)"), t_text("Array(items: List[Json])"), t_text("Object(fields: Map[Text, Json])"), t_text("}"), t_text(""), t_text("// ---------- reading values ----------"), t_text(""), t_text("pub fn field(json: Json, name: Text) -> Option[Json] {"), t_text("match json {"), t_text(".Object(fields) => get(fields, name)"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("pub fn as_text(json: Json) -> Option[Text] {"), t_text("match json {"), t_text(".String(value) => .Some(value)"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("pub fn as_bool(json: Json) -> Option[Bool] {"), t_text("match json {"), t_text(".Bool(value) => .Some(value)"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("pub fn as_decimal(json: Json) -> Option[Decimal] {"), t_text("match json {"), t_text(".Number(value) => .Some(value)"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("note \"Only whole numbers; `1.5` gives `.None`.\""), t_text("pub fn as_int(json: Json) -> Option[Int] {"), t_text("match json {"), t_text(".Number(value) => if decimal(to_int(value)) == value { .Some(to_int(value)) } else { .None }"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The items of an array; an empty list for anything else.\""), t_text("pub fn as_list(json: Json) -> List[Json] {"), t_text("match json {"), t_text(".Array(items) => items"), t_text("_ => []"), t_text("}"), t_text("}"), t_text(""), t_text("pub fn text_field(json: Json, name: Text) -> Option[Text] {"), t_text("let value = field(json, name) else return .None"), t_text("as_text(value)"), t_text("}"), t_text(""), t_text("pub fn int_field(json: Json, name: Text) -> Option[Int] {"), t_text("let value = field(json, name) else return .None"), t_text("as_int(value)"), t_text("}"), t_text(""), t_text("pub fn from_int(value: Int) -> Json = .Number(decimal(value))"), t_text(""), t_text("// ---------- encoding ----------"), t_text(""), t_text("fn hex4(code: Int) -> Text {"), t_text("let digits = split(\"0123456789abcdef\", \"\")"), t_text("\"\\(digits[code / 4096 % 16])\\(digits[code / 256 % 16])\\(digits[code / 16 % 16])\\(digits[code % 16])\""), t_text("}"), t_text(""), t_text("pub fn quote(text: Text) -> Text {"), t_text("var out = \"\\\"\""), t_text("for code in code_points(text) {"), t_text("set out += if code == 34 { \"\\\\\\\"\" } else if code == 92 { \"\\\\\\\\\" } else if code == 10 { \"\\\\n\" } else if code == 13 { \"\\\\r\" } else if code == 9 { \"\\\\t\" } else if code < 32 { \"\\\\u\\(hex4(code))\" } else { from_code_point(code) }"), t_text("}"), t_text("out + \"\\\"\""), t_text("}"), t_text(""), t_text("note \"Compact JSON; object keys in sorted order, so the output is deterministic.\""), t_text("pub fn encode(json: Json) -> Text {"), t_text("match json {"), t_text(".Null => \"null\""), t_text(".Bool(value) => if value { \"true\" } else { \"false\" }"), t_text(".Number(value) => to_text(value)"), t_text(".String(value) => quote(value)"), t_text(".Array(items) => {"), t_text("var parts: List[Text] = []"), t_text("for item in items {"), t_text("set parts += [encode(item)]"), t_text("}"), t_text("\"[\\(join(parts, \",\"))]\""), t_text("}"), t_text(".Object(fields) => {"), t_text("var parts: List[Text] = []"), t_text("for key in keys(fields) {"), t_text("let value = get(fields, key) else continue"), t_text("set parts += [\"\\(quote(key)):\\(encode(value))\"]"), t_text("}"), t_text("\"{\\(join(parts, \",\"))}\""), t_text("}"), t_text("}"), t_text("}"), t_text(""), t_text("// ---------- parsing ----------"), t_text(""), t_text("type Parsed {"), t_text("value: Json"), t_text("next: Int"), t_text("}"), t_text(""), t_text("type Reader {"), t_text("codes: List[Int]"), t_text("}"), t_text(""), t_text("fn skip_space(r: Reader, start: Int) -> Int {"), t_text("var index = start"), t_text("while index < length(r.codes) and (r.codes[index] == 32 or r.codes[index] == 9 or r.codes[index] == 10 or r.codes[index] == 13) {"), t_text("set index += 1"), t_text("}"), t_text("index"), t_text("}"), t_text(""), t_text("fn at(r: Reader, index: Int) -> Int = if index < length(r.codes) { r.codes[index] } else { -1 }"), t_text(""), t_text("fn expect_word(r: Reader, index: Int, word: Text, value: Json) -> Result[Parsed, Text] {"), t_text("let wanted = code_points(word)"), t_text("for offset in range(0, length(wanted)) {"), t_text("if at(r, index + offset) != wanted[offset] {"), t_text("return .Error(\"invalid value at position \\(index)\")"), t_text("}"), t_text("}"), t_text(".Ok(Parsed { value: value, next: index + length(wanted) })"), t_text("}"), t_text(""), t_text("fn hex_digit(code: Int) -> Int {"), t_text("if code >= 48 and code <= 57 {"), t_text("return code - 48"), t_text("}"), t_text("if code >= 65 and code <= 70 {"), t_text("return code - 55"), t_text("}"), t_text("if code >= 97 and code <= 102 {"), t_text("return code - 87"), t_text("}"), t_text("-1"), t_text("}"), t_text(""), t_text("fn read_hex4(r: Reader, index: Int) -> Int {"), t_text("var value = 0"), t_text("for offset in range(0, 4) {"), t_text("let digit = hex_digit(at(r, index + offset))"), t_text("if digit < 0 {"), t_text("return -1"), t_text("}"), t_text("set value = value * 16 + digit"), t_text("}"), t_text("value"), t_text("}"), t_text(""), t_text("type ParsedText {"), t_text("text: Text"), t_text("next: Int"), t_text("}"), t_text(""), t_text("fn parse_string(r: Reader, start: Int) -> Result[ParsedText, Text] {"), t_text("var index = start + 1"), t_text("var out: List[Int] = []"), t_text("while true {"), t_text("let code = at(r, index)"), t_text("if code == -1 {"), t_text("return .Error(\"unterminated string starting at position \\(start)\")"), t_text("}"), t_text("if code == 34 {"), t_text("return .Ok(ParsedText { text: from_code_points(out), next: index + 1 })"), t_text("}"), t_text("if code < 32 {"), t_text("return .Error(\"control character in string at position \\(index)\")"), t_text("}"), t_text("if code != 92 {"), t_text("set out += [code]"), t_text("set index += 1"), t_text("continue"), t_text("}"), t_text("let escaped = at(r, index + 1)"), t_text("if escaped == 117 {"), t_text("var value = read_hex4(r, index + 2)"), t_text("if value < 0 {"), t_text("return .Error(\"invalid \\\\u escape at position \\(index)\")"), t_text("}"), t_text("set index += 6"), t_text("if value >= 55296 and value <= 56319 {"), t_text("let low = if at(r, index) == 92 and at(r, index + 1) == 117 { read_hex4(r, index + 2) } else { -1 }"), t_text("if low < 56320 or low > 57343 {"), t_text("return .Error(\"unpaired surrogate at position \\(index)\")"), t_text("}"), t_text("set value = 65536 + (value - 55296) * 1024 + (low - 56320)"), t_text("set index += 6"), t_text("} else if value >= 56320 and value <= 57343 {"), t_text("return .Error(\"unpaired surrogate at position \\(index)\")"), t_text("}"), t_text("set out += [value]"), t_text("continue"), t_text("}"), t_text("let replacement = match escaped {"), t_text("34 => 34"), t_text("92 => 92"), t_text("47 => 47"), t_text("98 => 8"), t_text("102 => 12"), t_text("110 => 10"), t_text("114 => 13"), t_text("116 => 9"), t_text("_ => -1"), t_text("}"), t_text("if replacement < 0 {"), t_text("return .Error(\"invalid escape at position \\(index)\")"), t_text("}"), t_text("set out += [replacement]"), t_text("set index += 2"), t_text("}"), t_text(".Error(\"unreachable\")"), t_text("}"), t_text(""), t_text("fn is_digit(code: Int) -> Bool = code >= 48 and code <= 57"), t_text(""), t_text("note \"Builds the `Decimal` from the digits and exponent, rounding beyond 9 decimal places.\""), t_text("fn number_value(negative: Bool, digits: List[Int], point: Int, exponent: Int) -> Option[Decimal] {"), t_text("// `digits` with the decimal point after `point` digits, times 10^exponent."), t_text("let shift = point + exponent"), t_text("var whole: List[Int] = []"), t_text("var fraction: List[Int] = []"), t_text("for index in range(0, length(digits)) {"), t_text("if index < shift {"), t_text("set whole += [digits[index]]"), t_text("} else {"), t_text("set fraction += [digits[index]]"), t_text("}"), t_text("}"), t_text("if shift < 0 {"), t_text("set fraction = concat(split_zeros(0 - shift), fraction)"), t_text("}"), t_text("var whole_text = from_code_points(whole)"), t_text("if whole_text == \"\" {"), t_text("set whole_text = \"0\""), t_text("}"), t_text("var missing = shift - length(digits)"), t_text("while missing > 0 {"), t_text("set whole_text += \"0\""), t_text("set missing -= 1"), t_text("}"), t_text("let kept = if length(fraction) > 9 { slice(fraction, 0, 9) } else { fraction }"), t_text("let text = if length(kept) == 0 { whole_text } else { \"\\(whole_text).\\(from_code_points(kept))\" }"), t_text("var value = parse_decimal(text) else return .None"), t_text("if length(fraction) > 9 and fraction[9] >= 53 {"), t_text("let smallest = parse_decimal(\"0.000000001\") else return .None"), t_text("set value += smallest"), t_text("}"), t_text(".Some(if negative { -value } else { value })"), t_text("}"), t_text(""), t_text("fn split_zeros(count: Int) -> List[Int] {"), t_text("var out: List[Int] = []"), t_text("for _ in range(0, count) {"), t_text("set out += [48]"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("fn parse_number(r: Reader, start: Int) -> Result[Parsed, Text] {"), t_text("var index = start"), t_text("let negative = at(r, index) == 45"), t_text("if negative {"), t_text("set index += 1"), t_text("}"), t_text("var digits: List[Int] = []"), t_text("if not is_digit(at(r, index)) {"), t_text("return .Error(\"invalid number at position \\(start)\")"), t_text("}"), t_text("if at(r, index) == 48 and is_digit(at(r, index + 1)) {"), t_text("return .Error(\"leading zero in number at position \\(start)\")"), t_text("}"), t_text("while is_digit(at(r, index)) {"), t_text("set digits += [at(r, index)]"), t_text("set index += 1"), t_text("}"), t_text("let point = length(digits)"), t_text("if at(r, index) == 46 {"), t_text("set index += 1"), t_text("if not is_digit(at(r, index)) {"), t_text("return .Error(\"invalid number at position \\(start)\")"), t_text("}"), t_text("while is_digit(at(r, index)) {"), t_text("set digits += [at(r, index)]"), t_text("set index += 1"), t_text("}"), t_text("}"), t_text("var exponent = 0"), t_text("if at(r, index) == 101 or at(r, index) == 69 {"), t_text("set index += 1"), t_text("var exponent_negative = false"), t_text("if at(r, index) == 43 or at(r, index) == 45 {"), t_text("set exponent_negative = at(r, index) == 45"), t_text("set index += 1"), t_text("}"), t_text("if not is_digit(at(r, index)) {"), t_text("return .Error(\"invalid exponent at position \\(start)\")"), t_text("}"), t_text("while is_digit(at(r, index)) {"), t_text("if exponent > 1000 {"), t_text("return .Error(\"number out of range at position \\(start)\")"), t_text("}"), t_text("set exponent = exponent * 10 + (at(r, index) - 48)"), t_text("set index += 1"), t_text("}"), t_text("if exponent_negative {"), t_text("set exponent = 0 - exponent"), t_text("}"), t_text("}"), t_text("let value = number_value(negative, digits, point, exponent) else return .Error(\"number out of range at position \\(start)\")"), t_text(".Ok(Parsed { value: .Number(value), next: index })"), t_text("}"), t_text(""), t_text("fn parse_value(r: Reader, start: Int, depth: Int) -> Result[Parsed, Text] {"), t_text("if depth > 500 {"), t_text("return .Error(\"nesting too deep at position \\(start)\")"), t_text("}"), t_text("let index = skip_space(r, start)"), t_text("let code = at(r, index)"), t_text("if code == 123 {"), t_text("return parse_object(r, index, depth)"), t_text("}"), t_text("if code == 91 {"), t_text("return parse_array(r, index, depth)"), t_text("}"), t_text("if code == 34 {"), t_text("let s = try parse_string(r, index)"), t_text("return .Ok(Parsed { value: .String(s.text), next: s.next })"), t_text("}"), t_text("if code == 116 {"), t_text("return expect_word(r, index, \"true\", .Bool(true))"), t_text("}"), t_text("if code == 102 {"), t_text("return expect_word(r, index, \"false\", .Bool(false))"), t_text("}"), t_text("if code == 110 {"), t_text("return expect_word(r, index, \"null\", .Null)"), t_text("}"), t_text("if code == 45 or is_digit(code) {"), t_text("return parse_number(r, index)"), t_text("}"), t_text("if code == -1 {"), t_text("return .Error(\"unexpected end of input\")"), t_text("}"), t_text(".Error(\"unexpected character at position \\(index)\")"), t_text("}"), t_text(""), t_text("fn parse_array(r: Reader, start: Int, depth: Int) -> Result[Parsed, Text] {"), t_text("var items: List[Json] = []"), t_text("var index = skip_space(r, start + 1)"), t_text("if at(r, index) == 93 {"), t_text("return .Ok(Parsed { value: .Array(items), next: index + 1 })"), t_text("}"), t_text("while true {"), t_text("let item = try parse_value(r, index, depth + 1)"), t_text("set items += [item.value]"), t_text("set index = skip_space(r, item.next)"), t_text("if at(r, index) == 44 {"), t_text("set index += 1"), t_text("} else if at(r, index) == 93 {"), t_text("return .Ok(Parsed { value: .Array(items), next: index + 1 })"), t_text("} else {"), t_text("return .Error(\"expected `,` or `]` at position \\(index)\")"), t_text("}"), t_text("}"), t_text(".Error(\"unreachable\")"), t_text("}"), t_text(""), t_text("fn parse_object(r: Reader, start: Int, depth: Int) -> Result[Parsed, Text] {"), t_text("var fields: Map[Text, Json] = [:]"), t_text("var index = skip_space(r, start + 1)"), t_text("if at(r, index) == 125 {"), t_text("return .Ok(Parsed { value: .Object(fields), next: index + 1 })"), t_text("}"), t_text("while true {"), t_text("if at(r, index) != 34 {"), t_text("return .Error(\"expected a string key at position \\(index)\")"), t_text("}"), t_text("let key = try parse_string(r, index)"), t_text("set index = skip_space(r, key.next)"), t_text("if at(r, index) != 58 {"), t_text("return .Error(\"expected `:` at position \\(index)\")"), t_text("}"), t_text("let value = try parse_value(r, index + 1, depth + 1)"), t_text("set fields = put(fields, key.text, value.value)"), t_text("set index = skip_space(r, value.next)"), t_text("if at(r, index) == 44 {"), t_text("set index = skip_space(r, index + 1)"), t_text("} else if at(r, index) == 125 {"), t_text("return .Ok(Parsed { value: .Object(fields), next: index + 1 })"), t_text("} else {"), t_text("return .Error(\"expected `,` or `}` at position \\(index)\")"), t_text("}"), t_text("}"), t_text(".Error(\"unreachable\")"), t_text("}"), t_text(""), t_text("note \"Parses one JSON value; positions in error messages count characters from 0.\""), t_text("pub fn parse(text: Text) -> Result[Json, Text] {"), t_text("let r = Reader { codes: code_points(text) }"), t_text("let parsed = try parse_value(r, 0, 0)"), t_text("let rest = skip_space(r, parsed.next)"), t_text("if rest != length(r.codes) {"), t_text("return .Error(\"unexpected text after the value at position \\(rest)\")"), t_text("}"), t_text(".Ok(parsed.value)"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/keys.tes; do not edit by hand.
 fn f_runtime_text__std_keys() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8916:8 in function `runtime_text__std_keys`");
+    t_enter("stage1/runtime_text.tes:8994:8 in function `runtime_text__std_keys`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/keys: which keys are held down, from the `Key` and `KeyUp` window events, and what was"), t_text("// typed recently (for shortcuts and codes). Key names are compared in lower case, so Shift does"), t_text("// not matter. Effects: none."), t_text(""), t_text("pub type Keys {"), t_text("held: List[Text]"), t_text("typed: Text"), t_text("}"), t_text(""), t_text("pub fn none() -> Keys = Keys { held: [], typed: \"\" }"), t_text(""), t_text("note \"The keys after a window event: `Key` holds a key down and adds a one-character key to the typed text (the last 32 characters are kept), `KeyUp` lets go. Other events change nothing.\""), t_text("pub fn update(keys: Keys, event: WindowEvent) -> Keys {"), t_text("match event {"), t_text(".Key(name) => {"), t_text("let lower = to_lower(name)"), t_text("let held = if contains(keys.held, lower) { keys.held } else { keys.held + [lower] }"), t_text("var typed = keys.typed"), t_text("if length(name) == 1 {"), t_text("set typed += lower"), t_text("if length(typed) > 32 {"), t_text("set typed = slice_text(typed, length(typed) - 32, length(typed))"), t_text("}"), t_text("}"), t_text("keys with { held: held, typed: typed }"), t_text("}"), t_text(".KeyUp(name) => keys with { held: filter_out(keys.held, to_lower(name)) }"), t_text("_ => keys"), t_text("}"), t_text("}"), t_text(""), t_text("fn filter_out(names: List[Text], name: Text) -> List[Text] {"), t_text("var out: List[Text] = []"), t_text("for n in names {"), t_text("if n != name {"), t_text("set out += [n]"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("pub fn held(keys: Keys, name: Text) -> Bool = contains(keys.held, to_lower(name))"), t_text(""), t_text("note \"Whether any of the named keys is held.\""), t_text("pub fn any_held(keys: Keys, names: List[Text]) -> Bool {"), t_text("for name in names {"), t_text("if held(keys, name) {"), t_text("return true"), t_text("}"), t_text("}"), t_text("false"), t_text("}"), t_text(""), t_text("note \"Whether the typed text ends with `word` (lower case); use `forget_typed` after acting on it.\""), t_text("pub fn typed(keys: Keys, word: Text) -> Bool = ends_with(keys.typed, to_lower(word))"), t_text(""), t_text("pub fn forget_typed(keys: Keys) -> Keys = keys with { typed: \"\" }"), t_text(""), t_text("note \"Lets go of every key, for example when a menu opens.\""), t_text("pub fn release_all(keys: Keys) -> Keys = keys with { held: [] }"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/logging.tes; do not edit by hand.
 fn f_runtime_text__std_logging() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:8984:8 in function `runtime_text__std_logging`");
+    t_enter("stage1/runtime_text.tes:9062:8 in function `runtime_text__std_logging`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/logging: levels, context fields and structured log lines (draft 0.23)."), t_text("//"), t_text("// There are no global variables, so a `Logger` is a value: make one at the start"), t_text("// (usually from the configuration), add context fields such as a request id, and"), t_text("// pass it to the functions that log. Lines go to the `log` built-in, which writes"), t_text("// standard error and, in a web host, the server's error log."), t_text("//"), t_text("//     import std/logging"), t_text("//     let logger = logging.with_field(logging.new(.Info), \"request\", request_id)"), t_text("//     logging.info(logger, \"user logged in\", [\"user\": name])"), t_text("//     // [info] user logged in request=7f3a user=alice"), t_text("//"), t_text("// Every value is escaped, so a newline in user input can never start a forged line."), t_text(""), t_text("import std/json"), t_text(""), t_text("pub enum Level {"), t_text("Debug"), t_text("Info"), t_text("Warning"), t_text("Error"), t_text("}"), t_text(""), t_text("pub enum Format {"), t_text("Text"), t_text("Json"), t_text("}"), t_text(""), t_text("pub type Field {"), t_text("key: Text"), t_text("value: Text"), t_text("}"), t_text(""), t_text("pub type Logger {"), t_text("level: Level"), t_text("format: Format"), t_text("fields: List[Field]"), t_text("}"), t_text(""), t_text("note \"A logger that writes lines of `level` and above in the text format, without context fields. Change the format with `logger with { format: .Json }`.\""), t_text("pub fn new(level: Level) -> Logger = Logger { level: level, format: .Text, fields: [] }"), t_text(""), t_text("note \"A copy of `logger` that adds `key=value` to every line, after the message and before the fields of the call. Context fields keep the order in which they were added.\""), t_text("pub fn with_field(logger: Logger, key: Text, value: Text) -> Logger = logger with { fields: logger.fields + [Field { key: key, value: value }] }"), t_text(""), t_text("note \"A copy of `logger` that writes lines of `level` and above.\""), t_text("pub fn with_level(logger: Logger, level: Level) -> Logger = logger with { level: level }"), t_text(""), t_text("note \"The level for a name such as `\\\"info\\\"` from a configuration file or environment variable: `debug`, `info`, `warning` (also `warn`) or `error`, in any case.\""), t_text("pub fn parse_level(text: Text) -> Option[Level] {"), t_text("match to_lower(trim(text)) {"), t_text("\"debug\" => .Some(.Debug)"), t_text("\"info\" => .Some(.Info)"), t_text("\"warning\" => .Some(.Warning)"), t_text("\"warn\" => .Some(.Warning)"), t_text("\"error\" => .Some(.Error)"), t_text("_ => .None"), t_text("}"), t_text("}"), t_text(""), t_text("note \"The lowercase name of a level, as passed to the `log` built-in.\""), t_text("pub fn level_name(level: Level) -> Text {"), t_text("match level {"), t_text(".Debug => \"debug\""), t_text(".Info => \"info\""), t_text(".Warning => \"warning\""), t_text(".Error => \"error\""), t_text("}"), t_text("}"), t_text(""), t_text("fn rank(level: Level) -> Int {"), t_text("match level {"), t_text(".Debug => 0"), t_text(".Info => 1"), t_text(".Warning => 2"), t_text(".Error => 3"), t_text("}"), t_text("}"), t_text(""), t_text("note \"Whether `logger` writes lines of `level`. Check it before building an expensive message.\""), t_text("pub fn enabled(logger: Logger, level: Level) -> Bool = rank(level) >= rank(logger.level)"), t_text(""), t_text("note \"The line `logger` writes for a message, without the level prefix the `log` built-in adds, whether or not the level is enabled. Use it to write log lines somewhere else, such as a file.\""), t_text("pub fn render(logger: Logger, level: Level, message: Text, fields: Map[Text, Text]) -> Text {"), t_text("var all = logger.fields"), t_text("for key in keys(fields) {"), t_text("set all += [Field { key: key, value: value_or(get(fields, key), \"\") }]"), t_text("}"), t_text("match logger.format {"), t_text(".Text => render_text(message, all)"), t_text(".Json => render_json(level, message, all)"), t_text("}"), t_text("}"), t_text(""), t_text("fn render_text(message: Text, fields: List[Field]) -> Text {"), t_text("var out = escape_controls(message)"), t_text("for field in fields {"), t_text("set out += \" \\(field_key(field.key))=\\(field_value(field.value))\""), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("fn render_json(level: Level, message: Text, fields: List[Field]) -> Text {"), t_text("var out = \"{\\\"level\\\":\\\"\\(level_name(level))\\\",\\\"message\\\":\\(json.quote(message))\""), t_text("for field in fields {"), t_text("set out += \",\\(json.quote(field.key)):\\(json.quote(field.value))\""), t_text("}"), t_text("out + \"}\""), t_text("}"), t_text(""), t_text("note \"A key is written as it is when it consists of letters, digits, `_`, `-` and `.`; anything else becomes `_`, so a key can never break the line apart.\""), t_text("fn field_key(key: Text) -> Text {"), t_text("if key == \"\" {"), t_text("return \"_\""), t_text("}"), t_text("var out = \"\""), t_text("for code in code_points(key) {"), t_text("set out += if is_key_code(code) { from_code_point(code) } else { \"_\" }"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("fn is_key_code(code: Int) -> Bool {"), t_text("if code >= 97 and code <= 122 {"), t_text("return true"), t_text("}"), t_text("if code >= 65 and code <= 90 {"), t_text("return true"), t_text("}"), t_text("if code >= 48 and code <= 57 {"), t_text("return true"), t_text("}"), t_text("code == 95 or code == 45 or code == 46"), t_text("}"), t_text(""), t_text("note \"A value is quoted, as a JSON string, when it is empty or contains a space, `=`, `\\\"` or a control character; otherwise it is written as it is.\""), t_text("fn field_value(value: Text) -> Text {"), t_text("if value == \"\" {"), t_text("return \"\\\"\\\"\""), t_text("}"), t_text("for code in code_points(value) {"), t_text("if code <= 32 or code == 61 or code == 34 or code == 127 {"), t_text("return json.quote(value)"), t_text("}"), t_text("}"), t_text("value"), t_text("}"), t_text(""), t_text("fn escape_controls(text: Text) -> Text {"), t_text("var out = \"\""), t_text("for code in code_points(text) {"), t_text("set out += if code == 10 { \"\\\\n\" } else if code == 13 { \"\\\\r\" } else if code == 9 { \"\\\\t\" } else if code < 32 or code == 127 { \"\\\\u\\(pad_left(hex_digits(code), 4, \"0\"))\" } else { from_code_point(code) }"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("fn hex_digits(value: Int) -> Text {"), t_text("let digits = split(\"0123456789abcdef\", \"\")"), t_text("if value < 16 {"), t_text("return digits[value]"), t_text("}"), t_text("hex_digits(value / 16) + digits[value % 16]"), t_text("}"), t_text(""), t_text("note \"Writes `message` with the logger's context fields and `fields` (in key order) at `level`, if the logger writes that level.\""), t_text("pub fn write(logger: Logger, level: Level, message: Text, fields: Map[Text, Text]) -> Unit uses log {"), t_text("if enabled(logger, level) {"), t_text("log(level_name(level), render(logger, level, message, fields))"), t_text("}"), t_text("}"), t_text(""), t_text("note \"`write` at level `.Debug`.\""), t_text("pub fn debug(logger: Logger, message: Text, fields: Map[Text, Text]) -> Unit uses log = write(logger, .Debug, message, fields)"), t_text(""), t_text("note \"`write` at level `.Info`.\""), t_text("pub fn info(logger: Logger, message: Text, fields: Map[Text, Text]) -> Unit uses log = write(logger, .Info, message, fields)"), t_text(""), t_text("note \"`write` at level `.Warning`.\""), t_text("pub fn warning(logger: Logger, message: Text, fields: Map[Text, Text]) -> Unit uses log = write(logger, .Warning, message, fields)"), t_text(""), t_text("note \"`write` at level `.Error`.\""), t_text("pub fn error(logger: Logger, message: Text, fields: Map[Text, Text]) -> Unit uses log = write(logger, .Error, message, fields)"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/math.tes; do not edit by hand.
 fn f_runtime_text__std_math() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9174:8 in function `runtime_text__std_math`");
+    t_enter("stage1/runtime_text.tes:9252:8 in function `runtime_text__std_math`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/math: small integer helpers. Effects: none."), t_text(""), t_text("pub fn min(a: Int, b: Int) -> Int = if a < b { a } else { b }"), t_text(""), t_text("pub fn max(a: Int, b: Int) -> Int = if a > b { a } else { b }"), t_text(""), t_text("note \"`value` limited to `low` to `high`. Stops with R010 if `low > high`.\""), t_text("pub fn clamp(value: Int, low: Int, high: Int) -> Int {"), t_text("if low > high {"), t_text("fail(\"clamp: low \\(low) is greater than high \\(high)\")"), t_text("}"), t_text("min(max(value, low), high)"), t_text("}"), t_text(""), t_text("note \"The absolute value. The smallest `Int` has no positive counterpart: R002.\""), t_text("pub fn abs(value: Int) -> Int = if value < 0 { -value } else { value }"), t_text(""), t_text("note \"The integer square root: the largest `r` with `r * r <= value`, exact for every `Int` (digit by digit, no overflow). Stops with R010 for a negative value.\""), t_text("pub fn isqrt(value: Int) -> Int {"), t_text("if value < 0 {"), t_text("fail(\"isqrt of the negative number \\(value)\")"), t_text("}"), t_text("var rest = value"), t_text("var root = 0"), t_text("var bit = shift_left(1, 62)"), t_text("while bit > rest {"), t_text("set bit = shift_right(bit, 2)"), t_text("}"), t_text("while bit != 0 {"), t_text("if rest >= root + bit {"), t_text("set rest -= root + bit"), t_text("set root = shift_right(root, 1) + bit"), t_text("} else {"), t_text("set root = shift_right(root, 1)"), t_text("}"), t_text("set bit = shift_right(bit, 2)"), t_text("}"), t_text("root"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/palette.tes; do not edit by hand.
 fn f_runtime_text__std_palette() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9221:8 in function `runtime_text__std_palette`");
+    t_enter("stage1/runtime_text.tes:9299:8 in function `runtime_text__std_palette`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/palette: 256-color RGB palettes stored as 768 bytes, three per color (red, green, blue),"), t_text("// as in DOOM's PLAYPAL lump, PCX files and GIF color tables. Colors are packed like the built-in"), t_text("// `rgb(red, green, blue)`, so they can be drawn with the `ui` functions too."), t_text("// Effects: none."), t_text(""), t_text("note \"The 256 colors of the palette that starts at `at`. R001 if fewer than 768 bytes follow.\""), t_text("pub fn read(data: Bytes, at: Int) -> List[Int] {"), t_text("var colors: List[Int] = []"), t_text("for index in range(0, 256) {"), t_text("let base = at + index * 3"), t_text("set colors += [rgb(data[base], data[base + 1], data[base + 2])]"), t_text("}"), t_text("colors"), t_text("}"), t_text(""), t_text("pub fn red(color: Int) -> Int = bit_and(shift_right(color, 16), 255)"), t_text(""), t_text("pub fn green(color: Int) -> Int = bit_and(shift_right(color, 8), 255)"), t_text(""), t_text("pub fn blue(color: Int) -> Int = bit_and(color, 255)"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/plane.tes; do not edit by hand.
 fn f_runtime_text__std_plane() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9249:8 in function `runtime_text__std_plane`");
+    t_enter("stage1/runtime_text.tes:9327:8 in function `runtime_text__std_plane`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/plane: 2D geometry in 16.16 fixed point (std/fixed) for games and simulations: where a ray"), t_text("// meets a segment, whether segments cross, whether a circle touches a segment, and the nearest"), t_text("// of a set of directions. Points are fixed values; segment end points are whole units (so the"), t_text("// products stay below 2^51). Effects: none."), t_text(""), t_text("import std/fixed"), t_text("import std/math"), t_text(""), t_text("note \"Where a ray meets a segment: `distance` is the ray parameter (fixed; with a ray direction of length 1.0 it is the distance), `along` the position on the segment from 0 to 65536 (0.0 to 1.0). `hit` is false when they do not meet in front of the ray.\""), t_text("pub type Hit {"), t_text("hit: Bool"), t_text("distance: Int"), t_text("along: Int"), t_text("}"), t_text(""), t_text("note \"Exact quotient of a by b as a fixed value, without overflowing a * 65536: magnitudes up to 2^50 for `a` and 2^47 for `b` are safe.\""), t_text("pub fn ratio(a: Int, b: Int) -> Int {"), t_text("let whole = a / b"), t_text("let rest = a - whole * b"), t_text("whole * fixed.one() + rest * fixed.one() / b"), t_text("}"), t_text(""), t_text("note \"The ray from (px, py) along (dx, dy), all fixed, against the segment (ax, ay)-(bx, by) in whole units. Hits farther than 65536 times the ray direction are ignored.\""), t_text("pub fn intersect(px: Int, py: Int, dx: Int, dy: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Hit {"), t_text("let none = Hit { hit: false, distance: 0, along: 0 }"), t_text("let lx = bx - ax"), t_text("let ly = by - ay"), t_text("let den = dx * ly - dy * lx"), t_text("if den == 0 {"), t_text("return none"), t_text("}"), t_text("let ex = fixed.from_int(ax) - px"), t_text("let ey = fixed.from_int(ay) - py"), t_text("let t_num = ex * ly - ey * lx"), t_text("let u_num = fixed.mul(ex, dy) - fixed.mul(ey, dx)"), t_text("if den > 0 {"), t_text("if t_num <= 0 or u_num < 0 or u_num > den {"), t_text("return none"), t_text("}"), t_text("} else if t_num >= 0 or u_num > 0 or u_num < den {"), t_text("return none"), t_text("}"), t_text("if t_num / den > 65536 {"), t_text("return none"), t_text("}"), t_text("Hit { hit: true, distance: ratio(t_num, den), along: ratio(u_num, den) }"), t_text("}"), t_text(""), t_text("note \"Which side of the line a-b the point p is on (all fixed): 1 left, -1 right, 0 on it. Computed with 8 fraction bits so it cannot overflow.\""), t_text("pub fn orient(ax: Int, ay: Int, bx: Int, by: Int, px: Int, py: Int) -> Int {"), t_text("let cross = shift_right(bx - ax, 8) * shift_right(py - ay, 8) - shift_right(by - ay, 8) * shift_right(px - ax, 8)"), t_text("if cross > 0 { 1 } else if cross < 0 { -1 } else { 0 }"), t_text("}"), t_text(""), t_text("note \"Whether segment p-q properly crosses segment a-b (all fixed).\""), t_text("pub fn crosses(px: Int, py: Int, qx: Int, qy: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Bool {"), t_text("orient(px, py, qx, qy, ax, ay) * orient(px, py, qx, qy, bx, by) < 0 and orient(ax, ay, bx, by, px, py) * orient(ax, ay, bx, by, qx, qy) < 0"), t_text("}"), t_text(""), t_text("note \"Whether a circle of `radius` units at (x, y) (fixed) touches the segment (ax, ay)-(bx, by) in whole units. Distances are compared with 8 fraction bits, so squares stay below 2^52.\""), t_text("pub fn circle_touches(x: Int, y: Int, radius: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Bool {"), t_text("let r = fixed.from_int(radius)"), t_text("if x + r <= fixed.from_int(math.min(ax, bx)) or x - r >= fixed.from_int(math.max(ax, bx)) or y + r <= fixed.from_int(math.min(ay, by)) or y - r >= fixed.from_int(math.max(ay, by)) {"), t_text("return false"), t_text("}"), t_text("let lx = bx - ax"), t_text("let ly = by - ay"), t_text("let ex = x - fixed.from_int(ax)"), t_text("let ey = y - fixed.from_int(ay)"), t_text("let length_squared = lx * lx + ly * ly"), t_text("let t = if length_squared == 0 { 0 } else { math.clamp((ex * lx + ey * ly) / length_squared, 0, fixed.one()) }"), t_text("let nx = shift_right(ex - lx * t, 8)"), t_text("let ny = shift_right(ey - ly * t, 8)"), t_text("let limit = shift_right(r, 8)"), t_text("nx * nx + ny * ny < limit * limit"), t_text("}"), t_text(""), t_text("note \"The index of the direction, among `count` evenly spaced ones from tables of cosines and sines (as made by std/fixed `cosine_table` and `sine_table`), that points most nearly along (dx, dy) (fixed). The result is an index into the tables.\""), t_text("pub fn direction(dx: Int, dy: Int, cosines: List[Int], sines: List[Int], count: Int) -> Int {"), t_text("let x = shift_right(dx, 8)"), t_text("let y = shift_right(dy, 8)"), t_text("let step = length(cosines) / count"), t_text("var best = 0"), t_text("var best_dot = 0"), t_text("for k in range(0, count) {"), t_text("let a = k * step"), t_text("let dot = x * shift_right(cosines[a], 8) + y * shift_right(sines[a], 8)"), t_text("if k == 0 or dot > best_dot {"), t_text("set best = a"), t_text("set best_dot = dot"), t_text("}"), t_text("}"), t_text("best"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/ppm.tes; do not edit by hand.
 fn f_runtime_text__std_ppm() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9351:8 in function `runtime_text__std_ppm`");
+    t_enter("stage1/runtime_text.tes:9429:8 in function `runtime_text__std_ppm`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/ppm: binary PPM (P6) images, the simplest format every image viewer opens."), t_text("// Effects: none; write the result with `write_bytes`."), t_text(""), t_text("note \"An image of `width` x `height` palette indexes, row by row from the top left; `palette` holds colors packed like `rgb(...)`. R010 for a side that is not positive or a pixel count other than `width * height`; R001 for an index outside the palette.\""), t_text("pub fn encode(width: Int, height: Int, pixels: List[Int], palette: List[Int]) -> Bytes {"), t_text("if width <= 0 or height <= 0 {"), t_text("fail(\"ppm.encode: the image is \\(width) x \\(height); both sides must be positive\")"), t_text("}"), t_text("if length(pixels) != width * height {"), t_text("fail(\"ppm.encode: \\(length(pixels)) pixels for a \\(width) x \\(height) image, expected \\(width * height)\")"), t_text("}"), t_text("var body = bytes(repeat([0], width * height * 3))"), t_text("var at = 0"), t_text("for index in pixels {"), t_text("let color = palette[index]"), t_text("set body[at] = bit_and(shift_right(color, 16), 255)"), t_text("set body[at + 1] = bit_and(shift_right(color, 8), 255)"), t_text("set body[at + 2] = bit_and(color, 255)"), t_text("set at += 3"), t_text("}"), t_text("to_bytes(\"P6\\n\\(width) \\(height)\\n255\\n\") + body"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/raster.tes; do not edit by hand.
 fn f_runtime_text__std_raster() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9381:8 in function `runtime_text__std_raster`");
+    t_enter("stage1/runtime_text.tes:9459:8 in function `runtime_text__std_raster`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/raster: images drawn in software. An image is a grid of Int values, row by row from the"), t_text("// top left: colors made with `rgb` (draw it with `draw_pixels`), or palette indexes (turn them"), t_text("// into colors with `remap`). Every function returns the changed image and changes it in place"), t_text("// when called as `set image = raster.f(image, ...)`. Drawing is clipped to the image."), t_text("// Effects: none."), t_text(""), t_text("import std/math"), t_text(""), t_text("pub type Image {"), t_text("width: Int"), t_text("height: Int"), t_text("pixels: List[Int]"), t_text("}"), t_text(""), t_text("note \"A bitmap font: one image per character code, drawn with `transparent` pixels left out. `space` is the width of a character the font does not have.\""), t_text("pub type Font {"), t_text("glyphs: Map[Int, Image]"), t_text("space: Int"), t_text("transparent: Int"), t_text("}"), t_text(""), t_text("note \"A `width` x `height` image filled with `value`. R010 for a side that is not positive.\""), t_text("pub fn blank(width: Int, height: Int, value: Int) -> Image {"), t_text("if width <= 0 or height <= 0 {"), t_text("fail(\"raster.blank: the image is \\(width) x \\(height); both sides must be positive\")"), t_text("}"), t_text("Image { width: width, height: height, pixels: repeat([value], width * height) }"), t_text("}"), t_text(""), t_text("note \"An image from a list of values, `width` per row. R010 if the length is not a multiple of `width`.\""), t_text("pub fn from_pixels(width: Int, pixels: List[Int]) -> Image {"), t_text("if width <= 0 or length(pixels) % width != 0 {"), t_text("fail(\"raster.from_pixels: \\(length(pixels)) values do not make rows of \\(width)\")"), t_text("}"), t_text("Image { width: width, height: length(pixels) / width, pixels: pixels }"), t_text("}"), t_text(""), t_text("note \"The value at (x, y), or `outside` when that is not in the image.\""), t_text("pub fn pixel(image: Image, x: Int, y: Int, outside: Int) -> Int = if x < 0 or y < 0 or x >= image.width or y >= image.height { outside } else { image.pixels[y * image.width + x] }"), t_text(""), t_text("note \"Fills the rectangle with its top-left corner at (x, y).\""), t_text("pub fn fill(image: Image, x: Int, y: Int, width: Int, height: Int, value: Int) -> Image {"), t_text("var out = image"), t_text("let left = math.max(x, 0)"), t_text("let right = math.min(x + width, out.width)"), t_text("let top = math.max(y, 0)"), t_text("let bottom = math.min(y + height, out.height)"), t_text("if left >= right or top >= bottom {"), t_text("return out"), t_text("}"), t_text("for row in range(top, bottom) {"), t_text("for column in range(left, right) {"), t_text("set out.pixels[row * out.width + column] = value"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"A straight line from (x0, y0) to (x1, y1), both ends included, with integer (Bresenham) steps.\""), t_text("pub fn line(image: Image, x0: Int, y0: Int, x1: Int, y1: Int, value: Int) -> Image {"), t_text("var out = image"), t_text("let dx = math.abs(x1 - x0)"), t_text("let dy = -math.abs(y1 - y0)"), t_text("let step_x = if x0 < x1 { 1 } else { -1 }"), t_text("let step_y = if y0 < y1 { 1 } else { -1 }"), t_text("var error = dx + dy"), t_text("var x = x0"), t_text("var y = y0"), t_text("while true {"), t_text("if x >= 0 and y >= 0 and x < out.width and y < out.height {"), t_text("set out.pixels[y * out.width + x] = value"), t_text("}"), t_text("if x == x1 and y == y1 {"), t_text("break"), t_text("}"), t_text("let twice = 2 * error"), t_text("if twice >= dy {"), t_text("set error += dy"), t_text("set x += step_x"), t_text("}"), t_text("if twice <= dx {"), t_text("set error += dx"), t_text("set y += step_y"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Copies `source` with its top-left corner at (x, y), leaving out pixels equal to `transparent`.\""), t_text("pub fn blit(image: Image, source: Image, x: Int, y: Int, transparent: Int) -> Image {"), t_text("var out = image"), t_text("let left = math.max(x, 0)"), t_text("let right = math.min(x + source.width, out.width)"), t_text("let top = math.max(y, 0)"), t_text("let bottom = math.min(y + source.height, out.height)"), t_text("if left >= right or top >= bottom {"), t_text("return out"), t_text("}"), t_text("for row in range(top, bottom) {"), t_text("let from = (row - y) * source.width - x"), t_text("for column in range(left, right) {"), t_text("let value = source.pixels[from + column]"), t_text("if value != transparent {"), t_text("set out.pixels[row * out.width + column] = value"), t_text("}"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Copies `source` scaled to `width` x `height` pixels with its top-left corner at (x, y), each target pixel taking the nearest source pixel; pixels equal to `transparent` are left out. Enlarges (an interface drawn at low resolution over a large view) as well as shrinks.\""), t_text("pub fn stretch(image: Image, source: Image, x: Int, y: Int, width: Int, height: Int, transparent: Int) -> Image {"), t_text("var out = image"), t_text("if width <= 0 or height <= 0 {"), t_text("return out"), t_text("}"), t_text("let left = math.max(x, 0)"), t_text("let right = math.min(x + width, out.width)"), t_text("let top = math.max(y, 0)"), t_text("let bottom = math.min(y + height, out.height)"), t_text("if left >= right or top >= bottom {"), t_text("return out"), t_text("}"), t_text("for row in range(top, bottom) {"), t_text("let from = (row - y) * source.height / height * source.width"), t_text("for column in range(left, right) {"), t_text("let value = source.pixels[from + (column - x) * source.width / width]"), t_text("if value != transparent {"), t_text("set out.pixels[row * out.width + column] = value"), t_text("}"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Replaces every value v by `table[v]`: palette indexes to colors, or a light table that darkens. R001 for a value outside the table.\""), t_text("pub fn remap(image: Image, table: List[Int]) -> Image {"), t_text("var out = image"), t_text("for i in range(0, length(out.pixels)) {"), t_text("set out.pixels[i] = table[out.pixels[i]]"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Width in pixels of a text in a font.\""), t_text("pub fn measure(font: Font, message: Text) -> Int {"), t_text("var total = 0"), t_text("for code in code_points(message) {"), t_text("set total += match get(font.glyphs, code) {"), t_text(".Some(g) => g.width"), t_text(".None => font.space"), t_text("}"), t_text("}"), t_text("total"), t_text("}"), t_text(""), t_text("note \"Draws a text with its top-left corner at (x, y).\""), t_text("pub fn text(image: Image, font: Font, x: Int, y: Int, message: Text) -> Image {"), t_text("var out = image"), t_text("var at = x"), t_text("for code in code_points(message) {"), t_text("match get(font.glyphs, code) {"), t_text(".Some(g) => {"), t_text("set out = blit(out, g, at, y, font.transparent)"), t_text("set at += g.width"), t_text("}"), t_text(".None => set at += font.space"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/rng.tes; do not edit by hand.
 fn f_runtime_text__std_rng() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9560:8 in function `runtime_text__std_rng`");
+    t_enter("stage1/runtime_text.tes:9638:8 in function `runtime_text__std_rng`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/rng: a seeded, repeatable random number generator for games, simulations and tests: the"), t_text("// same seed always gives the same numbers, on every platform. Not for secrets; use the built-in"), t_text("// `random_int` (effect `random`) for those. A linear congruential generator modulo 2^31 whose"), t_text("// products stay below 2^62. Effects: none."), t_text(""), t_text("note \"The next seed after `seed` (0 to 2^31 - 1).\""), t_text("pub fn next(seed: Int) -> Int = (seed * 1103515245 + 12345) % 2147483648"), t_text(""), t_text("note \"A number from 0 to 255 and the next seed: [value, seed].\""), t_text("pub fn byte(seed: Int) -> List[Int] {"), t_text("let n = next(seed)"), t_text("[shift_right(n, 16) % 256, n]"), t_text("}"), t_text(""), t_text("note \"A number from `low` to `high` (inclusive, at most 256 apart for an even spread) and the next seed: [value, seed].\""), t_text("pub fn roll(seed: Int, low: Int, high: Int) -> List[Int] {"), t_text("let r = byte(seed)"), t_text("[low + r[0] * (high - low + 1) / 256, r[1]]"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/sound.tes; do not edit by hand.
 fn f_runtime_text__std_sound() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9587:8 in function `runtime_text__std_sound`");
+    t_enter("stage1/runtime_text.tes:9665:8 in function `runtime_text__std_sound`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/sound: sounds for the built-in `play_sound` (effect `audio`): reading WAV files,"), t_text("// making tones, and the volume and stereo position of a sound heard from somewhere in a 2D world."), t_text(""), t_text("import std/fixed"), t_text("import std/math"), t_text(""), t_text("note \"A sound ready for `play_sound`: 8-bit unsigned mono samples (128 is silence) and their rate.\""), t_text("pub type Sound {"), t_text("samples: Bytes"), t_text("rate: Int"), t_text("}"), t_text(""), t_text("fn u16(b: Bytes, at: Int) -> Int = bit_or(b[at], shift_left(b[at + 1], 8))"), t_text(""), t_text("fn u32(b: Bytes, at: Int) -> Int = bit_or(u16(b, at), shift_left(u16(b, at + 2), 16))"), t_text(""), t_text("note \"Reads a WAV file (RIFF, uncompressed PCM, 8 or 16 bits, mono or stereo) as a mono 8-bit sound. Stereo is mixed down; 16-bit samples keep their top 8 bits.\""), t_text("pub fn from_wav(data: Bytes) -> Result[Sound, Text] {"), t_text("if length(data) < 12 or from_bytes(slice(data, 0, 4)) != .Some(\"RIFF\") or from_bytes(slice(data, 8, 12)) != .Some(\"WAVE\") {"), t_text("return .Error(\"not a WAV file\")"), t_text("}"), t_text("var at = 12"), t_text("var channels = 0"), t_text("var rate = 0"), t_text("var bits = 0"), t_text("while at + 8 <= length(data) {"), t_text("let id = value_or(from_bytes(slice(data, at, at + 4)), \"\")"), t_text("let size = u32(data, at + 4)"), t_text("let body = at + 8"), t_text("if body + size > length(data) {"), t_text("return .Error(\"the WAV file is cut off\")"), t_text("}"), t_text("if id == \"fmt \" {"), t_text("if size < 16 or u16(data, body) != 1 {"), t_text("return .Error(\"only uncompressed (PCM) WAV files are supported\")"), t_text("}"), t_text("set channels = u16(data, body + 2)"), t_text("set rate = u32(data, body + 4)"), t_text("set bits = u16(data, body + 14)"), t_text("}"), t_text("if id == \"data\" {"), t_text("if channels < 1 or channels > 2 or (bits != 8 and bits != 16) {"), t_text("return .Error(\"unsupported WAV format: \\(channels) channels, \\(bits) bits\")"), t_text("}"), t_text("let frame = channels * bits / 8"), t_text("let count = size / frame"), t_text("var out = repeat([128], count)"), t_text("for i in range(0, count) {"), t_text("var total = 0"), t_text("for c in range(0, channels) {"), t_text("let p = body + i * frame + c * bits / 8"), t_text("// 16-bit samples are signed; their high byte plus 128 is the unsigned 8-bit value."), t_text("set total += if bits == 8 { data[p] } else { (data[p + 1] + 128) % 256 }"), t_text("}"), t_text("set out[i] = total / channels"), t_text("}"), t_text("return .Ok(Sound { samples: bytes(out), rate: math.clamp(rate, 1000, 96000) })"), t_text("}"), t_text("set at = body + size + size % 2"), t_text("}"), t_text(".Error(\"the WAV file has no data\")"), t_text("}"), t_text(""), t_text("note \"A sine tone of `frequency` hertz lasting `milliseconds`, at 22,050 samples per second, made with integer arithmetic (std/fixed).\""), t_text("pub fn tone(frequency: Int, milliseconds: Int, loudness: Int) -> Sound {"), t_text("let rate = 22050"), t_text("let count = math.max(rate * milliseconds / 1000, 1)"), t_text("let amplitude = math.clamp(loudness, 0, 100) * 127 / 100"), t_text("var out = repeat([128], count)"), t_text("for i in range(0, count) {"), t_text("set out[i] = 128 + shift_right(fixed.sine(i * frequency, rate) * amplitude, 16)"), t_text("}"), t_text("Sound { samples: bytes(out), rate: rate }"), t_text("}"), t_text(""), t_text("note \"How loud a sound is and where it sits left to right, for a listener facing some direction: `dx`, `dy` is the offset from listener to sound in whole units, (`right_x`, `right_y`) the listener's right-hand direction as fixed values (65536 is 1.0). Volume falls from 100 to 0 at distance `range`; pan is -100 (left) to 100 (right), at most 75 so both ears still hear it. Returns [volume, pan].\""), t_text("pub fn position(dx: Int, dy: Int, right_x: Int, right_y: Int, range: Int) -> List[Int] {"), t_text("let distance = math.isqrt(dx * dx + dy * dy)"), t_text("if distance >= range {"), t_text("return [0, 0]"), t_text("}"), t_text("let side = fixed.floor_int(dx * right_x + dy * right_y)"), t_text("let pan = if distance < 32 { 0 } else { side * 75 / distance }"), t_text("[100 - distance * 100 / range, math.clamp(pan, -75, 75)]"), t_text("}"), t_text(""), t_text("note \"Plays a sound at a volume (0 to 100) and pan (-100 to 100).\""), t_text("pub fn play(s: Sound, volume: Int, pan: Int) -> Unit uses audio = play_sound(s.samples, s.rate, math.clamp(volume, 0, 100), math.clamp(pan, -100, 100))"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
 
 // note: Generated from std/url.tes; do not edit by hand.
 fn f_runtime_text__std_url() -> Rc<String> {
-    t_enter("stage1/runtime_text.tes:9683:8 in function `runtime_text__std_url`");
+    t_enter("stage1/runtime_text.tes:9761:8 in function `runtime_text__std_url`");
     let v_lines: Rc<Vec<Rc<String>>> = Rc::new(vec![t_text("// std/url: percent-encoding and query strings (RFC 3986, application/x-www-form-urlencoded)."), t_text(""), t_text("note \"Characters that never need encoding (RFC 3986 unreserved).\""), t_text("fn is_unreserved(code: Int) -> Bool {"), t_text("(code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code == 45 or code == 46 or code == 95 or code == 126"), t_text("}"), t_text(""), t_text("fn hex_value(code: Int) -> Int {"), t_text("if code >= 48 and code <= 57 {"), t_text("return code - 48"), t_text("}"), t_text("if code >= 65 and code <= 70 {"), t_text("return code - 55"), t_text("}"), t_text("if code >= 97 and code <= 102 {"), t_text("return code - 87"), t_text("}"), t_text("-1"), t_text("}"), t_text(""), t_text("note \"Encodes everything except unreserved characters, so the result is safe in a path segment, a query key or a query value.\""), t_text("pub fn percent_encode(text: Text) -> Text {"), t_text("let digits = split(\"0123456789ABCDEF\", \"\")"), t_text("var out = \"\""), t_text("for byte in byte_values(to_bytes(text)) {"), t_text("if is_unreserved(byte) {"), t_text("set out += from_code_point(byte)"), t_text("} else {"), t_text("set out += \"%\\(digits[byte / 16])\\(digits[byte % 16])\""), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text(""), t_text("note \"Decodes `%XX` escapes; `.None` for a broken escape or bytes that are not UTF-8. With `plus_is_space`, `+` means a space (form encoding).\""), t_text("fn decode(text: Text, plus_is_space: Bool) -> Option[Text] {"), t_text("let input = byte_values(to_bytes(text))"), t_text("var out: List[Int] = []"), t_text("var index = 0"), t_text("while index < length(input) {"), t_text("let byte = input[index]"), t_text("if byte == 37 {"), t_text("if index + 2 >= length(input) {"), t_text("return .None"), t_text("}"), t_text("let high = hex_value(input[index + 1])"), t_text("let low = hex_value(input[index + 2])"), t_text("if high < 0 or low < 0 {"), t_text("return .None"), t_text("}"), t_text("set out += [high * 16 + low]"), t_text("set index += 3"), t_text("} else {"), t_text("set out += [if plus_is_space and byte == 43 { 32 } else { byte }]"), t_text("set index += 1"), t_text("}"), t_text("}"), t_text("from_bytes(bytes(out))"), t_text("}"), t_text(""), t_text("pub fn percent_decode(text: Text) -> Option[Text] = decode(text, false)"), t_text(""), t_text("note \"Every value of every key, in order. Broken escapes keep the raw text.\""), t_text("pub fn parse_query_all(query: Text) -> Map[Text, List[Text]] {"), t_text("var result: Map[Text, List[Text]] = [:]"), t_text("if query == \"\" {"), t_text("return result"), t_text("}"), t_text("for pair in split(query, \"&\") {"), t_text("if pair == \"\" {"), t_text("continue"), t_text("}"), t_text("let position = index_of(pair, \"=\")"), t_text("let raw_key = match position {"), t_text(".Some(p) => slice_text(pair, 0, p)"), t_text(".None => pair"), t_text("}"), t_text("let raw_value = match position {"), t_text(".Some(p) => slice_text(pair, p + 1, length(pair))"), t_text(".None => \"\""), t_text("}"), t_text("let key = value_or(decode(raw_key, true), raw_key)"), t_text("let value = value_or(decode(raw_value, true), raw_value)"), t_text("set result = put(result, key, value_or(get(result, key), []) + [value])"), t_text("}"), t_text("result"), t_text("}"), t_text(""), t_text("note \"The first value of each key: `a=1&b=2&a=3` gives `a` = `1`, `b` = `2`.\""), t_text("pub fn parse_query(query: Text) -> Map[Text, Text] {"), t_text("var result: Map[Text, Text] = [:]"), t_text("let all = parse_query_all(query)"), t_text("for key in keys(all) {"), t_text("let found = value_or(get(all, key), [])"), t_text("if length(found) > 0 {"), t_text("set result = put(result, key, found[0])"), t_text("}"), t_text("}"), t_text("result"), t_text("}"), t_text(""), t_text("pub fn encode_query(values: Map[Text, Text]) -> Text {"), t_text("var parts: List[Text] = []"), t_text("for key in keys(values) {"), t_text("set parts += [\"\\(percent_encode(key))=\\(percent_encode(value_or(get(values, key), \"\")))\"]"), t_text("}"), t_text("join(parts, \"&\")"), t_text("}"), t_text(""), t_text("note \"The decoded segments of a path: `/a/b%20c/` gives `a` and `b c`.\""), t_text("pub fn path_segments(path: Text) -> List[Text] {"), t_text("var out: List[Text] = []"), t_text("for part in split(path, \"/\") {"), t_text("if part != \"\" {"), t_text("set out += [value_or(percent_decode(part), part)]"), t_text("}"), t_text("}"), t_text("out"), t_text("}"), t_text("")]);
     t_join(&v_lines, &t_text("\n"))
 }
