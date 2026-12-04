@@ -1,0 +1,28 @@
+// std/http: path matching. `request.path` is decoded once, by the host; `match_path` must not decode again.
+
+import std/http
+
+fn parameter(target: Text, name: Text) -> Option[Text] {
+let parameters = http.match_path("/files/:name", http.request("GET", target, "").path) else return .None
+get(parameters, name)
+}
+
+test "a parameter is the decoded segment" {
+assert(parameter("/files/a.txt", "name") == .Some("a.txt"))
+assert(parameter("/files/a%20b", "name") == .Some("a b"))
+}
+
+test "an encoded slash is a separator after decoding, so the path does not match" {
+assert(parameter("/files/..%2fsecret.txt", "name") == .None)
+}
+
+test "a doubly encoded path is decoded once only" {
+assert(parameter("/files/%252e%252e%252fsecret.txt", "name") == .Some("%2e%2e%2fsecret.txt"))
+assert(parameter("/files/100%2525", "name") == .Some("100%25"))
+}
+
+test "literal segments and the number of segments must match" {
+assert(parameter("/other/a", "name") == .None)
+assert(parameter("/files/a/b", "name") == .None)
+assert(parameter("/files", "name") == .None)
+}
