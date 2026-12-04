@@ -34,15 +34,15 @@ try {
   check("compile error", r.exitCode === 1 && r.diagnostics.length === 1 && r.diagnostics[0].code === "E0501", r);
   check("check", tessera.check('fn main() -> Unit uses io {\nprint(1)\n}\n')[0].code === "E0501" && tessera.check(hello).length === 0, null);
 
-  r = tessera.run('fn main() -> Unit uses io, fs {\nprint(read_file("x"))\n}\n');
+  r = tessera.run('fn main() -> Unit uses io, read {\nprint(read_file("x"))\n}\n');
   check("effect refused", r.exitCode === 1 && r.diagnostics.length === 1 && r.diagnostics[0].code === "E0707", r);
 
   r = tessera.run('fn main() -> Unit uses io {\nwhile true {\nlet line = read_line() else break\nprint(to_upper(line))\n}\n}\n', { stdin: "ab\ncd\n" });
   check("standard input", r.exitCode === 0 && r.stdout === "AB\nCD\n", r);
 
-  r = tessera.run('fn main() -> Unit uses io, env {\nlet a = args()\nif length(a) != 2 {\nexit_with(3, "two arguments")\n}\nprint(join(a, "+"))\n}\n', { args: ["x", "y"] });
+  r = tessera.run('fn main() -> Unit uses io, args {\nlet a = args()\nif length(a) != 2 {\nexit_with(3, "two arguments")\n}\nprint(join(a, "+"))\n}\n', { args: ["x", "y"] });
   check("arguments", r.exitCode === 0 && r.stdout === "x+y\n", r);
-  r = tessera.run('fn main() -> Unit uses io, env {\nexit_with(3, "two arguments")\n}\n');
+  r = tessera.run('fn main() -> Unit uses io {\nexit_with(3, "two arguments")\n}\n');
   check("exit_with", r.exitCode === 3 && r.stderr === "two arguments\n", r);
 
   r = tessera.run('import std/json\n\nfn main() -> Unit uses io {\nlet doc = json.parse("{\\"a\\": [1, 2.5]}") else return\nprint(json.encode(doc))\n}\n');

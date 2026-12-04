@@ -150,9 +150,11 @@ span: source.Span
 type_expr: TypeExpr
 }
 
+note "`scopes` is what an entry function limits the effect to, as in `net(\"api.example.org\")`; empty when the effect has no scope. `span` covers the scope too."
 pub type EffectName {
 name: Text
 span: source.Span
+scopes: List[Text]
 }
 
 pub type Function {

@@ -74,6 +74,31 @@ fn stage1() -> &'static PathBuf {
     })
 }
 
+/// Three programs shared with the frozen stage 0 use the effects `fs` and `env` as stage 0 knows them. Draft 0.29 split
+/// them (`read`, `write`; `args`, `env`, and `exit` under `io`), so stage 1 gets a copy with the signature of `main` in
+/// its own spelling; everything else in the program, and so its behaviour, is the same text.
+const STAGE1_SPELLING: [(&str, &str, &str); 3] = [
+    ("semantics.tes", "fn main() -> Unit uses io, fs {", "fn main() -> Unit uses io, read, write {"),
+    ("R006-missing-file.tes", "fn main() -> Unit uses io, fs {", "fn main() -> Unit uses io, read {"),
+    ("calculator.tes", "fn main() -> Unit uses io, env {", "fn main() -> Unit uses io, args {"),
+];
+
+fn stage1_spelling(path: &Path) -> PathBuf {
+    let name = path.file_name().unwrap().to_string_lossy().to_string();
+    for (file, old, new) in STAGE1_SPELLING {
+        if name == file {
+            let source = std::fs::read_to_string(path).unwrap();
+            assert!(source.contains(old), "{}: the line to respell is gone", path.display());
+            let dir = work_dir().join("stage1_spelling");
+            std::fs::create_dir_all(&dir).unwrap();
+            let copy = dir.join(&name);
+            std::fs::write(&copy, source.replace(old, new)).unwrap();
+            return copy;
+        }
+    }
+    path.to_path_buf()
+}
+
 fn tes_files(dir: &str) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(root().join(dir))
         .unwrap()
@@ -112,11 +137,17 @@ fn stage0_and_stage1_programs_behave_identically() {
         let mut results = Vec::new();
         for (name, compiler) in [("stage0", &stage0_binary), ("stage1", stage1())] {
             let exe = binary(&dir, &format!("parity_{}", name));
-            let build = Command::new(compiler).arg("build").args(&files).arg("-o").arg(&exe).arg("--opt").arg("0").output().unwrap();
+            let sources: Vec<PathBuf> = if name == "stage1" { files.iter().map(|f| stage1_spelling(f)).collect() } else { files.clone() };
+            let build = Command::new(compiler).arg("build").args(&sources).arg("-o").arg(&exe).arg("--opt").arg("0").output().unwrap();
             check_build(build, &format!("{} build of {:?}", name, files));
             // In the work directory: a test program may keep a file next to itself.
             let run = Command::new(&exe).current_dir(&dir).output().unwrap();
-            results.push((run.status.code(), run.stdout, run.stderr));
+            // A runtime error names the source file, which for a respelled copy is another path.
+            let mut errors = String::from_utf8_lossy(&run.stderr).to_string();
+            for (copy, original) in sources.iter().zip(files.iter()) {
+                errors = errors.replace(&copy.to_string_lossy().to_string(), &original.to_string_lossy());
+            }
+            results.push((run.status.code(), run.stdout, errors));
         }
         assert!(results[0] == results[1], "{:?}: stage 0 and stage 1 programs behave differently", files);
     }
@@ -516,7 +547,7 @@ fn canonical_text_and_json_tree_round_trip() {
 fn programs_build_from_a_json_tree() {
     let dir = work_dir().join("from_tree");
     std::fs::create_dir_all(&dir).unwrap();
-    let tree = Command::new(stage1()).arg("ast").arg(root().join("tests/run/semantics.tes")).output().unwrap();
+    let tree = Command::new(stage1()).arg("ast").arg(stage1_spelling(&root().join("tests/run/semantics.tes"))).output().unwrap();
     check_build(tree.clone(), "ast");
     let tree_path = dir.join("semantics.json");
     std::fs::write(&tree_path, &tree.stdout).unwrap();
@@ -647,7 +678,7 @@ fn interpreter_matches_compiled_programs() {
     files.push(root().join("tests/modules/run/main.tes"));
     let mut compared = 0;
     for path in files {
-        if path.file_name().unwrap() == "record_moves.tes" {
+        if path.file_name().unwrap() == "record_moves.tes" || STAGE1_SPELLING.iter().any(|(file, _, _)| path.file_name().unwrap() == *file) {
             continue;
         }
         let relative = path.strip_prefix(root()).unwrap().to_path_buf();
@@ -687,7 +718,7 @@ fn interpreter_refuses_other_effects() {
     }
     let dir = work_dir().join("interpret_args");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("main.tes"), "fn main() -> Unit uses io, env {\nprint(join(args(), \"+\"))\nexit(3)\n}\n").unwrap();
+    std::fs::write(dir.join("main.tes"), "fn main() -> Unit uses io, args {\nprint(join(args(), \"+\"))\nexit(3)\n}\n").unwrap();
     let out = run_stage1(&["interpret", "main.tes", "--", "a", "-o", "c"], &dir);
     assert_eq!(out.status.code(), Some(3), "{}", text(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "a+-o+c\n");

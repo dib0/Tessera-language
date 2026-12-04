@@ -104,7 +104,7 @@ held-out tests. Survivors include equivalent mutants that no test can kill.
 ## Safety
 
 Model-written programs are compiled and executed on this machine. The harness rejects any program
-whose `main` declares an effect not allowed by the task (normally only `io` and `env`); Tessera's
+whose `main` declares an effect not allowed by the task (normally only `io` and `args`); Tessera's
 effect checking then guarantees the program cannot read or write files or start processes.
 Programs run in a temporary directory with a 10 second timeout.
 

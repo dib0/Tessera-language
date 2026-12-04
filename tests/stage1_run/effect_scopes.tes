@@ -1,0 +1,25 @@
+// Draft 0.29: the entry function limits `read`, `write` and `net` to what it names.
+fn save(name: Text, content: Text) -> Unit uses io, write {
+match write_text("scope_test/\(name)", content) {
+.Ok(_) => print("saved \(name)")
+.Error(reason) => print("not saved")
+}
+}
+
+fn main() -> Unit uses io, read("scope_test"), write("scope_test"), net("example.invalid") {
+match create_directory("scope_test") {
+.Ok(_) => print("directory ready")
+.Error(reason) => print("no directory")
+}
+save("a.txt", "inside")
+print(read_file("./scope_test/a.txt"))
+print("\(file_exists("scope_test/a.txt")) \(file_exists("scope_test/missing.txt"))")
+match net_request("GET", "http://127.0.0.1:1/", [], to_bytes("")) {
+.Ok(_) => print("reached")
+.Error(reason) => print(reason)
+}
+match remove_file("scope_test/a.txt") {
+.Ok(_) => print("removed")
+.Error(reason) => print("not removed")
+}
+}

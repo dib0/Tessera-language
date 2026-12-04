@@ -131,12 +131,15 @@ let sorted = sort_ranges(ranges)
 var out: List[Text] = []
 var position = 0
 var previous_start = -1
+var replaced = false
 for r in sorted {
-// Two edits at the same place would depend on their order, so they count as overlapping too.
-if r.start < position or r.start == previous_start {
+// Two edits at the same place would depend on their order, so they count as overlapping too. So does an
+// insertion where a replaced piece ends: each was written for the text the other one changes.
+if r.start < position or r.start == previous_start or (replaced and r.start == r.finish and r.start == position) {
 return .Error("overlapping edits")
 }
 set previous_start = r.start
+set replaced = r.finish > r.start
 set out = append(append(out, from_code_points(slice(codes, position, r.start))), r.replacement)
 set position = r.finish
 }

@@ -41,6 +41,8 @@ functions: Map[Text, ast.Function]
 types: Map[Text, checker.TypeDef]
 paths: List[Text]
 arguments: List[Text]
+env_scoped: Bool
+env_names: List[Text]
 max_depth: Int
 }
 
@@ -97,7 +99,18 @@ var types: Map[Text, checker.TypeDef] = [:]
 for def in program.type_defs {
 set types = put(types, def.name, def)
 }
-let p = Program { functions: functions, types: types, paths: paths, arguments: arguments, max_depth: max_depth }
+var env_scoped = false
+var env_names: List[Text] = []
+match get(functions, "main") {
+.Some(entry_function) => for effect in entry_function.effects {
+if effect.name == "env" and length(effect.scopes) > 0 {
+set env_scoped = true
+set env_names = effect.scopes
+}
+}
+.None => {}
+}
+let p = Program { functions: functions, types: types, paths: paths, arguments: arguments, max_depth: max_depth, env_scoped: env_scoped, env_names: env_names }
 let entry = if handler == "" { "main" } else { handler }
 let start = get(functions, entry) else {
 print_error("error: the program has no function `\(entry)`")
@@ -1586,7 +1599,13 @@ unit_result()
 "read_line" => .Ok(option_text(read_line()))
 "read_input" => .Ok(.TextV(read_input()))
 "args" => .Ok(.ListV(text_list(p.arguments)))
-"environment_variable" => .Ok(.TextV(environment_variable(text_of(a))))
+"environment_variable" => {
+let variable = text_of(a)
+if p.env_scoped and not contains(p.env_names, variable) {
+return .Error(problem("R024", "environment variable `\(variable)` is not among those that `env` in the signature of `main` allows"))
+}
+.Ok(.TextV(environment_variable(variable)))
+}
 "now" => .Ok(.IntV(now()))
 "monotonic" => .Ok(.IntV(monotonic()))
 "sleep" => {

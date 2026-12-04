@@ -368,8 +368,31 @@ let effect = identifier(p, "an effect name")
 if effect.parser.failed {
 return dummy_item(effect.parser)
 }
-set effects = append(effects, ast.EffectName { name: effect.name, span: effect.span })
 set p = effect.parser
+var scopes: List[Text] = []
+var effect_span = effect.span
+if at(p, .LParen) {
+set p = advance(p)
+var more_scopes = true
+while more_scopes {
+if not at(p, .Text) {
+return dummy_item(fail_parse(p, source.error_help("E0110", current_span(p), "the scope of `\(effect.name)` must be a text literal", "write it as plain text, e.g. `net(\"api.example.org\")`; a scope cannot be computed")))
+}
+set scopes = append(scopes, current(p).text)
+set p = advance(p)
+if at(p, .Comma) {
+set p = advance(p)
+} else {
+set more_scopes = false
+}
+}
+if not at(p, .RParen) {
+return dummy_item(fail_parse(p, source.error_help("E0110", current_span(p), "expected `)` after the scope of `\(effect.name)`", "close the list, e.g. `net(\"api.example.org\")`")))
+}
+set effect_span = source.span_to(effect.span, current_span(p))
+set p = advance(p)
+}
+set effects = append(effects, ast.EffectName { name: effect.name, span: effect_span, scopes: scopes })
 if at(p, .Comma) {
 set p = advance(p)
 } else {

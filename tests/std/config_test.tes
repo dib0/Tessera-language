@@ -1,5 +1,5 @@
 // Tests of std/config.
-import std/config uses fs, env
+import std/config uses env, read
 
 fn sample() -> Text = "# shop settings\nname = Shop\n\n[server]\nport = 8080\nhost = 0.0.0.0\n; quoted values keep their spaces\ngreeting = \"  Welcome, \\\"friend\\\"!\\n\"\nurl = https://example.com/#top\n[features]\nbeta = yes\nlimit = 2.5\ntags = a, b ,c\nnone =\n"
 

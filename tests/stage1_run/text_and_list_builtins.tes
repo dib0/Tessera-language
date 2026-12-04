@@ -8,7 +8,7 @@ match value {
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io {
 print(show(parse_int("42")))
 print(show(parse_int("-17")))
 print(show(parse_int("+5")))

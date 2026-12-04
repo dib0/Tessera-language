@@ -652,6 +652,17 @@ set parts = append(parts, "\(f.name): \(type_expr_text(f.type_expr))")
 join(parts, ", ")
 }
 
+pub fn effect_text(effect: ast.EffectName) -> Text {
+if length(effect.scopes) == 0 {
+return effect.name
+}
+var scopes: List[Text] = []
+for scope in effect.scopes {
+set scopes = append(scopes, quote(scope))
+}
+"\(effect.name)(\(join(scopes, ", ")))"
+}
+
 pub fn function_header(f: ast.Function) -> Text {
 var params: List[Text] = []
 for param in f.params {
@@ -659,7 +670,7 @@ set params = append(params, "\(param.name): \(type_expr_text(param.type_expr))")
 }
 var effects: List[Text] = []
 for effect in f.effects {
-set effects = append(effects, effect.name)
+set effects = append(effects, effect_text(effect))
 }
 let uses_text = if length(effects) == 0 { "" } else { " uses \(join(effects, ", "))" }
 "\(pub_prefix(f.public))fn \(f.name)(\(join(params, ", "))) -> \(type_expr_text(f.return_type))\(uses_text)"

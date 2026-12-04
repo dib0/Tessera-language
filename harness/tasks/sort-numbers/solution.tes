@@ -36,7 +36,7 @@ set sorted = insert_sorted(sorted, try parse(text))
 Result.Ok(sorted)
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 match sort_all(args()) {
 Result.Ok(sorted) => {
 var parts: List[Text] = []

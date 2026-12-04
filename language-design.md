@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.28. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), and the standard module `std/client` of draft 0.28. Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.29. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), and the standard module `std/client` of draft 0.28. Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -84,7 +84,7 @@ From draft 0.4 to 0.5:
 | Added | Why |
 |---|---|
 | Modules: `import`, `pub`, qualified names (section 9.5) | Re-use across files with explicit, reviewable dependencies. |
-| Import effect limits (`import json` allows no effect, `import storage uses fs` only `fs`) | A dependency cannot quietly gain new capabilities. |
+| Import effect limits (`import json` allows no effect, `import storage uses read` only `read`) | A dependency cannot quietly gain new capabilities. |
 | `file_exists(path)` (effect `fs`) | The compiler reports a missing module as an error instead of crashing. |
 
 From draft 0.5 to 0.6, the two most-requested features from writing the compiler (section 19):
@@ -365,6 +365,24 @@ From draft 0.27 to 0.28, **the safe form is the short form**. Three protections 
 
 Programs that had to change: every bare import of a module with effects (the `fix` command writes the `uses` list), and callers of the three moved names.
 
+From draft 0.28 to 0.29, **narrower effects** (section 9.2). `fs` meant every file, for reading and for writing; `env` meant the arguments, the exit code and every environment variable; `net` meant every host. A signature that said `uses fs, net` therefore told a reviewer little.
+
+| Changed | Why |
+|---|---|
+| `fs` is split into `read` and `write` | A program that reads its configuration and one that can overwrite any file are different review questions. Most programs only read. |
+| `env` now means environment variables only; `args()` needs the new effect `args`; `exit` and `exit_with` need `io` | Arguments are given by the person who runs the program; the environment holds what the system gives every process, secrets included. A program that takes arguments should not thereby be able to read tokens. Ending the program with a code is part of talking to the console, which `exit_with` already needed. |
+| Scopes on the entry function: `read("templates")`, `write("data")`, `net("api.example.org")`, `env("APP_PORT")` | The whole reach of a program in one line: which directories, which hosts, which variables. The runtime enforces it (R016, an error result, R024), because paths and addresses are values. A scope is a ceiling: the deployment variables of section 12 can narrow it and cannot widen it. |
+| E0305, E0306, E0307, R024; E0303 for `fs` says what replaced it and carries the fix | One code per rule. `tessera1 fix` rewrites `fs` to the effects each function uses and moves `args` and `exit` to their new effects. |
+
+Rejected:
+
+- **Scopes on every function**, checked statically through the call graph. A path or an address is a value, so the compiler cannot decide it; a scope that is only checked at run time belongs in the one place a reader looks for it.
+- **Keeping `fs` as a short name for `read, write`.** Two spellings, and the wide one would be the short one.
+- **A separate `exit` effect.** One more name on almost every `main`, for a capability that a web handler is already denied through `io` (E0213).
+- **A manifest file next to the program.** The signature already is the place where capabilities are read.
+
+Programs that had to change: every function that used `fs`, and every `main` that used `env` for `args()` or `exit`. In this repository `tessera1 fix` did all of it. The three test programs shared with stage 0 keep the old names; the suite gives stage 1 a copy with the signature of `main` respelled.
+
 ## 4. Source files and lexical structure
 
 ### 4.1 Files
@@ -632,7 +650,7 @@ import std/http
 
 fn item(name: Text, count: Int) -> Html = "<li>\(name): \(count)</li>"
 
-fn handle(request: http.Request) -> http.Response uses fs, db {
+fn handle(request: http.Request) -> http.Response uses read, db {
 let name = value_or(get(request.query, "name"), "")
 let db = db_open("data/shop.db") else return http.text(500, "no database")
 let rows = db_query(db, "SELECT count FROM items WHERE name = ?1", [name]) else return http.text(500, "query failed")
@@ -921,9 +939,11 @@ An **effect** is a capability to act on the world outside the program:
 
 | Effect | Allows |
 |---|---|
-| `io` | Writing to standard output and standard error. |
-| `fs` | Reading and writing files. |
-| `env` | Reading command-line arguments and environment variables, and choosing the exit code. |
+| `io` | Writing to standard output and standard error, reading standard input, and ending the program with an exit code. |
+| `read` | Reading files and listing directories. |
+| `write` | Creating, changing and removing files and directories. |
+| `args` | Reading the command-line arguments. |
+| `env` | Reading environment variables. |
 | `process` | Starting other programs. |
 | `ui` | Opening a window, drawing in it, and receiving mouse and keyboard events (section 9.4). |
 | `audio` | Playing sounds (section 10, draft 0.19). |
@@ -931,11 +951,11 @@ An **effect** is a capability to act on the world outside the program:
 A function declares the effects it needs after the return type:
 
 ```tessera
-fn save_report(path: Path, report: Text) -> Unit uses fs {
+fn save_report(path: Path, report: Text) -> Unit uses write {
 write_file(path, report)
 }
 
-fn main() -> Unit uses io, fs, env { ... }
+fn main() -> Unit uses io, write, args { ... }
 ```
 
 Rules:
@@ -944,6 +964,26 @@ Rules:
 2. A function that declares an effect it never uses is error E0302. Signatures must not overstate what code can do, or reviewers learn to ignore them. This includes `main` since draft 0.28: its `uses` list is the summary of what the whole program can do.
 3. Unknown effects (E0303) and duplicates (E0304) are errors.
 4. Functions without `uses` are **pure**: same inputs, same output, no observable action. They may still stop with a runtime error (section 12).
+5. Until draft 0.29 `read` and `write` were one effect `fs`, and `env` also covered `args()` and `exit`. `fs` is now E0303, with the effects the function needs as its fix.
+
+**Scopes (draft 0.29).** The entry function, `main` or `handle`, may limit four effects to what it names:
+
+```tessera
+fn handle(request: http.Request) -> http.Response uses db, log, read("templates"), net("api.example.org"), env("APP_SECRET") {
+```
+
+| Effect | A scope is | Outside the scope |
+|---|---|---|
+| `read`, `write` | a directory below the working directory (`"data"`, `"data/cache"`; `"."` is the working directory itself) | R016 |
+| `net` | `host` or `host:port`; `"*"` is every host | `net_request` returns an error |
+| `env` | the name of one variable | R024 |
+
+1. A scope is one or more plain text literals in parentheses after the effect: `net("a.example", "b.example")`. It cannot be computed (E0110).
+2. Only `main` and `handle` of the entry file take scopes (E0305); other functions write the bare effect, and calling them from the entry function needs no more than that. Only the four effects above take one (E0306). A value that is not a directory below the working directory, a host or a variable name is E0307.
+3. The scopes take effect when the entry function starts and hold for everything it calls, in every module. They are a property of the program, enforced by the runtime: the compiler checks that they are well formed, not that every path lies inside them.
+4. With a scope on `read` or `write`, file paths are relative to the working directory (or to `TESSERA_FS_ROOT`), and an absolute path or `..` is R016, as in a web request (section 12). `read` and `write` have separate scopes: `read("."), write("out")` reads anywhere below the working directory and writes only below `out`.
+5. An effect without a scope is not limited by the program: for `main` that is everything, for `handle` it is the defaults of section 12 (the working directory; no host until the deployment lists one). A scope on `net` in `handle` therefore also is what allows those hosts.
+6. `test` declarations that call a scoped entry function are under its scopes from then on.
 
 Since draft 0.13 there are also `time` (`now`, `monotonic`, `sleep`), `random` (`random_int`, `random_bytes`, `password_hash`), `log` (`log`), `db` (the SQLite functions) and `net` (`net_request` and the `std/http` client). Keeping time and randomness effects keeps pure functions deterministic and testable. The stage 0 compiler knows none of these nor `ui`, and reports E0303 for them. Splitting capabilities finely is deliberate: "this function can read files" and "this function can open network connections" are very different review questions.
 
@@ -1065,7 +1105,7 @@ Rules:
 6. **Every import is used** (E0610), and a local name cannot be the same as an import's name (E0204).
 7. **Only the entry file defines `main`** (E0611).
 8. **Public means complete.** A public function or type cannot mention a private type of its module in its signature or fields (E0609), because other modules could not name that type.
-9. **Effect limits on imports.** Every import limits the effects of the module it names. `import geometry/shapes` promises that no public function of that module uses any effect; `import storage uses fs` allows only `fs`; `import play uses ui, time` allows those two. The compiler checks the promise against the module's signatures (E0608, with the import line that would be accepted as its fix). Because every function declares its effects, this limits everything the module can do, including through its own imports. The limit is on the module, not on the functions the importing file happens to call. `import x uses nothing` is read as `import x`; the canonical text omits it. (Until draft 0.28 an import without `uses` had no limit.)
+9. **Effect limits on imports.** Every import limits the effects of the module it names. `import geometry/shapes` promises that no public function of that module uses any effect; `import storage uses read` allows only `read`; `import play uses ui, time` allows those two. The compiler checks the promise against the module's signatures (E0608, with the import line that would be accepted as its fix). Because every function declares its effects, this limits everything the module can do, including through its own imports. The limit is on the module, not on the functions the importing file happens to call. `import x uses nothing` is read as `import x`; the canonical text omits it. (Until draft 0.28 an import without `uses` had no limit.)
 
 There is no package manager: imports resolve only to files in the project. Fetching code from elsewhere is a separate supply-chain question (section 18).
 
@@ -1138,15 +1178,15 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `index_of` | `(list: List[T], item: T) -> Option[Int]` or `(text: Text, part: Text) -> Option[Int]` | Position of the first equal item, or of the first occurrence of `part`, counted in characters. `index_of(text, "")` is `.Some(0)`. |
 | `contains` | `(list: List[T], item: T) -> Bool` or `(text: Text, part: Text) -> Bool` | Whether `index_of` would find it. |
 | `to_lower`, `to_upper` | `(text: Text) -> Text` | Unicode case mapping; the length can change (`to_upper("ß")` is `"SS"`). |
-| `read_file` | `(path: Path) -> Text uses fs` | Whole file as UTF-8 text. R006 on failure. |
-| `write_file` | `(path: Path, content: Text) -> Unit uses fs` | Creates or replaces the file. R007 on failure. |
-| `args` | `() -> List[Text] uses env` | Command-line arguments, without the program name. |
-| `exit` | `(code: Int) -> Never uses env` | Stops the program with exit code 0 to 255. |
-| `exit_with` | `(code: Int, message: Text) -> Never uses io, env` | Writes `message` and a newline to standard error, then stops with exit code 0 to 255 (R009 otherwise). The only built-in with two effects. |
+| `read_file` | `(path: Path) -> Text uses read` | Whole file as UTF-8 text. R006 on failure. |
+| `write_file` | `(path: Path, content: Text) -> Unit uses write` | Creates or replaces the file. R007 on failure. |
+| `args` | `() -> List[Text] uses args` | Command-line arguments, without the program name. |
+| `exit` | `(code: Int) -> Never uses io` | Stops the program with exit code 0 to 255. |
+| `exit_with` | `(code: Int, message: Text) -> Never uses io` | Writes `message` and a newline to standard error, then stops with exit code 0 to 255 (R009 otherwise). The only built-in with two effects. |
 | `fail` | `(message: Text) -> Never` | Stops the program with runtime error R010. |
 | `value_or` | `(option: Option[T], default: T) -> T` | The value inside `option`, or `default`. |
-| `file_exists` | `(path: Path) -> Bool uses fs` | True if `path` is an existing regular file. |
-| `environment_variable` | `(name: Text) -> Text uses env` | The value, or `""` when it is not set. |
+| `file_exists` | `(path: Path) -> Bool uses read` | True if `path` is an existing regular file. |
+| `environment_variable` | `(name: Text) -> Text uses env` | The value, or `""` when it is not set. R024 when `env` has a scope that does not name it. |
 | `run_process` | `(program: Text, arguments: List[Text]) -> Int uses process` | Runs a program (found via `PATH`) with inherited input and output, waits, and returns its exit code; `-1` if it could not be started or was killed. |
 | `rgb` | `(red: Int, green: Int, blue: Int) -> Int` | A color. Each component 0 to 255, else R011. |
 
@@ -1159,7 +1199,7 @@ Added in draft 0.13:
 | `get`, `put`, `remove`, `keys`, `values` | maps | `get(map, key) -> Option[V]`; `put`/`remove` give a changed map; `keys`/`values` in key order. `length` and `contains` also take a map. |
 | `map`, `filter`, `sort_by` | `(List[T], fn(T) -> U) -> List[U]`, `(List[T], fn(T) -> Bool) -> List[T]`, `(List[T], fn(T) -> K) -> List[T]` | `sort_by` is stable; `K` is `Int`, `Text` or `Decimal`. |
 | `read_line`, `read_input` | `() -> Option[Text] uses io`, `() -> Text uses io` | One line without its line break (`.None` at the end of input), or all of standard input. R008 if not UTF-8. |
-| `read_text`, `write_text`, `list_directory`, `create_directory`, `remove_file` | `uses fs`, each `-> Result[..., FileError]` | Failures as values, unlike `read_file`/`write_file`. The path is a `Path` (section 5.7). `list_directory` is sorted and gives names as `Text`. |
+| `read_text`, `write_text`, `list_directory`, `create_directory`, `remove_file` | `uses read` (`read_text`, `list_directory`) or `uses write`, each `-> Result[..., FileError]` | Failures as values, unlike `read_file`/`write_file`. The path is a `Path` (section 5.7). `list_directory` is sorted and gives names as `Text`. |
 | `to_bytes`, `from_bytes`, `bytes`, `byte_values` | `Text -> Bytes`, `Bytes -> Option[Text]`, `List[Int] -> Bytes` (R018 outside 0..255), `Bytes -> List[Int]` | |
 | `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`, `Decimal -> Int` (toward zero), `(Decimal, places: Int) -> Decimal` (half away from zero, places 0..9), `Text -> Option[Decimal]` | `to_text` also takes a `Decimal` (shortest exact form: `"1.5"`). |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time`, `() -> Int uses time`, `(ms: Int) -> Unit uses time` | Milliseconds: since 1970 (UTC), and since an arbitrary point. |
@@ -1186,8 +1226,8 @@ Added in draft 0.15:
 
 | Function | Signature | Notes |
 |---|---|---|
-| `read_bytes` | `(path: Path) -> Result[Bytes, FileError] uses fs` | The whole file. A missing file is `.Error(.NotFound)`, not a runtime error. |
-| `write_bytes` | `(path: Path, data: Bytes) -> Result[Unit, FileError] uses fs` | Creates or replaces the file. |
+| `read_bytes` | `(path: Path) -> Result[Bytes, FileError] uses read` | The whole file. A missing file is `.Error(.NotFound)`, not a runtime error. |
+| `write_bytes` | `(path: Path, data: Bytes) -> Result[Unit, FileError] uses write` | Creates or replaces the file. |
 
 Added in draft 0.17 (`Float`, section 5.1):
 
@@ -1229,7 +1269,7 @@ The runtime has no external dependencies, so SQLite is reached through the `sqli
 | `std/client` | The HTTP client (draft 0.28): `type Response { status: Int, headers: Map[Text, Text], body: Bytes }`, `fetch(method, address, headers: List[http.Header], body: Bytes) -> Result[Response, Text] uses net`, `get_text(address) -> Result[Text, Text] uses net`; `http://` and `https://`. Import it with `import std/client uses net`. |
 | `std/crypto` | `new_key() -> Bytes uses random` (32 random bytes); `derive_key(secret: Bytes, purpose: Text) -> Bytes` (HKDF-SHA-256, a 32-byte key per purpose); `encrypt(key, plaintext: Bytes, context: Text) -> Bytes uses random` (ChaCha20-Poly1305 under a random nonce: nonce, ciphertext and tag); `decrypt(key, sealed, context) -> Option[Bytes]`; `encrypt_text(key, text, context) -> Text uses random` and `decrypt_text(key, token, context) -> Option[Text]` (URL-safe base64 without padding, for cookies and URLs). `context` is authenticated but not stored, so a value encrypted for one use is refused in another. Draft 0.22. |
 | `std/logging` | `enum Level { Debug, Info, Warning, Error }`, `enum Format { Text, Json }`, `type Logger { level, format, fields: List[Field] }`, `type Field { key, value }`; `new(level)` (text format, no fields), `with_field(logger, key, value)` (context added to every line, in order), `with_level`, `parse_level(text) -> Option[Level]` (`debug`, `info`, `warning` or `warn`, `error`, any case), `level_name`, `enabled(logger, level)`; `render(logger, level, message, fields: Map[Text, Text]) -> Text` (the line: the message, then the context fields, then `fields` in key order, as `key=value`, a value quoted as a JSON string when it is empty or holds a space, `=`, `"` or a control character, and control characters in the message escaped; or with `.Json` one object with `level`, `message` and the fields); `write(logger, level, message, fields)` and `debug`, `info`, `warning`, `error(logger, message, fields)` (effect `log`; nothing is written below the logger's level). Draft 0.23. |
-| `std/config` | `type Config { values: Map[Text, Text], origins: Map[Text, Text] }`; `empty`, `from_map(values, origin)`, `parse(text, name) -> Result[Config, Text]`, `load(path) -> Result[Config, Text] uses fs`, `merge(base, top)` (`top` wins), `with_value(config, key, value, origin)`, `environment_name(prefix, key)` (`SHOP` and `server.max-size` give `SHOP_SERVER_MAX_SIZE`), `from_environment(config, prefix) uses env` (replaces each key the configuration already has by its environment variable when that is set and not empty), `has`, `find -> Option[Text]`, `names`, `section(config, prefix)`, `origin(config, key)`; `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool` (`true`/`yes`/`on`/`1`, `false`/`no`/`off`/`0`, any case), `get_list` (split at commas, trimmed), each `-> Result[..., Text]` with an error that names the key and its origin; `encode(config) -> Text`, which `parse` reads back to the same values. The file format: one `key = value` per line, `[section]` headers that prefix the keys (`section.key`), comment lines starting with `#` or `;`, keys of letters, digits, `_`, `-` and `.`; a value is the rest of the line without outer whitespace, or in double quotes with the escapes `\"`, `\\`, `\n`, `\r`, `\t`. A malformed line, a key set twice or an unclosed quote is an error with the file name and line. Draft 0.23. |
+| `std/config` | `type Config { values: Map[Text, Text], origins: Map[Text, Text] }`; `empty`, `from_map(values, origin)`, `parse(text, name) -> Result[Config, Text]`, `load(path) -> Result[Config, Text] uses read`, `merge(base, top)` (`top` wins), `with_value(config, key, value, origin)`, `environment_name(prefix, key)` (`SHOP` and `server.max-size` give `SHOP_SERVER_MAX_SIZE`), `from_environment(config, prefix) uses env` (replaces each key the configuration already has by its environment variable when that is set and not empty), `has`, `find -> Option[Text]`, `names`, `section(config, prefix)`, `origin(config, key)`; `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool` (`true`/`yes`/`on`/`1`, `false`/`no`/`off`/`0`, any case), `get_list` (split at commas, trimmed), each `-> Result[..., Text]` with an error that names the key and its origin; `encode(config) -> Text`, which `parse` reads back to the same values. The file format: one `key = value` per line, `[section]` headers that prefix the keys (`section.key`), comment lines starting with `#` or `;`, keys of letters, digits, `_`, `-` and `.`; a value is the rest of the line without outer whitespace, or in double quotes with the escapes `\"`, `\\`, `\n`, `\r`, `\t`. A malformed line, a key set twice or an unclosed quote is an error with the file name and line. Draft 0.23. |
 | `std/json` | `enum Json`, `parse`, `encode` (keys sorted), `quote`, `field`, `as_text`, `as_int`, `as_decimal`, `as_bool`, `as_list`, `text_field`, `int_field`, `from_int`. |
 | `std/url` | `percent_encode`, `percent_decode`, `parse_query`, `parse_query_all`, `encode_query`, `path_segments`. |
 | `std/html` | `escape(text) -> Html` (the same as `\(text)` in an `Html` literal), `joined(parts: List[Html], separator: Html) -> Html`. |
@@ -1331,6 +1371,7 @@ Some errors can only be detected while running. A program cannot catch them; the
 | R021 | `Float` operation without a real result (`sqrt` of a negative number, `ln` of zero, ...) |
 | R022 | A `page` built-in where there is no web page: outside a browser, or `on_event`/`on_timer` in a compiled program (section 21.5) |
 | R023 | A value inserted into a `Path` literal that is not one file name (section 5.7) |
+| R024 | `environment_variable` asked for a name outside the scope of `env` (section 9.2) |
 
 When a runtime error occurs:
 
@@ -1347,6 +1388,8 @@ Internally a runtime error unwinds (as a Rust panic with a Tessera payload) to t
 **Limits.** Every function entry checks the stack, so deep recursion is R013 instead of a crash. Loops and function entries check the time limit. The memory limit counts the bytes that list, text and map operations allocate during a run or request. The command line uses a 512 MB stack and no time or memory limit unless the environment variables are set; a web request gets a 64 MB stack (`TESSERA_STACK_MB`), 30 seconds and 512 MB by default. `TESSERA_FS_ROOT` makes file paths relative to one directory and refuses absolute paths, `..` and symbolic links leading out (R016); `TESSERA_NET_ALLOW` lists the hosts `net` may reach (`host` or `host:port`, separated by commas), and a request to another host returns an error.
 
 **Defaults of the two (draft 0.28).** A web request is confined without any setting: when `TESSERA_FS_ROOT` is not set, the directory is the working directory of the process, and when `TESSERA_NET_ALLOW` is not set, no host is allowed. `TESSERA_FS_ROOT=*` and `TESSERA_NET_ALLOW=*` lift the limit, visibly, in the deployment. A program with `main`, and the `test` declarations of any program, are not confined unless the variables are set: they act for the person who started them. The database file of `db_open` follows the same rule as other files; `:memory:` is always allowed.
+
+**Together with scopes (draft 0.29).** A scope in the signature of the entry function (section 9.2) is the most the program can reach. `TESSERA_FS_ROOT` then names the directory the scopes are relative to, and `TESSERA_NET_ALLOW` can only remove hosts: a request must pass both. `*` in either variable lifts the variable's own limit, never the scope.
 
 Exit code and message format are defined by Tessera, not inherited from the Rust backend.
 
@@ -1404,8 +1447,11 @@ Rules:
 | E0213 | Invalid `handle` in a web application: wrong signature, or `io`/`ui` |
 | E0301 | Effect used but not declared |
 | E0302 | Effect declared but not used |
-| E0303 | Unknown effect |
+| E0303 | Unknown effect (also `fs`, split into `read` and `write` in draft 0.29) |
 | E0304 | Effect listed twice |
+| E0305 | Scope on a function other than `main` or `handle` |
+| E0306 | Scope on an effect that has none |
+| E0307 | Scope value that is not a directory below the working directory, a host, or a variable name |
 | E0401 | Note not directly above a declaration |
 | E0501 | Type mismatch |
 | E0502 | Wrong number of arguments |
@@ -1444,7 +1490,7 @@ Rules:
 | E0704 | The target of an edit operation is not found (declaration, function, anchor or `match`) |
 | E0705 | The target of an edit operation is ambiguous, or a declaration of that name already exists |
 | E0706 | The source text of an edit operation does not parse as what the operation needs |
-| E0707 | `interpret` cannot run a program whose `main` uses an effect other than `io`, `env`, `time`, `random` and `log`, or `page` outside a browser (section 21.1) |
+| E0707 | `interpret` cannot run a program whose `main` uses an effect other than `io`, `args`, `env`, `time`, `random` and `log`, or `page` outside a browser (section 21.1) |
 
 ## 14. Canonical formatting
 
@@ -1848,16 +1894,16 @@ tessera1 interpret <entry.tes | entry.json> [-- <args...>]
 
 checks the program like `check` and, when it has no errors, runs `main` from the checked syntax tree without generating Rust. Arguments after `--` are the program's `args()`. The exit code is the program's: 0, the code given to `exit`, or 70 after a runtime error.
 
-The interpreter offers the effects `io`, `env`, `time`, `random` and `log`. `main` declares every effect the program uses (section 9.2), so `interpret` decides from its `uses` clause, before anything runs: any other effect is E0707, with the effect as the location.
+The interpreter offers the effects `io`, `args`, `env`, `time`, `random` and `log`, and enforces a scope on `env` (R024). `main` declares every effect the program uses (section 9.2), so `interpret` decides from its `uses` clause, before anything runs: any other effect is E0707, with the effect as the location.
 
 ```
-error[E0707]: `interpret` cannot run a program that uses `fs`
+error[E0707]: `interpret` cannot run a program that uses `read`
   --> notes.tes:1:28
    |
- 1 | fn main() -> Unit uses io, fs {
-   |                            ^^
+ 1 | fn main() -> Unit uses io, read {
+   |                            ^^^^
    |
-help: the interpreter, also in the browser, offers only the effects io, env, time, random and log: remove `fs` from `main` and the functions that need it, or compile the program with `tessera1 build`
+help: the interpreter, also in the browser, offers only the effects io, args, env, time, random and log: remove `read` from `main` and the functions that need it, or compile the program with `tessera1 build`
 ```
 
 `test` declarations and web applications (`handle`) are not interpreted.

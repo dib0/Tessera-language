@@ -26,7 +26,7 @@ match shape {
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var total = 0
 for argument in args() {
 let value = area(parse(argument))

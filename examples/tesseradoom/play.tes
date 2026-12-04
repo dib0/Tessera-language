@@ -146,7 +146,7 @@ next
 
 fn slot_path(slot: Int) -> Path = "saves/tesseradoom-\(slot).sav"
 
-fn slot_descriptions() -> List[Text] uses fs {
+fn slot_descriptions() -> List[Text] uses read {
 var out: List[Text] = []
 for slot in range(0, 6) {
 let description = match read_text(slot_path(slot)) {
@@ -158,7 +158,7 @@ set out += [if description == "" { "empty slot" } else { description }]
 out
 }
 
-fn save_game(app: App, slot: Int) -> App uses fs {
+fn save_game(app: App, slot: Int) -> App uses write {
 let _ = create_directory("saves")
 match write_text(slot_path(slot), save.write(app.game)) {
 .Ok(_) => app with { screen: "game", game: state.say(app.game, "Game saved") }
@@ -166,7 +166,7 @@ match write_text(slot_path(slot), save.write(app.game)) {
 }
 }
 
-fn load_game(app: App, a: Assets, slot: Int) -> App uses fs {
+fn load_game(app: App, a: Assets, slot: Int) -> App uses read {
 let text = match read_text(slot_path(slot)) {
 .Ok(t) => t
 .Error(_) => return app with { message: "That slot is empty" }
@@ -202,7 +202,7 @@ _ => []
 }
 
 note "A key press or release, by screen."
-fn key(app: App, a: Assets, name: Text, down: Bool) -> App uses audio, fs {
+fn key(app: App, a: Assets, name: Text, down: Bool) -> App uses audio, read, write {
 var next = app
 if app.screen == "game" {
 if down and name == "Escape" {
@@ -476,7 +476,7 @@ pixels.pixels
 fn percent(part: Int, whole: Int) -> Int = if whole <= 0 { 100 } else { math.min(part * 100 / whole, 100) }
 
 note "Runs the game in a window until the player quits. With `start_map` empty it starts at the title screen, otherwise directly in that map. `uncapped` renders as fast as possible (to measure), `seconds` > 0 stops after that many seconds. Returns the number of frames shown and the time taken in milliseconds."
-pub fn run(a: Assets, start_map: Text, skill: Int, seconds: Int, uncapped: Bool, monsters: Bool) -> List[Int] uses ui, time, audio, fs {
+pub fn run(a: Assets, start_map: Text, skill: Int, seconds: Int, uncapped: Bool, monsters: Bool) -> List[Int] uses ui, time, audio, read, write {
 let scale = a.scale
 let width = a.display.width
 let height = a.display.height

@@ -287,6 +287,15 @@ for e in f.effects {
 set effects = append(effects, e.name)
 }
 set fields = append(fields, key("uses", texts(effects)))
+var scopes: List[Text] = []
+for e in f.effects {
+if length(e.scopes) > 0 {
+set scopes = append(scopes, object("", [key("effect", str(e.name)), key("values", texts(e.scopes))]))
+}
+}
+if length(scopes) > 0 {
+set fields = append(fields, key("scopes", array(scopes)))
+}
 }
 set fields = append(fields, key("body", expr_json(p, f.body, "")))
 object(item_marker(p, f.notes, f.name_span), fields)
@@ -1046,7 +1055,13 @@ set index = index + 1
 let returns = required_type(q, j, "returns", path)
 var effects: List[ast.EffectName] = []
 for effect in texts_of(j, "uses") {
-set effects = append(effects, ast.EffectName { name: effect, span: span })
+var scopes: List[Text] = []
+for scope in list_of(j, "scopes") {
+if text_of(returns.r, scope, "effect", path) == effect {
+set scopes = texts_of(scope, "values")
+}
+}
+set effects = append(effects, ast.EffectName { name: effect, span: span, scopes: scopes })
 }
 let body = required_expr(returns.r, j, "body", path)
 let f = ast.Function { notes: notes, public: public, name: name, name_span: span, params: params, return_type: returns.type_expr, effects: effects, body: body.expr }

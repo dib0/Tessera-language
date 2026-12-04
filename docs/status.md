@@ -230,3 +230,16 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
 | New tests | `tests/modules/fail/E0608-effect-list`, `tests/stage1_fail/E0302-unused-effect-in-main.tes`, `tests/std/client_test.tes`, `a_request_is_confined_by_default` in `runtime/tests/web_test.rs` |
 | Programs that had to change | imports of modules with effects in `examples/tesseradoom` (3) and five tests; no `main` in the repository declared an unused effect. The 26 `uses nothing` in `stage1/`, the examples, the tests and the harness tasks were removed, which the old seed also accepts, so one seed regeneration was enough |
 | Harness | `policy-pricing` now checks for the line `import pricing` instead of `import pricing uses nothing`; results of that task before and after are not comparable on the policy check |
+
+## Draft 0.29: narrower effects
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
+
+| | Result |
+|---|---|
+| Rules | `fs` split into `read` and `write`; `env` is environment variables only, `args()` needs `args`, `exit` and `exit_with` need `io`; the entry function may give `read`, `write`, `net` and `env` a scope, enforced by the runtime (R016, an error result, R024); E0305, E0306, E0307 |
+| New tests | `tests/stage1_run/effect_scopes.tes`, `env_scope.tes`; `tests/stage1_runtime_fail/R016-read-outside-scope.tes`, `R016-absolute-path-with-scope.tes`, `R024-env-outside-scope.tes`; `tests/stage1_fail/E0303-fs-was-split.tes`, `E0305-*`, `E0306-*`, `E0307-*` |
+| Migration | `tessera1 fix` rewrote the compiler's own source, the examples, the tests, the harness tasks and the website. Two things it cannot do were done by hand: an import that listed `fs` becomes `read, write` and may be wider than the module needs, and a module of `std/` is not a file `fix` writes |
+| `fix` | an insertion at the end of a piece that another fix replaces now waits for the next round; before, removing the only effect and adding another in one round gave broken text |
+| Stage 0 | three shared programs (`tests/run/semantics.tes`, `tests/runtime_fail/R006-missing-file.tes`, `examples/valid/calculator.tes`) keep `fs` and `env`; the suite gives stage 1 a copy with the signature of `main` respelled, and compares behaviour as before |
+| Harness | tasks allow `io` and `args` where they allowed `io` and `env`; the effect check reads scoped effects by name. No real run was made |

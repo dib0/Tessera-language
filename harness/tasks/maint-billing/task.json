@@ -3,7 +3,7 @@
   "suite": "hard",
   "effects": [
     "io",
-    "env"
+    "args"
   ],
   "examples": 2,
   "tests": [

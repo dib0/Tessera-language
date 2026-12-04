@@ -18,7 +18,7 @@ let total = total + number
 print("average: " + total / length(numbers))
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var numbers = []
 for argument in args() {
 append(numbers, parse(argument))

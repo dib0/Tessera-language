@@ -1,4 +1,4 @@
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var words: List[Text] = []
 var counts: List[Int] = []
 for argument in args() {

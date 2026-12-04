@@ -33,7 +33,7 @@ return match found {
 .Error("unknown command \(command)")
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var stock = Stock { items: [], quantities: [] }
 for argument in args() {
 match apply(stock, argument) {

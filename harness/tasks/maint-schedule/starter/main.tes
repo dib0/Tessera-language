@@ -17,7 +17,7 @@ return rooms.cancel(bookings, parts[1])
 }
 
 note "Commands run in argument order; a rejected command is reported and the next one runs on the unchanged schedule."
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var bookings: List[rooms.Booking] = []
 var number = 0
 for argument in args() {

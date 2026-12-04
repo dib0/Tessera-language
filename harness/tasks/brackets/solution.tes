@@ -23,7 +23,7 @@ set stack = slice(stack, 0, depth - 1)
 length(stack) == 0
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 for argument in args() {
 print(if is_balanced(argument) { "balanced" } else { "unbalanced" })
 }

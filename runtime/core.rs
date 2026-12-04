@@ -94,19 +94,38 @@ fn t_charge(bytes: usize) {
 fn t_env_number(name: &str) -> u64 { std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) }
 // Set on the thread that runs one web request. There the safe setting is the default: without TESSERA_FS_ROOT file access is
 // confined to the working directory, and without TESSERA_NET_ALLOW no host can be reached. `*` in either lifts the limit.
+// The scopes the entry function gives its effects, as in `uses net("api.example.org")` (draft 0.29): the generated `main` or
+// `handle` records them when it starts, and the file, network and environment functions refuse what lies outside them.
+static T_SCOPES: std::sync::Mutex<Vec<(&'static str, &'static [&'static str])>> = std::sync::Mutex::new(Vec::new());
+fn t_scope(kind: &'static str, values: &'static [&'static str]) {
+    let mut scopes = T_SCOPES.lock().unwrap_or_else(|e| e.into_inner());
+    if !scopes.iter().any(|(k, _)| *k == kind) { scopes.push((kind, values)); }
+}
+fn t_scope_of(kind: &str) -> Option<&'static [&'static str]> {
+    T_SCOPES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == kind).map(|(_, v)| *v)
+}
 thread_local! { static T_IN_REQUEST: std::cell::Cell<bool> = std::cell::Cell::new(false); }
 fn t_request_begin() { T_IN_REQUEST.with(|r| r.set(true)); }
 fn t_in_request() -> bool { T_IN_REQUEST.with(|r| r.get()) }
 // TESSERA_FS_ROOT confines file access: paths are relative to it, and absolute paths, `..` and symbolic links leading outside are refused.
-fn t_check_path(path: &str, loc: &str) -> std::path::PathBuf {
+fn t_check_path(path: &str, loc: &str) -> std::path::PathBuf { t_check_path_for("", path, loc) }
+// `kind` is `read` or `write` for the file functions, whose scope then applies too, and empty for a database file.
+fn t_check_path_for(kind: &str, path: &str, loc: &str) -> std::path::PathBuf {
+    let scope = t_scope_of(kind);
     let root = match std::env::var_os("TESSERA_FS_ROOT") {
-        Some(r) if r == "*" => return std::path::PathBuf::from(path),
+        Some(r) if r == "*" => if scope.is_some() { std::path::PathBuf::from(".") } else { return std::path::PathBuf::from(path) },
         Some(r) if !r.is_empty() => std::path::PathBuf::from(r),
-        _ => if t_in_request() { std::path::PathBuf::from(".") } else { return std::path::PathBuf::from(path) },
+        _ => if t_in_request() || scope.is_some() { std::path::PathBuf::from(".") } else { return std::path::PathBuf::from(path) },
     };
     let relative = std::path::Path::new(path);
     let plain = relative.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
     if !plain { t_fail("R016", format!("path `{}` is outside the allowed directory", path), loc) }
+    if let Some(directories) = scope {
+        let names = |p: &std::path::Path| -> Vec<std::ffi::OsString> { p.components().filter_map(|c| match c { std::path::Component::Normal(n) => Some(n.to_os_string()), _ => None }).collect() };
+        let wanted = names(relative);
+        let inside = directories.iter().any(|d| wanted.starts_with(&names(std::path::Path::new(d))));
+        if !inside { t_fail("R016", format!("path `{}` is outside the directories that `{}` in the program's signature allows", path, kind), loc) }
+    }
     let full = root.join(relative);
     if let Ok(canonical_root) = root.canonicalize() {
         if let Some(existing) = full.ancestors().find(|a| a.exists()) {
@@ -243,7 +262,7 @@ fn t_read_file(path: Rc<String>, loc: &str) -> Rc<String> {
         Ok(bytes) => match String::from_utf8(bytes) { Ok(s) => return Rc::new(s), Err(_) => t_fail("R006", format!("cannot read file `{}`: stream did not contain valid UTF-8", path), loc) },
         Err(e) => t_fail("R006", format!("cannot read file `{}`: {}", path, e), loc),
     }
-    match std::fs::read_to_string(t_check_path(&path, loc)) {
+    match std::fs::read_to_string(t_check_path_for("read", &path, loc)) {
         Ok(s) => Rc::new(s),
         Err(e) => t_fail("R006", format!("cannot read file `{}`: {}", path, e), loc),
     }
@@ -251,7 +270,7 @@ fn t_read_file(path: Rc<String>, loc: &str) -> Rc<String> {
 fn t_write_file(path: Rc<String>, content: Rc<String>, loc: &str) {
     #[cfg(target_arch = "wasm32")]
     { if let Err(e) = t_wasm_write(&path, content.as_bytes()) { t_fail("R007", format!("cannot write file `{}`: {}", path, e), loc) } return; }
-    if let Err(e) = std::fs::write(t_check_path(&path, loc), content.as_bytes()) {
+    if let Err(e) = std::fs::write(t_check_path_for("write", &path, loc), content.as_bytes()) {
         t_fail("R007", format!("cannot write file `{}`: {}", path, e), loc)
     }
 }
@@ -293,7 +312,7 @@ fn t_user_fail(message: Rc<String>, loc: &str) -> ! { t_fail("R010", message.to_
 #[cfg(target_arch = "wasm32")]
 fn t_file_exists(path: Rc<String>) -> bool { crate::wasm_get(&format!("file/{}", path)).is_some() }
 #[cfg(not(target_arch = "wasm32"))]
-fn t_file_exists(path: Rc<String>) -> bool { t_check_path(&path, "file_exists").is_file() }
+fn t_file_exists(path: Rc<String>) -> bool { t_check_path_for("read", &path, "file_exists").is_file() }
 fn t_environment_variable(name: Rc<String>) -> Rc<String> {
     #[cfg(target_arch = "wasm32")]
     return Rc::new(crate::wasm_get(&format!("env/{}", name)).and_then(|v| String::from_utf8(v).ok()).unwrap_or_default());

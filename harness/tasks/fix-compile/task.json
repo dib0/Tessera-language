@@ -2,7 +2,7 @@
   "kind": "fix",
   "effects": [
     "io",
-    "env"
+    "args"
   ],
   "tests": [
     {

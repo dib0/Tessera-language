@@ -8,7 +8,7 @@ let magnitude = if cents < 0 { 0 - cents } else { cents }
 }
 
 note "An argument is SKU:QUANTITY:CUSTOMER with a quantity of at least 1 and a customer of retail or member. All price logic lives in pricing, which must stay pure (see the import)."
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var position = 0
 for argument in args() {
 set position += 1

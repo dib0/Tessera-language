@@ -16,7 +16,7 @@ match index_of(stock.items, parts[1]) {
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var stock = Stock { items: [], quantities: [] }
 for argument in args() {
 set stock = apply(stock, argument)

@@ -426,7 +426,7 @@ let target = files[index]
 let f = function_at(target.items, position)
 var effects: List[ast.EffectName] = []
 for effect in op_texts(op, "uses") {
-set effects = append(effects, ast.EffectName { name: effect, span: f.name_span })
+set effects = append(effects, ast.EffectName { name: effect, span: f.name_span, scopes: [] })
 }
 done(with_file(files, index, replace_at(target.items, position, .FunctionItem(f with { effects: effects })), target.comments))
 }

@@ -146,7 +146,7 @@ def system_prompt(variant: Variant) -> str:
     rules = (
         "Rules for every answer:\n"
         "- Reply with the complete program in a single ```tessera code block. Text outside the block is ignored.\n"
-        "- The program is one file with a `main` function, or `handle` when the task asks for a web application. Its entry function may only use the effects `io` and `env` (a web application: none).\n"
+        "- The program is one file with a `main` function, or `handle` when the task asks for a web application. Its entry function may only use the effects `io` and `args` (a web application: none).\n"
     )
     last = "- Output must match the task exactly, including spacing and line breaks.\n"
     if not variant.reference:
@@ -312,11 +312,13 @@ def extract_files(answer: str) -> dict[str, str] | None:
 def main_effects(code: str) -> list[str]:
     """Effects declared by the entry function: `main`, or `handle` for web applications."""
     found: list[str] = []
-    for pattern in (r"fn\s+main\s*\(\s*\)\s*->\s*Unit(?:\s+uses\s+([a-z_,\s]+?))?\s*(?:=|\{)",
-                    r"fn\s+handle\s*\([^)]*\)\s*->\s*[\w.]+(?:\s+uses\s+([a-z_,\s]+?))?\s*(?:=|\{)"):
+    # An effect may carry a scope, as in `net("api.example.org")` (draft 0.29); only its name counts here.
+    for pattern in (r"fn\s+main\s*\(\s*\)\s*->\s*Unit(?:\s+uses\s+([^\n={]+?))?\s*(?:=|\{)",
+                    r"fn\s+handle\s*\([^)]*\)\s*->\s*[\w.]+(?:\s+uses\s+([^\n={]+?))?\s*(?:=|\{)"):
         match = re.search(pattern, code)
         if match and match.group(1):
-            found += [e.strip() for e in match.group(1).split(",") if e.strip()]
+            names = re.sub(r"\([^)]*\)", "", match.group(1))
+            found += [e.strip() for e in names.split(",") if e.strip()]
     return found
 
 

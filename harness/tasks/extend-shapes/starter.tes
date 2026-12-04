@@ -20,7 +20,7 @@ match shape {
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 for argument in args() {
 print("\(area(parse(argument)))")
 }

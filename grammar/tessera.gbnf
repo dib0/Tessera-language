@@ -16,7 +16,9 @@ import ::= "import " modpath (" uses " name (", " name)*)? "\n"
 modpath ::= name ("/" name)*
 test ::= "test " text " " block "\n"
 
-function ::= "fn " name "(" (param (", " param)*)? ") -> " type (" uses " name (", " name)*)? (" = " expr | " " block) "\n"
+function ::= "fn " name "(" (param (", " param)*)? ") -> " type (" uses " effect (", " effect)*)? (" = " expr | " " block) "\n"
+effect ::= name ("(" scope (", " scope)* ")")?
+scope ::= "\"" (text-char | escape)* "\""
 param ::= name ": " type
 record ::= "type " upper " {" ("}" | "\n" (field "\n" | comment "\n")* "}") "\n"
 field ::= name ": " type

@@ -2,7 +2,7 @@
   "kind": "extend",
   "effects": [
     "io",
-    "env"
+    "args"
   ],
   "tests": [
     {

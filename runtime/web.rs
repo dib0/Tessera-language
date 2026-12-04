@@ -1203,12 +1203,17 @@ fn tw_http_client(method: &str, url: &str, header_lines: &[Rc<String>], body: &[
     let host_lower = host.to_ascii_lowercase();
     let host_shown = if host_lower.contains(':') { format!("[{}]", host_lower) } else { host_lower.clone() };
     let host_port = format!("{}:{}", host_shown, port);
+    let scope = t_scope_of("net");
+    if let Some(hosts) = scope {
+        let ok = hosts.iter().map(|e| e.to_ascii_lowercase()).any(|e| e == "*" || e == host_lower || e == host_shown || e == host_port);
+        if !ok { return Err(format!("network access to {} is not allowed: `net` in the program's signature lists other hosts", host_port)); }
+    }
     match std::env::var("TESSERA_NET_ALLOW") {
         Ok(allow) => {
             let ok = allow.split(',').map(|e| e.trim().to_ascii_lowercase()).any(|e| !e.is_empty() && (e == "*" || e == host_lower || e == host_shown || e == host_port));
             if !ok { return Err(format!("network access to {} is not allowed", host_port)); }
         }
-        Err(_) => if t_in_request() { return Err(format!("network access to {} is not allowed: a web request reaches only the hosts listed in TESSERA_NET_ALLOW", host_port)); },
+        Err(_) => if t_in_request() && scope.is_none() { return Err(format!("network access to {} is not allowed: a web request reaches only the hosts listed in TESSERA_NET_ALLOW", host_port)); },
     }
     let mut user_headers = String::new();
     let mut has_host = false;

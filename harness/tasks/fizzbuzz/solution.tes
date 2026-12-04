@@ -18,7 +18,7 @@ to_text(n)
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let n = parse(args()[0])
 for i in range(1, n + 1) {
 print(line(i))

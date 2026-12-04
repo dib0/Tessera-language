@@ -1,0 +1,3 @@
+fn load() -> Text uses read("data") = read_file("data/a.txt")
+
+fn main() -> Unit uses io, read = print(load())

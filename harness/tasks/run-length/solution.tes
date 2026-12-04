@@ -29,7 +29,7 @@ set count = 0
 out
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let arguments = args()
 let result = if arguments[0] == "encode" { encode(arguments[1]) } else { decode(arguments[1]) }
 print(result)

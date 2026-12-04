@@ -1,0 +1,1 @@
+fn main() -> Unit uses io, read(".") = print(read_file("/etc/hostname"))

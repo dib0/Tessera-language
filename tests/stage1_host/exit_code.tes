@@ -1,5 +1,5 @@
 // S2.3: arguments in, exit code out. Usage: exit_code <code> <words...>
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let arguments = args()
 if length(arguments) == 0 {
 exit_with(64, "usage: exit_code <code> <words...>")

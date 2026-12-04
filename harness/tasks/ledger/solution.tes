@@ -46,7 +46,7 @@ _ => Option.None
 }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var balance = 0
 let arguments = args()
 for index in range(0, length(arguments)) {

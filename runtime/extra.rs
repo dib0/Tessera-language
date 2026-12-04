@@ -112,13 +112,13 @@ fn t_fs_read(path: &str, loc: &str) -> std::io::Result<Vec<u8>> {
     #[cfg(target_arch = "wasm32")]
     return t_wasm_read(path);
     #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::read(t_check_path(path, loc));
+    return std::fs::read(t_check_path_for("read", path, loc));
 }
 fn t_fs_write(path: &str, data: &[u8], loc: &str) -> std::io::Result<()> {
     #[cfg(target_arch = "wasm32")]
     return t_wasm_write(path, data);
     #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::write(t_check_path(path, loc), data);
+    return std::fs::write(t_check_path_for("write", path, loc), data);
 }
 fn t_read_text(path: Rc<String>, loc: &str) -> Result<Rc<String>, Rc<T_FileError>> {
     match t_fs_read(&path, loc) {
@@ -144,8 +144,15 @@ fn t_read_bytes(path: Rc<String>, loc: &str) -> Result<Rc<Vec<u8>>, Rc<T_FileErr
 fn t_write_bytes(path: Rc<String>, data: Rc<Vec<u8>>, loc: &str) -> Result<(), Rc<T_FileError>> {
     t_fs_write(&path, data.as_slice(), loc).map_err(t_file_error)
 }
+// `env` with a scope on the entry function names the variables the program may read; any other name is a mistake in the program.
+fn t_environment_variable_at(name: Rc<String>, loc: &str) -> Rc<String> {
+    if let Some(names) = t_scope_of("env") {
+        if !names.iter().any(|n| *n == name.as_str()) { t_fail("R024", format!("environment variable `{}` is not among those that `env` in the signature of `main` allows", name), loc) }
+    }
+    t_environment_variable(name)
+}
 fn t_list_directory(path: Rc<String>, loc: &str) -> Result<Rc<Vec<Rc<String>>>, Rc<T_FileError>> {
-    let entries = std::fs::read_dir(t_check_path(&path, loc)).map_err(t_file_error)?;
+    let entries = std::fs::read_dir(t_check_path_for("read", &path, loc)).map_err(t_file_error)?;
     let mut names = Vec::new();
     for entry in entries {
         let entry = entry.map_err(t_file_error)?;
@@ -158,10 +165,10 @@ fn t_create_directory(path: Rc<String>, loc: &str) -> Result<(), Rc<T_FileError>
     // The host's files have no directories of their own: a path is just a name.
     #[cfg(target_arch = "wasm32")]
     return Ok(());
-    std::fs::create_dir_all(t_check_path(&path, loc)).map_err(t_file_error)
+    std::fs::create_dir_all(t_check_path_for("write", &path, loc)).map_err(t_file_error)
 }
 fn t_remove_file(path: Rc<String>, loc: &str) -> Result<(), Rc<T_FileError>> {
-    std::fs::remove_file(t_check_path(&path, loc)).map_err(t_file_error)
+    std::fs::remove_file(t_check_path_for("write", &path, loc)).map_err(t_file_error)
 }
 
 // Logging: standard error, which hosts route to their error log.

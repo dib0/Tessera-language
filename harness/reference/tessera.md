@@ -1,12 +1,12 @@
 # Tessera language reference
 
-Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.28 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
+Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.29 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
 
 ## Program structure
 
 ```tessera
 note "Optional design note; must be directly above the declaration it describes."
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let names = args()
 for name in names {
 print("Hello, \(name)")
@@ -71,9 +71,11 @@ let squared = square(x)
 
 | Effect | Allows |
 |---|---|
-| `io` | `print`, `print_error`, `read_line`, `read_input`, `exit_with` |
-| `env` | `args`, `exit`, `exit_with`, `environment_variable` |
-| `fs` | `read_file`, `write_file`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `file_exists`, `list_directory`, `create_directory`, `remove_file` |
+| `io` | `print`, `print_error`, `read_line`, `read_input`, `exit`, `exit_with` |
+| `args` | `args` |
+| `env` | `environment_variable` |
+| `read` | `read_file`, `read_text`, `read_bytes`, `file_exists`, `list_directory` |
+| `write` | `write_file`, `write_text`, `write_bytes`, `create_directory`, `remove_file` |
 | `process` | `run_process` |
 | `time` | `now`, `monotonic`, `sleep` |
 | `random` | `random_int`, `random_bytes`, `password_hash` |
@@ -83,7 +85,9 @@ let squared = square(x)
 | `ui` | one window: drawing and events (see Windows) |
 | `audio` | `play_sound` |
 
-Functions without `uses` are pure. A function value with effects is called like any function; the caller declares its effects.
+Functions without `uses` are pure. A function value with effects is called like any function; the caller declares its effects. Declare exactly the effects a function uses: a missing one is E0301, an unused one E0302, also in `main`. There is no `fs` effect (it is `read` and `write`), and `exit` needs `io`, not `env`.
+
+The entry function (`main` or `handle`, and no other) may limit `read`, `write`, `net` and `env` to a scope, one or more plain text literals: `fn main() -> Unit uses io, read("data"), write("data/out"), net("api.example.org"), env("APP_PORT")`. A directory is relative to the working directory (`"."` is that directory itself); a host is `host` or `host:port`. Other functions write the bare effect (`uses read`). Outside the scope a file function stops with R016, `net_request` returns an error, and `environment_variable` stops with R024. Use scopes when the task names the directories, hosts or variables the program works with; without a scope `main` is not limited.
 
 ## Bindings
 
@@ -272,7 +276,7 @@ set out += item(name, length(name))
 out + "</ul>"
 }
 
-fn load(db: Database, user: Text) -> Text uses db, fs {
+fn load(db: Database, user: Text) -> Text uses db, read {
 let rows = db_query(db, "SELECT file FROM notes WHERE user = ?1", [user]) else return ""
 if length(rows) == 0 {
 return ""
@@ -323,10 +327,10 @@ match read_text("notes/\(file)") {
 | `parse_float` | `(text: Text) -> Option[Float]` |
 | `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`; `Decimal -> Int` (toward zero; also `Float -> Int`); `(Decimal, places: Int) -> Decimal` (also for `Float`); `Text -> Option[Decimal]` |
 | `read_line`, `read_input` | `() -> Option[Text] uses io` (`.None` at end of input); `() -> Text uses io` (all of standard input) |
-| `read_text`, `write_text` | `(path: Path) -> Result[Text, FileError] uses fs`; `(path: Path, content: Text) -> Result[Unit, FileError] uses fs` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
-| `list_directory`, `create_directory`, `remove_file` | `(path: Path) -> Result[List[Text], FileError]` (names, sorted), `-> Result[Unit, FileError]`; all `uses fs` |
-| `read_file`, `write_file`, `file_exists` | `(path: Path) -> Text`; `(path: Path, content: Text) -> Unit`; `(path: Path) -> Bool`; all `uses fs` (`read_file`/`write_file` stop with a runtime error on failure; prefer `read_text`/`write_text`) |
-| `read_bytes`, `write_bytes` | `(path: Path) -> Result[Bytes, FileError] uses fs`; `(path: Path, data: Bytes) -> Result[Unit, FileError] uses fs` (binary files) |
+| `read_text`, `write_text` | `(path: Path) -> Result[Text, FileError] uses read`; `(path: Path, content: Text) -> Result[Unit, FileError] uses write` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
+| `list_directory`, `create_directory`, `remove_file` | `(path: Path) -> Result[List[Text], FileError] uses read` (names, sorted); the other two `-> Result[Unit, FileError] uses write` |
+| `read_file`, `write_file`, `file_exists` | `(path: Path) -> Text uses read`; `(path: Path, content: Text) -> Unit uses write`; `(path: Path) -> Bool uses read` (`read_file`/`write_file` stop with a runtime error on failure; prefer `read_text`/`write_text`) |
+| `read_bytes`, `write_bytes` | `(path: Path) -> Result[Bytes, FileError] uses read`; `(path: Path, data: Bytes) -> Result[Unit, FileError] uses write` (binary files) |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time` (milliseconds since 1970 UTC); `() -> Int uses time` (milliseconds, for measuring); `(ms: Int) -> Unit uses time` |
 | `format_time`, `parse_time`, `http_date` | `(ms: Int) -> Text` (`2026-11-08T14:52:38.123Z`); `(text: Text) -> Option[Int]` (RFC 3339); `(ms: Int) -> Text` (`Sun, 08 Nov 2026 14:52:38 GMT`) |
 | `random_int`, `random_bytes` | `(low: Int, high: Int) -> Int uses random` (high exclusive); `(n: Int) -> Bytes uses random` (secure, not repeatable; use `std/rng` for repeatable numbers) |
@@ -337,9 +341,9 @@ match read_text("notes/\(file)") {
 | `from_code_point` | `(code: Int) -> Text` |
 | `from_code_points` | `(codes: List[Int]) -> Text` |
 | `value_or` | `(option: Option[T], default: T) -> T` |
-| `args` | `() -> List[Text] uses env` (command-line arguments, without the program name) |
-| `exit` | `(code: Int) -> Never uses env` (exit code 0 to 255) |
-| `exit_with` | `(code: Int, message: Text) -> Never uses io, env` (prints `message` and a newline to standard error, then exits) |
+| `args` | `() -> List[Text] uses args` (command-line arguments, without the program name) |
+| `exit` | `(code: Int) -> Never uses io` (exit code 0 to 255) |
+| `exit_with` | `(code: Int, message: Text) -> Never uses io` (prints `message` and a newline to standard error, then exits) |
 | `fail` | `(message: Text) -> Never` (stops with a runtime error; for impossible states) |
 | `bit_and`, `bit_or`, `bit_xor` | `(a: Int, b: Int) -> Int` (64-bit two's complement; `bit_and(-1, 255)` is `255`) |
 | `shift_left`, `shift_right` | `(value: Int, amount: Int) -> Int` (amount 0 to 63; `shift_left` is a runtime error when bits would be lost, so sign-extend with `if v >= 32768 { v - 65536 } else { v }`; `shift_right` is arithmetic: `shift_right(-5, 1)` is `-3`) |
@@ -394,14 +398,14 @@ print("\(p.x)")
 - Declarations are private unless marked `pub`. A public function or type may not mention a private type.
 - `import a/b` makes the module available as `b`; every use is qualified: `b.f(x)`, `b.Type`, `b.Type.Variant(1)`, also in types and patterns. There are no aliases, so a local name cannot be the same as an imported module's name (`let keys = ...` next to `import std/keys` is E0204).
 - Imports come first, every import must be used, and modules cannot import each other in a cycle.
-- An import allows the module no effects: `import a/b` is accepted only when no public function of `a/b` has a `uses`. For a module with effects, list all of them on the import: `import storage uses fs`, `import std/logging uses log`. Otherwise E0608, whose `fix:` line shows the import to write.
+- An import allows the module no effects: `import a/b` is accepted only when no public function of `a/b` has a `uses`. For a module with effects, list all of them on the import: `import storage uses read, write`, `import std/logging uses log`. Otherwise E0608, whose `fix:` line shows the import to write.
 - Only the entry file is given to the compiler; imported modules are found automatically.
 
 Error messages belong on standard error: `exit_with(1, "error: \(reason)")` reports and stops in one call, and its type `Never` fits anywhere, for example as a `match` arm that has no value to produce.
 
 ## Standard modules
 
-`import std/json` (also `std/url`, `std/html`, `std/http`) and use names through the last path segment: `json.parse(text)`. The standard modules with effects need them on the import: `import std/logging uses log`, `import std/config uses fs, env`, `import std/crypto uses random`, `import std/sound uses audio`, `import std/client uses net`. All others, `std/http` included, are imported without `uses`.
+`import std/json` (also `std/url`, `std/html`, `std/http`) and use names through the last path segment: `json.parse(text)`. The standard modules with effects need them on the import: `import std/logging uses log`, `import std/config uses env, read`, `import std/crypto uses random`, `import std/sound uses audio`, `import std/client uses net`. All others, `std/http` included, are imported without `uses`.
 
 - `std/json`: `enum Json { Null, Bool(value), Number(value: Decimal), String(value), Array(items), Object(fields: Map[Text, Json]) }`; `parse(text) -> Result[Json, Text]`, `encode(json) -> Text`, `field(json, name) -> Option[Json]`, `as_text`, `as_int`, `as_decimal`, `as_bool` (each `-> Option[...]`), `as_list(json) -> List[Json]`, `text_field(json, name)`, `int_field(json, name)`.
 - `std/url`: `percent_encode`, `percent_decode -> Option[Text]`, `parse_query(text) -> Map[Text, Text]`, `path_segments(path) -> List[Text]`.
@@ -419,7 +423,7 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 - `std/rng`: repeatable random numbers: `next(seed)`, `byte(seed)` and `roll(seed, low, high)`; the last two return `[value, next seed]`.
 - `std/crypto`: `encrypt(key, plaintext: Bytes, context: Text) -> Bytes` and `encrypt_text(key, text, context) -> Text` (`uses random`; random nonce included), `decrypt(key, sealed, context) -> Option[Bytes]`, `decrypt_text(key, token, context) -> Option[Text]` (`.None` if changed or the context differs), `new_key() -> Bytes uses random`, `derive_key(secret: Bytes, purpose: Text) -> Bytes` (32 bytes). Use it for encrypted cookies and tokens; `http.sign` only protects against changes.
 - `std/logging`: `Logger` is a value, passed to the functions that log: `let logger = logging.with_field(logging.new(.Info), "request", id)`, then `logging.info(logger, "saved", ["item": name])` (also `debug`, `warning`, `error`; the last argument is a `Map[Text, Text]`, `[:]` for none; `uses log`). Writes `[info] saved request=7f3a item=lamp`, values quoted and escaped. `Level` is `.Debug`, `.Info`, `.Warning`, `.Error`; `parse_level(text) -> Option[Level]`, `enabled(logger, level)`, `with_level`; `logger with { format: .Json }` for JSON lines; `render(logger, level, message, fields) -> Text` gives the line without writing it.
-- `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path: Path) -> Result[Config, Text]` (`uses fs`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
+- `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path: Path) -> Result[Config, Text]` (`uses read`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
 - `std/client`: the HTTP client, `client.get_text(address) -> Result[Text, Text]` and `client.fetch(method, address, headers: List[http.Header], body: Bytes) -> Result[client.Response, Text]` (`status`, `headers`, `body: Bytes`), both `uses net`, for `http://` and `https://`.
 - `std/http`: a web application has `fn handle(request: http.Request) -> http.Response` instead of `main` (no `io`). `Request` has `method` (`"GET"`), `path` (decoded), `query: Map[Text, Text]`, `headers: Map[Text, Text]` (lowercase names), `body: Bytes`. Responses: `http.text(status, body)`, `http.html(status, body: Html)`, `http.json(status, body)`, `http.redirect(location)`, `http.not_found()`, `http.bytes_response(status, content_type, body)`; `http.match_path("/items/:id", request.path) -> Option[Map[Text, Text]]`, `http.form(request)`, `http.cookie(request, name)`, `http.with_header(response, name, value)`, `http.with_cookie(response, name, value, max_age)`, `http.header(request, name) -> Option[Text]`, `http.text_body(request)`, `http.cookies(request)`, `http.sign(secret, value)`/`http.verify(secret, signed) -> Option[Text]`, `http.csrf_token(secret, session_id)`/`http.check_csrf(secret, session_id, token)`. Client (`uses net`, `http://` and `https://`; TLS 1.3, certificates always checked): `http.get_text(url) -> Result[Text, Text]`, `http.fetch(method, url, headers, body)`. In tests: `http.request(method, target, body)` and `http.response_text(response)`.
 - A web application is built with `tessera1 build app.tes -o app` and runs as CGI, as a server (`app serve --port 8080`, HTTPS with `--tls-cert cert.pem --tls-key key.pem`), FastCGI (`app fastcgi --port N`) or once (`app request GET /path`); `--library` builds a module for nginx, Apache or IIS. A runtime error in a request gives that request a 500. In a request, files are reached only below the working directory (a relative path without `..`; otherwise R016) and `net` reaches only the hosts listed in the environment variable `TESSERA_NET_ALLOW`; `TESSERA_FS_ROOT` names another directory.
@@ -443,7 +447,7 @@ tessera1 ast file.tes / tessera1 render file.json
 tessera1 interpret main.tes [-- args...]
 ```
 
-`interpret` runs `main` without compiling it, with the same output, errors and exit code as the built program, when `main` uses only `io`, `env`, `time`, `random` and `log` (otherwise E0707); the same interpreter runs programs in a browser through `browser/tessera.js`, where they may also use the effect `page` (the web page: `page_select(selector) -> List[PageElement]`, `element_select`, `element_text`/`set_element_text`, `element_attribute` (`-> Option[Text]`)/`set_element_attribute`/`remove_element_attribute`, `element_has_class`/`add_element_class`/`remove_element_class`, `set_element_style`, `create_element(tag)`, `append_element(parent, child)`, `insert_element_before(parent, child, before)`, `on_event(element, "click", handler)` and `on_timer(element, ms, handler)` with `handler: fn(PageEvent) -> Unit uses page`, `prevent_default()`, `page_confirm`, `copy_to_clipboard`, `media_matches`, `stored_text`/`store_text`). Each event runs the program again with only its handler, so keep state in the page (classes, attributes). `PageEvent` has `kind`, `element`, `target`, `x`, `y`, `width`, `height` (Float, relative to `element`), `key` and `pointer`. `build` keeps the generated Rust as `program.rs`. Compiler exit codes: 0 ok, 1 compile errors, 2 usage error. `format` writes the one canonical text of a program. `fix` applies every fix the diagnostics carry (see below). `edit` applies typed changes and writes nothing unless the whole program still checks; operations: `add_fn`/`add_item` (`source`, `after`), `replace_fn` (`name`, `source`), `remove_fn` (`name`), `rename_symbol` (`from`, `to`; `Type.variant` or `Type.field`, or a local with `fn`), `set_effect` (`fn`, `uses`), `add_match_arm` (`fn`, `match`, `arm`), `insert_stmt_after`/`insert_stmt_before`/`replace_stmt` (`fn`, `anchor`: the statement's canonical first line, `source`), `remove_stmt`; `"file"` selects a module.
+`interpret` runs `main` without compiling it, with the same output, errors and exit code as the built program, when `main` uses only `io`, `args`, `env`, `time`, `random` and `log` (otherwise E0707); the same interpreter runs programs in a browser through `browser/tessera.js`, where they may also use the effect `page` (the web page: `page_select(selector) -> List[PageElement]`, `element_select`, `element_text`/`set_element_text`, `element_attribute` (`-> Option[Text]`)/`set_element_attribute`/`remove_element_attribute`, `element_has_class`/`add_element_class`/`remove_element_class`, `set_element_style`, `create_element(tag)`, `append_element(parent, child)`, `insert_element_before(parent, child, before)`, `on_event(element, "click", handler)` and `on_timer(element, ms, handler)` with `handler: fn(PageEvent) -> Unit uses page`, `prevent_default()`, `page_confirm`, `copy_to_clipboard`, `media_matches`, `stored_text`/`store_text`). Each event runs the program again with only its handler, so keep state in the page (classes, attributes). `PageEvent` has `kind`, `element`, `target`, `x`, `y`, `width`, `height` (Float, relative to `element`), `key` and `pointer`. `build` keeps the generated Rust as `program.rs`. Compiler exit codes: 0 ok, 1 compile errors, 2 usage error. `format` writes the one canonical text of a program. `fix` applies every fix the diagnostics carry (see below). `edit` applies typed changes and writes nothing unless the whole program still checks; operations: `add_fn`/`add_item` (`source`, `after`), `replace_fn` (`name`, `source`), `remove_fn` (`name`), `rename_symbol` (`from`, `to`; `Type.variant` or `Type.field`, or a local with `fn`), `set_effect` (`fn`, `uses`), `add_match_arm` (`fn`, `match`, `arm`), `insert_stmt_after`/`insert_stmt_before`/`replace_stmt` (`fn`, `anchor`: the statement's canonical first line, `source`), `remove_stmt`; `"file"` selects a module.
 
 Runtime errors (`R001` index out of bounds, `R002` overflow, `R003` division by zero, `R004` argument out of range, `R010` `fail`, `R019` `assert`, `R023` unsafe file name in a `Path`, ...) cannot be caught: the program prints `runtime error R001: ...` with the location to standard error and exits with code 70. Expected failures are `Result` values.
 

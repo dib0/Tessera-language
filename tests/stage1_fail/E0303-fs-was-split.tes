@@ -1,0 +1,2 @@
+// Until draft 0.29 `fs` covered reading and writing files.
+fn main() -> Unit uses io, fs = print(read_file("a.txt"))

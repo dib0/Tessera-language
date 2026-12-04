@@ -397,6 +397,10 @@ strings UTF-8.
   module is the web server's and seldom what the application wants, so set
   `TESSERA_FS_ROOT`; and it reaches no host until `TESSERA_NET_ALLOW` lists
   it (`api.example.org,10.0.0.5:8080`). `*` as the value lifts either limit.
+  Since draft 0.29 the application can state its reach itself, in the
+  signature of `handle`: `uses read("templates"), net("api.example.org")`.
+  Such a scope allows those hosts without `TESSERA_NET_ALLOW`, and the two
+  variables can then only narrow it.
   Set them with `TesseraEnv` (Apache), `tessera_env` (nginx), app pool
   `environmentVariables` (IIS), `<environmentVariables>` (HttpPlatformHandler)
   or the process environment (CGI/FastCGI/HTTP). In a native module they are

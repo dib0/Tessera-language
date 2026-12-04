@@ -9,7 +9,7 @@ set counts = replace_at(counts, code - 97, counts[code - 97] + 1)
 counts
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var keys: List[List[Int]] = []
 var groups: List[List[Text]] = []
 for word in args() {

@@ -307,7 +307,18 @@ let inner = gen_expr(g with { top_block: false, moving: last_uses(f.body) }, f.b
 code(inner.gen with { moving: [] }, "{\n    \(inner.text)\n}")
 }
 }
-let entered = with_first_line(body.text, "t_enter(\(location(g, f.name_span)));", 1)
+var first = "t_enter(\(location(g, f.name_span)));"
+// The scopes of the entry function (spec 9.2) become the limits the runtime enforces.
+for effect in f.effects {
+if length(effect.scopes) > 0 {
+var values: List[Text] = []
+for scope in effect.scopes {
+set values = append(values, "\"\(scope)\"")
+}
+set first = "\(first) t_scope(\"\(effect.name)\", &[\(join(values, ", "))]);"
+}
+}
+let entered = with_first_line(body.text, first, 1)
 code(body.gen, "\(out)fn f_\(f.name)(\(join(params, ", "))) -> \(ret) \(entered)\n")
 }
 
@@ -1156,7 +1167,7 @@ _ => call_with_location("t_repeat", a, loc)
 "to_upper" => "t_to_upper(&" + a[0] + ")"
 "fail" => call_with_location("t_user_fail", a, loc)
 "file_exists" => call_plain("t_file_exists", a)
-"environment_variable" => call_plain("t_environment_variable", a)
+"environment_variable" => call_with_location("t_environment_variable_at", a, loc)
 "run_process" => call_plain("t_run_process", a)
 "rgb" => call_with_location("t_rgb", a, loc)
 "open_window" => call_with_location("t_open_window", a, loc)

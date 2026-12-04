@@ -2,7 +2,7 @@ import policy/rules
 import policy/parse
 
 note "All rules are collected first, so a check sees every rule given anywhere in the arguments; checks are answered in argument order."
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var all_rules: List[rules.Rule] = []
 var checks: List[parse.Command] = []
 var position = 0

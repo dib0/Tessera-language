@@ -50,7 +50,7 @@ Model First Programming (spec section 20): prefer `tessera1 edit` over text edit
 - Reusing a name in a nested block, loop variable or match binding: there is no shadowing (E0204). The same holds for a local named like an imported module (`let keys` next to `import std/keys`).
 - Keywords as names: `note`, `type`, `match`, `in`, `with`, ... (E0110).
 - Naming your function like a built-in, also inside a module (`to_int`, `draw_line`, `text_width`): E0211. Pick another name.
-- Declaring an effect that is not used (E0302, also in `main`), importing a module that has effects without listing them (`import std/logging uses log`, E0608), or calling something whose effect is not declared (E0301).
+- Writing `uses fs` (it is `read` and/or `write` since draft 0.29) or `uses env` for `args()` and `exit` (they need `args` and `io`). Declaring an effect that is not used (E0302, also in `main`), importing a module that has effects without listing them (`import std/logging uses log`, E0608), or calling something whose effect is not declared (E0301).
 - An expression statement whose value is dropped (E0508): use it or write `let _ = ...`.
 - `else` on a new line instead of `} else {` (E0111); a line break before a binary operator (the statement already ended).
 - Mixing `Int`, `Decimal` and `Float` (E0503). `var total = 0.0` is a `Decimal`; write `var total: Float = 0.0` for a float.

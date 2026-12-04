@@ -47,7 +47,7 @@ return Result.Error("expected one result")
 Result.Ok(stack[0])
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 match evaluate(args()) {
 Result.Ok(value) => print(to_text(value))
 Result.Error(message) => {

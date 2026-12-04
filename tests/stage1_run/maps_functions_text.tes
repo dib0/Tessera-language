@@ -27,7 +27,7 @@ return .Some(n)
 .None
 }
 
-fn main() -> Unit uses io, fs, log, env {
+fn main() -> Unit uses io, read, log {
 let counts = count_words("b a b c b a")
 for key in keys(counts) {
 print("\(key)=\(value_or(get(counts, key), 0))")

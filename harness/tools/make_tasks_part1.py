@@ -6,7 +6,7 @@ def unindent(code):
     """Tessera's canonical layout has no indentation; the harness indents per variant."""
     return "\n".join(line.lstrip(" ") for line in code.split("\n"))
 
-def task(tid, kind, prompt, tests, solution, starter=None, effects=("io", "env")):
+def task(tid, kind, prompt, tests, solution, starter=None, effects=("io", "args")):
     d = os.path.join(ROOT, tid)
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, "task.md"), "w").write(re.sub(r"```tessera\n.*?```", lambda m: unindent(m.group(0)), prompt.strip(), flags=re.S) + "\n")

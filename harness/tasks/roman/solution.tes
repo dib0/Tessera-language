@@ -27,7 +27,7 @@ set remaining = remaining - values[index]
 out
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var failed = false
 for argument in args() {
 let number = value_or(parse(argument), 0)

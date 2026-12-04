@@ -1,3 +1,3 @@
-fn main() -> Unit uses env {
+fn main() -> Unit uses io {
 exit(256)
 }

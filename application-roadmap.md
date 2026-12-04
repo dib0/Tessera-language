@@ -112,7 +112,7 @@ Effects are Tessera's capability system, so every new kind of access is a new ef
 | `log` (P2) | Servers need structured logs that go to the host's log, not standard output | `log(level, message)` under `log`; the host decides where it goes |
 | `net` (P2) | HTTP clients, calling other services | A blocking HTTP client first (`http.get`, `http.request`), raw TCP later. Planned (section 18.5) |
 | `db` (P2/P3) | Almost every web application stores data | SQLite first (embedded, no server), then PostgreSQL. Only parameterized queries (`query(sql, [params])`), so SQL injection cannot be written. Rows as `Map[Text, Value]` until generics allow typed rows |
-| Narrower capabilities (P3) | `fs` allows the whole file system; a hosted application should only touch its own directory | Effect parameters configured by the host, for example `fs` limited to a root directory and `net` to a list of hosts. Enforced in the runtime, visible in the signature |
+| Narrower capabilities (P3; done in draft 0.29 as `read`/`write`, `args`/`env` and scopes on the entry function) | `fs` allows the whole file system; a hosted application should only touch its own directory | Effect parameters configured by the host, for example `fs` limited to a root directory and `net` to a list of hosts. Enforced in the runtime, visible in the signature |
 
 ### 3.5 The web layer (P2)
 

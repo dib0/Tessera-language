@@ -18,7 +18,7 @@ set total = total + number
 print("average: " + to_text(total / length(numbers)))
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var numbers: List[Int] = []
 for argument in args() {
 set numbers = append(numbers, parse(argument))

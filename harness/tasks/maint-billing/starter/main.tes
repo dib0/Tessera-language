@@ -2,7 +2,7 @@ import billing/money
 import billing/tax
 import billing/invoice
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var lines: List[invoice.Line] = []
 var position = 0
 for argument in args() {

@@ -14,7 +14,7 @@ set count = count + 1
 count
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var total = 0
 for word in args() {
 let count = count_vowels(word)

@@ -12,7 +12,7 @@ match e {
 }
 }
 
-fn main() -> Unit uses io, fs, env {
+fn main() -> Unit uses io, read, write, args {
 let arguments = args()
 let data = read_bytes(trusted_path(arguments[0])) else exit_with(2, "cannot read the fixture")
 var sum = 0

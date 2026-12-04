@@ -82,7 +82,7 @@ Each event runs the program again, calling only its handler, which takes 1 to 3 
 - A program runs on the calling thread until it ends. Run long programs in a Web Worker: the module works there unchanged.
 - The browser's own stack allows about 940 nested calls in V8. Beyond the limit (700 by default) a program stops with R013.
 - The interpreter is much slower than a compiled program. `set xs[i] = v` copies the list, so programs that update large buffers element by element are slow (spec section 19).
-- `fs`, `net`, `db`, `process`, `ui` and `audio` are not available. `page` handlers work only in interpreted programs, not in `build --wasm` modules.
+- `read`, `write`, `net`, `db`, `process`, `ui` and `audio` are not available. `page` handlers work only in interpreted programs, not in `build --wasm` modules.
 
 ## Host interface
 

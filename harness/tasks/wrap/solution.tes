@@ -6,7 +6,7 @@ set value = value * 10 + (code - 48)
 value
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let arguments = args()
 let width = parse(arguments[0])
 var line = ""

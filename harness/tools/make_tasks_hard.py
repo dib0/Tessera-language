@@ -29,7 +29,7 @@ def task(tid, prompt, tests, heldout, policy=()):
     with open(os.path.join(d, "task.md"), "w", encoding="utf-8") as f:
         f.write(prompt.strip() + "\n")
     with open(os.path.join(d, "task.json"), "w", encoding="utf-8") as f:
-        json.dump({"kind": "maintain", "suite": "hard", "effects": ["io", "env"], "examples": 2, "tests": tests}, f, indent=2)
+        json.dump({"kind": "maintain", "suite": "hard", "effects": ["io", "args"], "examples": 2, "tests": tests}, f, indent=2)
         f.write("\n")
     held = {"tests": heldout}
     if policy:

@@ -265,7 +265,7 @@ diagnostics: List[source.Diagnostic]
 }
 
 note "The text of a source file. A `.json` file holds a syntax tree (spec section 20.1); its canonical text is what the rest of the compiler reads, so diagnostics point into that text."
-fn source_text(path: Text, file: Int, overrides: Map[Text, Text]) -> SourceText uses fs {
+fn source_text(path: Text, file: Int, overrides: Map[Text, Text]) -> SourceText uses read {
 match get(overrides, path) {
 .Some(changed) => return SourceText { text: changed, diagnostics: [] }
 .None => {}
@@ -286,7 +286,7 @@ source.error_help("E0701", source.span_of(file, 1, 1, 2), "invalid syntax tree: 
 }
 
 note "Loads the entry files and, following `import`s, every module they need. Module files are found relative to the directory of the first entry file."
-fn load_program(entry_paths: List[Text], windows: Bool, overrides: Map[Text, Text]) -> Loaded uses fs {
+fn load_program(entry_paths: List[Text], windows: Bool, overrides: Map[Text, Text]) -> Loaded uses read {
 let root = directory_of(entry_paths[0], windows)
 var files: List[source.SourceFile] = []
 var module_paths: List[Text] = []
@@ -406,7 +406,7 @@ set states = append(states, 0)
 visit_module(0, modules, Visit { states: states, diagnostics: [] }, []).diagnostics
 }
 
-fn run_frontend(entry_paths: List[Text], tests: Bool, windows: Bool, overrides: Map[Text, Text]) -> Frontend uses fs {
+fn run_frontend(entry_paths: List[Text], tests: Bool, windows: Bool, overrides: Map[Text, Text]) -> Frontend uses read {
 let loaded = load_program(entry_paths, windows, overrides)
 var diagnostics = loaded.diagnostics
 var program = checker.CheckedProgram { items: [], type_defs: [], diagnostics: [], uses_ui: false, uses_audio: false, entry: "" }
@@ -492,7 +492,7 @@ return .Error(parsed.diagnostics)
 .Ok(printer.render_file(parsed.items, parsed.comments, 0))
 }
 
-fn format_files(paths: List[Text], check: Bool) -> Int uses io, fs {
+fn format_files(paths: List[Text], check: Bool) -> Int uses io, read, write {
 var changed = 0
 var failed = false
 for path in paths {
@@ -563,7 +563,7 @@ FixRound { texts: texts, applied: applied }
 }
 
 note "Applies fixes until none is left (at most 10 rounds, since one fix can uncover the next error), then writes the files and reports what remains."
-fn run_fix(options: Options, windows: Bool) -> Int uses io, fs {
+fn run_fix(options: Options, windows: Bool) -> Int uses io, read, write {
 var texts: Map[Text, Text] = [:]
 var applied: List[Text] = []
 var frontend = run_frontend(options.files, false, windows, texts)
@@ -647,7 +647,7 @@ set out = append(out, f with { items: parsed.items, comments: parsed.comments })
 .Ok(out)
 }
 
-fn rename_spans(op: json.Json, files: List[edit.EditFile], default_path: Text, options: Options, windows: Bool) -> Map[Text, Bool] uses fs {
+fn rename_spans(op: json.Json, files: List[edit.EditFile], default_path: Text, options: Options, windows: Bool) -> Map[Text, Bool] uses read {
 let empty: Map[Text, Bool] = [:]
 if value_or(json.text_field(op, "op"), "") != "rename_symbol" or json.field(op, "fn") != .None {
 return empty
@@ -674,7 +674,7 @@ return empty
 edit.typed_spans(frontend.program.items, files[index].module_path, from, kind, files, index)
 }
 
-fn run_edit(options: Options, windows: Bool) -> Int uses io, fs {
+fn run_edit(options: Options, windows: Bool) -> Int uses io, read, write {
 if options.ops == "" and options.op == "" {
 print_error("error: `edit` needs `--ops <file.json>` or `--op <json>`")
 return 2
@@ -755,7 +755,7 @@ print_error("ok: \(length(ops)) operation(s) applied, the program checks")
 }
 
 note "`ast`: text to JSON; `render`: JSON to canonical text. Both read one file."
-fn convert_file(command: Text, options: Options) -> Int uses io, fs {
+fn convert_file(command: Text, options: Options) -> Int uses io, read, write {
 if length(options.files) != 1 {
 print_error("error: `\(command)` takes exactly one file")
 return 2
@@ -792,7 +792,7 @@ run_process("\(to_slashes(home))/.cargo/bin/rustc", arguments)
 }
 
 note "The effects `interpret` offers. A browser host (browser/tessera.js) sets `TESSERA_PAGE=1` and adds `page`."
-fn interpreter_effects() -> List[Text] uses env = if environment_variable("TESSERA_PAGE") == "1" { ["io", "env", "time", "random", "log", "page"] } else { ["io", "env", "time", "random", "log"] }
+fn interpreter_effects() -> List[Text] uses env = if environment_variable("TESSERA_PAGE") == "1" { ["io", "args", "env", "time", "random", "log", "page"] } else { ["io", "args", "env", "time", "random", "log"] }
 
 note "Runs a checked program with the interpreter (spec section 21). `main` declares every effect the program uses, so its `uses` clause decides whether the program can run."
 fn run_interpreter(frontend: Frontend, options: Options) -> Int uses io, env, time, random, log, page {
@@ -804,7 +804,7 @@ match item {
 set found = true
 for effect in f.effects {
 if not source.contains_text(interpreter_effects(), effect.name) {
-set problems += [source.error_help("E0707", effect.span, "`interpret` cannot run a program that uses `\(effect.name)`", if effect.name == "page" { "`page` exists only in a browser: run the program with browser/tessera.js" } else { "the interpreter offers only the effects io, env, time, random and log (and `page` in a browser): remove `\(effect.name)` from `main` and the functions that need it, or compile the program with `tessera1 build`" })]
+set problems += [source.error_help("E0707", effect.span, "`interpret` cannot run a program that uses `\(effect.name)`", if effect.name == "page" { "`page` exists only in a browser: run the program with browser/tessera.js" } else { "the interpreter offers only the effects io, args, env, time, random and log (and `page` in a browser): remove `\(effect.name)` from `main` and the functions that need it, or compile the program with `tessera1 build`" })]
 }
 }
 }
@@ -824,7 +824,7 @@ let depth = value_or(parse_int(environment_variable("TESSERA_INTERPRET_DEPTH")),
 interp.run(frontend.program, paths_of(frontend.files), options.program_args, depth, options.handler)
 }
 
-fn main() -> Unit uses io, fs, env, process, time, random, log, page {
+fn main() -> Unit uses io, read, write, env, process, time, random, log, page, args {
 let windows = on_windows()
 let options = match parse_options(args()) {
 .Ok(parsed) => parsed

@@ -107,7 +107,7 @@ uses_audio: Bool
 entry: Text
 }
 
-fn effect_names() -> List[Text] = ["io", "fs", "env", "process", "ui", "time", "random", "log", "db", "net", "audio", "page"]
+fn effect_names() -> List[Text] = ["io", "read", "write", "args", "env", "process", "ui", "time", "random", "log", "db", "net", "audio", "page"]
 
 fn generic_builtin_names() -> List[Text] = ["to_text", "length", "append", "concat", "slice", "replace_at", "value_or", "sort", "index_of", "contains", "get", "put", "remove", "keys", "values", "map", "filter", "sort_by"]
 
@@ -118,7 +118,7 @@ Builtin { name: name, params: params, return_type: return_type, effect: effect }
 }
 
 fn builtin_table() -> List[Builtin] {
-[builtin("print", [.Text], .Unit, "io"), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("slice_text", [.Text, .Int, .Int], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "fs"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "fs"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "fs"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "fs"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "fs"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "fs"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "fs"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "fs"), builtin("write_file", [.Path, .Text], .Unit, "fs"), builtin("args", [], list_of(.Text), "env"), builtin("exit", [.Int], .Never, "env"), builtin("exit_with", [.Int, .Text], .Never, "env"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "fs"), builtin("environment_variable", [.Text], .Text, "env"), builtin("run_process", [.Text, list_of(.Text)], .Int, "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
+[builtin("print", [.Text], .Unit, "io"), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("slice_text", [.Text, .Int, .Int], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "read"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "write"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "read"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "write"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "read"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "read"), builtin("write_file", [.Path, .Text], .Unit, "write"), builtin("args", [], list_of(.Text), "args"), builtin("exit", [.Int], .Never, "io"), builtin("exit_with", [.Int, .Text], .Never, "io"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "read"), builtin("environment_variable", [.Text], .Text, "env"), builtin("run_process", [.Text, list_of(.Text)], .Int, "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
 }
 
 note "The built-ins of the `page` effect (spec section 21.5): the web page of a browser host."
@@ -823,7 +823,7 @@ set c = report(c, source.error_help("E0604", i.span, "two imports are both named
 set paths = append(paths, i.path)
 set aliases = append(aliases, i.alias)
 for effect in i.allowed {
-if not source.contains_text(effect_names(), effect) {
+if effect != "fs" and not source.contains_text(effect_names(), effect) {
 set c = report(c, source.error_help("E0303", i.span, "unknown effect `\(effect)`", "known effects are: \(join(effect_names(), ", "))"))
 }
 }
@@ -960,7 +960,14 @@ let ret = resolve(c, f.return_type)
 set c = ret.checker
 var effects: List[Text] = []
 for effect in f.effects {
-if not source.contains_text(effect_names(), effect.name) {
+set c = check_scopes(c, f, effect)
+if effect.name == "fs" {
+for part in ["read", "write"] {
+if not source.contains_text(effects, part) {
+set effects = append(effects, part)
+}
+}
+} else if not source.contains_text(effect_names(), effect.name) {
 set c = report(c, suggest(source.error_help("E0303", effect.span, "unknown effect `\(effect.name)`", "known effects are: \(join(effect_names(), ", "))"), effect.span, effect.name, effect_names(), ""))
 } else if source.contains_text(effects, effect.name) {
 set c = report(c, source.error("E0304", effect.span, "effect `\(effect.name)` is listed twice"))
@@ -1017,7 +1024,17 @@ set where = append(where, "`\(effect)` (in `\(slice_name(s.name, imported_prefix
 }
 }
 }
-if length(missing) > 0 {
+if source.contains_text(i.allowed, "fs") {
+var kept: List[Text] = []
+for effect in i.allowed {
+if effect != "fs" {
+set kept = append(kept, effect)
+}
+}
+let wanted = if length(kept + missing) == 0 { "import \(i.path)" } else { "import \(i.path) uses \(join(kept + missing, ", "))" }
+let d = source.error_help("E0303", i.span, "unknown effect `fs`", "since draft 0.29 reading and writing files are two effects: write `read`, `write` or both")
+set c = report(c, source.with_fix(d, "write `\(wanted)`", [source.replace_span(i.span, wanted)]))
+} else if length(missing) > 0 {
 let allowed_text = if length(i.allowed) == 0 { "allows no effects" } else { "allows only: \(join(i.allowed, ", "))" }
 let wanted = "import \(i.path) uses \(join(i.allowed + missing, ", "))"
 let d = source.error_help("E0608", i.span, "module `\(i.path)` uses \(join(where, ", ")), but this import \(allowed_text)", "an import without `uses` promises that the module uses no effect; write `\(wanted)` if the module is meant to have that access, or change the module")
@@ -1156,7 +1173,17 @@ set c = report(c, d with { label: "this is `\(ast.type_text(body_type))`" })
 }
 set c = pop_scope(c, 0)
 for effect in f.effects {
-if source.contains_text(signature.effects, effect.name) and not source.contains_text(c.used_effects, effect.name) {
+if effect.name == "fs" {
+var parts: List[Text] = []
+for part in ["read", "write"] {
+if source.contains_text(c.used_effects, part) and not declares(f, part) {
+set parts = append(parts, part)
+}
+}
+let d = source.error_help("E0303", effect.span, "unknown effect `fs`", "since draft 0.29 reading and writing files are two effects: write `read`, `write` or both")
+set c = report(c, if length(parts) == 0 { source.with_fix(d, "remove `fs` from the signature", [remove_effect_edit(f, effect)]) } else { source.with_fix(d, "write `\(join(parts, ", "))`", [source.replace_span(effect.span, join(parts, ", "))]) })
+}
+if source.contains_text(signature.effects, effect.name) and declares(f, effect.name) and not source.contains_text(c.used_effects, effect.name) {
 let d = source.error_help("E0302", effect.span, "function `\(f.name)` declares effect `\(effect.name)` but never uses it", "remove `\(effect.name)` from the `uses` list so the signature does not overstate what the function can do")
 set c = report(c, source.with_fix(d, "remove `\(effect.name)` from the signature", [remove_effect_edit(f, effect)]))
 }
@@ -2801,9 +2828,6 @@ set c = use_effect(c, b.effect, name, e.span)
 if name == "next_event" or name == "poll_event" {
 set c = mark_window_event(c, "WindowEvent")
 }
-if name == "exit_with" {
-set c = use_effect(c, "io", name, e.span)
-}
 if length(args) != length(b.params) {
 let all = arity_error(c, name, args, length(b.params), e.span)
 return call_result(all.checker, e, name, name_span, all.args, b.return_type)
@@ -2858,6 +2882,71 @@ source.with_fix(d, message, [source.replace_span(source.start_of(span), before),
 }
 
 note "Removes one effect from a `uses` list, with its separator (or the whole `uses` when it is the only one)."
+fn scoped_effects() -> List[Text] = ["read", "write", "net", "env"]
+
+fn only_these(value: Text, extra: Text) -> Bool {
+let allowed = code_points(extra)
+for code in code_points(value) {
+let letter = (code >= 97 and code <= 122) or (code >= 65 and code <= 90)
+let digit = code >= 48 and code <= 57
+if not (letter or digit or contains(allowed, code)) {
+return false
+}
+}
+true
+}
+
+note "What is wrong with a scope value, or empty text when it is fine. A directory is relative and stays below the working directory, a host is `host` or `host:port`, a variable is one name; `*` (any host) is the only wildcard."
+fn scope_problem(effect: Text, value: Text) -> Text {
+if effect == "net" {
+return if value == "*" or (value != "" and only_these(value, ".-:[]")) { "" } else { "a host is written `host` or `host:port`, e.g. `net(\"api.example.org\")`; `net(\"*\")` allows every host" }
+}
+if effect == "env" {
+return if value != "" and only_these(value, "_") { "" } else { "write the name of one environment variable, e.g. `env(\"APP_PORT\")`" }
+}
+if value == "." {
+return ""
+}
+for segment in split(value, "/") {
+if segment == "" or segment == "." or segment == ".." or not only_these(segment, "._-") {
+return "write a directory below the working directory, e.g. `\(effect)(\"data\")` or `\(effect)(\"data/cache\")`; `.` is the working directory itself"
+}
+}
+""
+}
+
+fn check_scopes(start: Checker, f: ast.Function, effect: ast.EffectName) -> Checker {
+if length(effect.scopes) == 0 {
+return start
+}
+var c = start
+let plain = [source.replace_span(effect.span, effect.name)]
+if not (c.prefix == "" and (f.name == "main" or f.name == "handle")) {
+let d = source.error_help("E0305", effect.span, "only `main` or `handle` can limit an effect to a scope", "write `\(effect.name)` here; a scope limits the whole program, so it belongs on the entry function")
+return report(c, source.with_fix(d, "write `\(effect.name)`", plain))
+}
+if not source.contains_text(scoped_effects(), effect.name) {
+let d = source.error_help("E0306", effect.span, "effect `\(effect.name)` cannot have a scope", "scopes exist for `read` and `write` (directories), `net` (hosts) and `env` (variable names)")
+return report(c, source.with_fix(d, "write `\(effect.name)`", plain))
+}
+for value in effect.scopes {
+let problem = scope_problem(effect.name, value)
+if problem != "" {
+set c = report(c, source.error_help("E0307", effect.span, "`\(value)` cannot be a scope of `\(effect.name)`", problem))
+}
+}
+c
+}
+
+fn declares(f: ast.Function, name: Text) -> Bool {
+for effect in f.effects {
+if effect.name == name {
+return true
+}
+}
+false
+}
+
 fn remove_effect_edit(f: ast.Function, effect: ast.EffectName) -> source.TextEdit {
 let count = length(f.effects)
 var position = 0

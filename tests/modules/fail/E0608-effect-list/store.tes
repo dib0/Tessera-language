@@ -1,4 +1,4 @@
-pub fn save(message: Text) -> Unit uses io, fs {
+pub fn save(message: Text) -> Unit uses io, write {
 print(message)
 write_file("out.txt", message)
 }
