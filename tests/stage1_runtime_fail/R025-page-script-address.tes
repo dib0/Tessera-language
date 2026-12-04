@@ -1,0 +1,5 @@
+// Spec section 21.5: a link may not carry a script, also not when the scheme is disguised with
+// spaces, capitals or a tab, the way a browser still reads it.
+fn main() -> Unit uses page {
+set_element_attribute(PageElement { id: 1 }, "href", " Java\tScript:alert(1)")
+}

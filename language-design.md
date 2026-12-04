@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.29. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), and the standard module `std/client` of draft 0.28. Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.30. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), the standard module `std/client` of draft 0.28, and the limits on `page` of draft 0.30 (section 21.5). Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -382,6 +382,25 @@ Rejected:
 - **A manifest file next to the program.** The signature already is the place where capabilities are read.
 
 Programs that had to change: every function that used `fs`, and every `main` that used `env` for `args()` or `exit`. In this repository `tessera1 fix` did all of it. The three test programs shared with stage 0 keep the old names; the suite gives stage 1 a copy with the signature of `main` respelled.
+
+From draft 0.29 to 0.30, **the `page` effect cannot put script into the page** (section 21.5). `create_element` and `set_element_attribute` passed any tag and any attribute to the browser, so a program that built an element or an attribute from text it did not write (a query string, a stored value, the text of another element) could add a `script` element, an `onclick` attribute or a `javascript:` link. The rule that kept `innerHTML` out of the language was not kept by these two.
+
+| Changed | Why |
+|---|---|
+| `create_element` refuses a tag that runs code or loads another document: `script`, `style`, `link`, `meta`, `base`, `iframe`, `frame`, `frameset`, `object`, `embed`, `applet`, `portal`, `fencedframe`; and text that is not a tag name | These are the elements whose mere presence does something. Every other name gives an element that only shows what is put into it. |
+| `set_element_attribute` refuses a name that starts with `on`, `srcdoc`, `style`, text that is not an attribute name, and for `href`, `xlink:href`, `src`, `action`, `formaction`, `data`, `poster`, `background` and `cite` every address with a scheme other than `http`, `https`, `mailto` or `tel` | An event handler attribute and a `javascript:` address run their value as script; `data:` can carry a whole document. `on_event` and `set_element_style` are the existing ways to do what `on...` and `style` would do, one property or one handler at a time. |
+| R025 for all of these, raised by the runtime and by the interpreter with the program's location; the host `browser/tessera.js` refuses the same things once more | A refusal that stops the program is seen in the first test; a silent one would leave a page that half works. The host is the last check because it is what touches the page. |
+| A handler is registered only by `on_event` and `on_timer`. The attributes `data-tessera-on-<kind>` and `data-tessera-timer` still show what is registered, and setting them does nothing | Until now the host made a listener of any such attribute, so `set_element_attribute` with a name taken from data could register any function of the program as a handler. |
+| `on_event` refuses a kind that is not letters and digits (R025) | An event kind is a name; nothing else can be one. |
+
+Rejected:
+
+- **A list of allowed tags.** Every name outside the refused ones gives an element without behaviour of its own (an unknown name is an unknown element), so a list of some hundred names would add maintenance and no safety.
+- **Refusing silently.** The program would go on with an element that is not there.
+- **Checking literal arguments at compile time as well.** `create_element("script")` could be a compile error, but the rule would then exist in two forms, and the runtime check is needed anyway for values. Left out until a measurement asks for it.
+- **A type for addresses**, as `Path` is for file names (section 5.7). Right for a larger page library; for one attribute function the check on the value is enough.
+
+Programs that had to change: none in this repository or the website.
 
 ## 4. Source files and lexical structure
 
@@ -1372,6 +1391,7 @@ Some errors can only be detected while running. A program cannot catch them; the
 | R022 | A `page` built-in where there is no web page: outside a browser, or `on_event`/`on_timer` in a compiled program (section 21.5) |
 | R023 | A value inserted into a `Path` literal that is not one file name (section 5.7) |
 | R024 | `environment_variable` asked for a name outside the scope of `env` (section 9.2) |
+| R025 | A `page` built-in was given a tag, an attribute, an address or an event kind that could put script into the page (section 21.5) |
 
 When a runtime error occurs:
 
@@ -1975,10 +1995,10 @@ on_event(button, "click", toggle_menu)
 | `page_select(selector: Text) -> List[PageElement]` | Every element matching a CSS selector, in document order; an invalid selector matches nothing |
 | `element_select(element, selector) -> List[PageElement]` | The same within an element's descendants |
 | `element_text(element) -> Text`, `set_element_text(element, text)` | The text content; setting it replaces all children by that text |
-| `element_attribute(element, name) -> Option[Text]`, `set_element_attribute(element, name, value)`, `remove_element_attribute(element, name)` | Attributes |
+| `element_attribute(element, name) -> Option[Text]`, `set_element_attribute(element, name, value)`, `remove_element_attribute(element, name)` | Attributes. Setting one that could run script is R025 (below) |
 | `element_has_class`, `add_element_class`, `remove_element_class` `(element, name)` | Classes (`-> Bool` for the first) |
 | `set_element_style(element, property, value)` | One style property, also custom properties (`--tilt`) |
-| `create_element(tag) -> PageElement`, `append_element(parent, child)`, `insert_element_before(parent, child, before)` | New elements, put into the page (`before` must be a child of `parent`, else `child` goes last) |
+| `create_element(tag) -> PageElement`, `append_element(parent, child)`, `insert_element_before(parent, child, before)` | New elements, put into the page; a tag that runs code or loads a document is R025 (below) (`before` must be a child of `parent`, else `child` goes last) |
 | `on_event(element, kind, handler: fn(PageEvent) -> Unit uses page)` | Calls `handler` for every `kind` event on the element (`click`, `keydown`, `pointermove`, `pointerleave`, `input`, ...); `visible` is called once, when the element first scrolls into view. One handler per element and kind: a later one replaces it. `pointermove` runs at most every 16 ms, always including the last move |
 | `on_timer(element, ms, handler)` | Calls `handler` once after `ms` milliseconds, with `kind` `timer`; R004 for negative `ms` |
 | `prevent_default()` | Cancels the default action of the event being handled (following a link, submitting a form) |
@@ -1989,7 +2009,18 @@ on_event(button, "click", toggle_menu)
 
 `PageElement` is `{ id: Int }`: a handle the host hands out, valid for the life of the page; an id the host did not give out refers to no element, and operations on it do nothing. `PageEvent` is `{ kind: Text, element: PageElement, target: PageElement, x: Float, y: Float, width: Float, height: Float, key: Text, pointer: Text }`: `element` is the element the handler was registered on, `target` the innermost element hit, `x` and `y` the pointer position relative to `element`, `width` and `height` the size of `element` in CSS pixels, `key` the key of a `keydown`, `pointer` the pointer type (`mouse`, `touch`, `pen`; empty otherwise).
 
-Each event runs the program again from its checked tree, calling the handler instead of `main` (`tessera1 interpret <file> --handler <function>`, the event in environment variables `TESSERA_EVENT_*`). A run takes a few milliseconds. Nothing from earlier runs is remembered except what is in the page, which is where the state of a page belongs. In the page, a registered handler is an attribute naming its function: `data-tessera-on-<kind>`, and `data-tessera-timer` for a timer. The host turns these into listeners.
+Each event runs the program again from its checked tree, calling the handler instead of `main` (`tessera1 interpret <file> --handler <function>`, the event in environment variables `TESSERA_EVENT_*`). A run takes a few milliseconds. Nothing from earlier runs is remembered except what is in the page, which is where the state of a page belongs. The host shows a registered handler in the page as an attribute naming its function, `data-tessera-on-<kind>`, and `data-tessera-timer` for a timer. These only inform: a handler is registered by `on_event` and `on_timer` and by nothing else, and a program that sets such an attribute registers nothing.
 
-Calls reach the host as one `get` each, with the key `page/` and a JSON array of the operation and its arguments (section 21.3; `runtime/page.rs`, `browser/tessera.js`). A page that runs Tessera scripts needs `'wasm-unsafe-eval'` in its `script-src` policy so that the browser compiles `tessera.wasm`.
+**What a program cannot put into the page (draft 0.30).** A program may build elements and attributes from text it did not write, so nothing it can build may run that text as script. Each of the following stops the program with R025:
+
+| Call | Refused |
+|---|---|
+| `create_element(tag)` | `script`, `style`, `link`, `meta`, `base`, `iframe`, `frame`, `frameset`, `object`, `embed`, `applet`, `portal`, `fencedframe`, in any case; and a tag that is not a letter followed by letters, digits and `-` |
+| `set_element_attribute(element, name, value)` | A name that starts with `on` in any case (an event handler: use `on_event`); `style` (use `set_element_style`); `srcdoc`; a name that is not a letter or `_` followed by letters, digits, `_`, `-`, `.` and `:` |
+| `set_element_attribute` with the name `href`, `xlink:href`, `src`, `action`, `formaction`, `data`, `poster`, `background` or `cite` | A value with a scheme other than `http`, `https`, `mailto` or `tel`, so `javascript:` and `data:`. The scheme is read as a browser reads it: spaces and control characters in front do not count, tabs and line ends are skipped, and case does not matter. An address without a scheme is relative and allowed |
+| `on_event(element, kind, handler)` | A kind that is not a letter followed by letters and digits |
+
+Elements that are already in the page are not affected: a program can select an `iframe` the page's author wrote, but cannot point it at a `javascript:` address. The rules are applied three times: by the runtime (`runtime/page.rs`) for a compiled program, by the interpreter so that the error carries the program's location, and by the host (`browser/tessera.js`), which refuses silently what reaches it anyway.
+
+Calls reach the host as one `get` each, with the key `page/` and a JSON array of the operation and its arguments (section 21.3; `runtime/page.rs`, `browser/tessera.js`). The interpreter registers a handler with the operation `on_event` and the name of the function; a host that is not interpreting a program does not answer it, which is R022. A page that runs Tessera scripts needs `'wasm-unsafe-eval'` in its `script-src` policy so that the browser compiles `tessera.wasm`.
 

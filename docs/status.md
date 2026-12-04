@@ -243,3 +243,13 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-04.
 | `fix` | an insertion at the end of a piece that another fix replaces now waits for the next round; before, removing the only effect and adding another in one round gave broken text |
 | Stage 0 | three shared programs (`tests/run/semantics.tes`, `tests/runtime_fail/R006-missing-file.tes`, `examples/valid/calculator.tes`) keep `fs` and `env`; the suite gives stage 1 a copy with the signature of `main` respelled, and compares behaviour as before |
 | Harness | tasks allow `io` and `args` where they allowed `io` and `env`; the effect check reads scoped effects by name. No real run was made |
+
+## Draft 0.30: the `page` effect cannot put script into the page
+
+Measured on Linux x86-64, rustc 1.99.1, Chrome (headless), on 2026-12-04.
+
+| | Result |
+|---|---|
+| Rules | `create_element` refuses tags that run code or load a document; `set_element_attribute` refuses `on...`, `style`, `srcdoc` and addresses with a scheme other than `http`, `https`, `mailto`, `tel`; `on_event` refuses a kind that is not a name: R025. Handlers are registered only by `on_event` and `on_timer`, no longer by an attribute |
+| Where | `runtime/page.rs` (compiled programs), `stage1/interp.tes` (the error with the program's location), `browser/tessera.js` (the host, which refuses silently) |
+| New tests | `tests/stage1_runtime_fail/R025-page-script-element.tes`, `R025-page-event-attribute.tes`, `R025-page-script-address.tes`; 12 checks in `browser/test/test.html` (43 in total, all pass in headless Chrome), among them that a `data-tessera-on-click` attribute set by a program registers nothing and that the host refuses a call that skips the runtime |

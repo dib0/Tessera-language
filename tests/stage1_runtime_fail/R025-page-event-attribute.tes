@@ -1,0 +1,4 @@
+// Spec section 21.5: an event handler attribute would run its value as script; `on_event` is the way.
+fn main() -> Unit uses page {
+set_element_attribute(PageElement { id: 1 }, "OnClick", "alert(1)")
+}

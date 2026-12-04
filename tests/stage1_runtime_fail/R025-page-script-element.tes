@@ -1,0 +1,5 @@
+// Spec section 21.5: an element that runs code cannot be created, whatever the case of its name.
+fn main() -> Unit uses page {
+let made = create_element("SCRIPT")
+set_element_text(made, "alert(1)")
+}

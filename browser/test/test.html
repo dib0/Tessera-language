@@ -138,6 +138,34 @@ print("\\(value_or(stored_text("tessera-test"), "-")) \\(stored_text("tessera-no
   check("page: on_timer", link.textContent === "later timer" && !link.hasAttribute("data-tessera-timer"), link.outerHTML);
   r = tessera.run('fn main() -> Unit uses page {\nlet nothing = page_select("p")\nfail("handlers \\(length(nothing))")\n}\n', { page: true });
   check("page: runtime error", r.exitCode === 70 && r.stderr.startsWith("runtime error R010: handlers"), r);
+  // What a program may not put into the page (R025), with the program's own location.
+  const refused = (name, body, message) => {
+    const result = tessera.run(`fn main() -> Unit uses page {\nlet link = page_select("#link")[0]\n${body}\n}\n`, { page: true });
+    check(`page: ${name}`, result.exitCode === 70 && result.stderr.startsWith(`runtime error R025: ${message}`) && result.stderr.includes("at main.tes:3:"), result);
+  };
+  refused("no script element", 'append_element(link, create_element("script"))', "create_element: a `script` element");
+  refused("no iframe element", 'append_element(link, create_element("IFrame"))', "create_element: a `iframe` element");
+  refused("tag name", 'append_element(link, create_element("p onclick=x"))', "create_element: `p onclick=x` is not a tag name");
+  refused("no event attribute", 'set_element_attribute(link, "onclick", "document.title = 1")', "set_element_attribute: `onclick` is an event handler attribute");
+  refused("no script address", 'set_element_attribute(link, "href", " java\\tscript:document.title = 1")', "set_element_attribute: `href` cannot be given a `javascript:` address");
+  refused("no data address", 'set_element_attribute(link, "href", "data:text/html,x")', "set_element_attribute: `href` cannot be given a `data:` address");
+  refused("no style attribute", 'set_element_attribute(link, "style", "color: red")', "set_element_attribute: the `style` attribute");
+  refused("event kind", 'on_event(link, "click later", later)\n}\n\nfn later(event: PageEvent) -> Unit uses page {\nset_element_text(event.element, "x")', "on_event: `click later` is not an event kind");
+  check("page: nothing refused reached the page", !link.hasAttribute("onclick") && link.getAttribute("href") === "#nowhere" && !link.hasAttribute("style") && link.children.length === 0, link.outerHTML);
+  r = tessera.run('fn main() -> Unit uses page {\nlet link = page_select("#link")[0]\nset_element_attribute(link, "href", "/docs?next=a:b")\nset_element_attribute(link, "title", "javascript:not an address")\nset_element_attribute(link, "data-tessera-on-click", "main")\n}\n', { page: true });
+  check("page: ordinary attributes", r.exitCode === 0 && link.getAttribute("href") === "/docs?next=a:b" && link.getAttribute("title") === "javascript:not an address", r);
+  const runs = [];
+  const quiet = tessera.page();
+  const dispatch = quiet.dispatch;
+  quiet.dispatch = (...a) => { runs.push(a[1]); return dispatch.apply(quiet, a); };
+  link.click();
+  quiet.dispatch = dispatch;
+  check("page: an attribute registers no handler", runs.length === 1 && runs[0] === "stop_link", runs);
+  // The host is the last check: it refuses what a module that skips the runtime's checks asks for.
+  const made = quiet.call("create_element", ["script"]);
+  quiet.call("set_element_attribute", [String(quiet.id(link)), "onclick", "document.title = 1"]);
+  quiet.call("set_element_attribute", [String(quiet.id(link)), "href", "JAVASCRIPT:document.title = 1"]);
+  check("page: the host refuses too", made === "0" && !link.hasAttribute("onclick") && link.getAttribute("href") === "/docs?next=a:b" && quiet.call("on_event", [String(quiet.id(link)), "click", "main"]) === null, link.outerHTML);
   r = tessera.run('fn main() -> Unit uses page {\nlet nothing = page_select("p")\n}\n');
   check("page: refused without a page", r.exitCode === 1 && r.diagnostics[0].code === "E0707", r);
 

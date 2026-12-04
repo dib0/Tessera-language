@@ -75,7 +75,7 @@ on_event(item, "click", toggle)
 }
 ```
 
-Each event runs the program again, calling only its handler, which takes 1 to 3 ms. Keep the state in the page (classes, attributes, `store_text`). `on_event` writes an attribute naming the handler (`data-tessera-on-click="toggle"`), and the `Page` class in `tessera.js` turns that into a listener. A page that runs Tessera needs `'wasm-unsafe-eval'` in its Content-Security-Policy `script-src`. The Tessera website's scripts are an example: `wwwroot/assets/tes/site.tes` in the website repository.
+Each event runs the program again, calling only its handler, which takes 1 to 3 ms. Keep the state in the page (classes, attributes, `store_text`). `on_event` registers the handler with the `Page` class in `tessera.js`, which shows it as an attribute (`data-tessera-on-click="toggle"`); setting that attribute yourself registers nothing. A program cannot put script into the page: `create_element("script")`, an `onclick` attribute or a `javascript:` address stops it with R025 (spec section 21.5). A page that runs Tessera needs `'wasm-unsafe-eval'` in its Content-Security-Policy `script-src`. The Tessera website's scripts are an example: `wwwroot/assets/tes/site.tes` in the website repository.
 
 ## Limits
 

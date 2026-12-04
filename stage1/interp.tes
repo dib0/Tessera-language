@@ -236,8 +236,7 @@ return "`\(name)` cannot be given a `\(scheme):` address; only `http:`, `https:`
 }
 
 note "Stands in for the handler when the interpreter registers one: the host calls the named function of the program instead."
-fn no_handler(event: PageEvent) -> Unit {
-}
+fn no_handler(event: PageEvent) -> Unit {}
 
 note "The `page` built-ins. A tag or an attribute that could run script is R025, checked here so that the error carries the program's location. A handler is registered with the host under the name of its function, `on_event` with the kind `<kind> <function>` or `timer <ms> <function>` (`runtime/page.rs`); the host runs the program again with that handler (spec section 21.5)."
 fn page_builtin(name: Text, a: Value, b: Value, c: Value) -> Result[Value, Failure] uses page {
