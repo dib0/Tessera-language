@@ -282,4 +282,17 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
 | New tests | `every_error_has_a_help_line` (all of `tests/stage1_fail/` and `tests/stage1_help/`), `tests/stage1_run/draft_0_32.tes`, `tests/stage1_fail/E0215-slice-text-was-replaced.tes`, `tests/stage1_runtime_fail/R002-float-outside-decimal.tes`, five more programs in `tests/stage1_help/` (54) |
 | Harness | the task generators `tools/make_tasks_*.py` write the committed task files again (they had fallen behind on the effect names) |
 | Decided, not changed | `exit` and `lines` are not second forms; `read_file`/`write_file` stay for stage 0; `env` without a scope is rule 5 of section 9.2 |
-| Not done | the canonical form's double spellings, a declared `-> Never`, a report for a missing annotation that changes meaning (section 19) |
+| Not done | the canonical form's double spellings, a declared `-> Never`, a report for a missing annotation that changes meaning (all three done in draft 0.33) |
+
+## Draft 0.33: one spelling, `-> Never`, markup held as `Text`
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
+
+| | Result |
+|---|---|
+| Canonical form | a pattern is `.Variant`; a body of one expression is `= expression`; a final `return value` is `value`. The parser reads a one-expression block and a final `return` into the same tree (`ast.one_body`, also used by the JSON reader and the edit operations); the JSON tree and its schema have no `type` on a pattern; `grammar/tessera.gbnf` takes `.Variant` patterns only |
+| Compiler | `-> Never` as a return type (body must be `Never`, generated as `-> !`); E0521 with a fix for a `let` without a type that holds a tag and is inserted into `Html` |
+| Where | `stage1/ast.tes`, `stage1/parser.tes`, `stage1/printer.tes`, `stage1/astjson.tes`, `stage1/grammar.tes`, `stage1/edit.tes`, `stage1/checker.tes`, `stage1/codegen.tes` |
+| Migration | 31 canonical files reformatted (338 lines added, 686 removed); two tests that show a tag as text now declare it `: Text` |
+| New tests | `canonical_form_has_one_spelling`, `tests/stage1_run/draft_0_33.tes`, `tests/stage1_fail/E0521-markup-held-as-text.tes`, `E0501-never-function-returns.tes`, `E0208-never-as-a-parameter.tes` |
+| Not measured | no model run on draft 0.32 or 0.33 |

@@ -290,7 +290,7 @@ match read_text("notes/\(file)") {
 ```
 
 - A text literal is `Html`, `Path` or `Sql` where that type is expected: a parameter (`http.html(200, "<p>\(name)</p>")`, `read_text("data/\(name).txt")`, `db_query(db, "SELECT ...", [])`), a return value, an annotated binding (`var out: Html = ""`), a field, or next to `+` with such a value. `==` does not do this: compare markup or a path as text, `to_text(page) == "..."`. Anywhere else it is `Text`.
-- `\(value)` in an `Html` literal is escaped (`<` becomes `&lt;`), so user input cannot become markup; an `Html` value is inserted as it is. Never call an escape function yourself.
+- `\(value)` in an `Html` literal is escaped (`<` becomes `&lt;`), so user input cannot become markup; an `Html` value is inserted as it is. Never call an escape function yourself. Markup kept in a variable needs its type: `let head: Html = "<h1>\(name)</h1>"`; without `: Html` it is a `Text`, and inserting it is E0521.
 - `\(value)` in a `Path` literal must be one file name: empty, `.`, `..` or a name with `/` or `\` is runtime error R023. A `Path` value is inserted as it is: `"\(directory)/\(name)"`. `is_file_name(name)` tells beforehand, e.g. to answer 404.
 - Only an `Int` can be inserted into an `Sql` literal (`"... LIMIT \(count)"`); for every other value (E0520) write `?1`, `?2` and pass the values in the list.
 - A `Text` value is never one of these types (E0519): `let body = "<p>\(name)</p>"` is `Text` and `http.html(200, body)` is an error. Write the literal where it is used, or give the type: `let body: Html = "<p>\(name)</p>"`.
@@ -395,7 +395,7 @@ print(to_text(p.x))
 - An import allows the module no effects: `import a/b` is accepted only when no public function of `a/b` has a `uses`. For a module with effects, list all of them on the import: `import storage uses read, write`, `import std/logging uses log`. Otherwise E0608, whose `fix:` line shows the import to write.
 - Only the entry file is given to the compiler; imported modules are found automatically.
 
-Error messages belong on standard error: `exit_with(1, "error: \(reason)")` reports and stops in one call, and its type `Never` fits anywhere, for example as a `match` arm that has no value to produce.
+Error messages belong on standard error: `exit_with(1, "error: \(reason)")` reports and stops in one call, and its type `Never` fits anywhere, for example as a `match` arm that has no value to produce. A helper that always stops is declared with it: `fn stop(reason: Text) -> Never uses io { exit_with(1, reason) }`.
 
 ## Standard modules
 

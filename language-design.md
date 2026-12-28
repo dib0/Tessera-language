@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.32. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), the standard module `std/client` of draft 0.28, the limits on `page` of draft 0.30 (section 21.5), and the changes of draft 0.31 (section 3). Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.33. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), the standard module `std/client` of draft 0.28, the limits on `page` of draft 0.30 (section 21.5), and the changes of draft 0.31 (section 3). Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -464,6 +464,29 @@ Rejected:
 
 Programs that had to change: every call of `slice_text` (17 files: the compiler, five standard modules, Tesseradoom, three harness programs and three tests), by renaming.
 
+From draft 0.32 to 0.33, **the three findings that were still open** in section 19:
+
+| Changed | Why |
+|---|---|
+| The canonical form has one spelling where there were two (section 14): a pattern is `.Variant`, without the name of its type; a function body that is one expression is `= expression`; a final `return value` of a function body is `value` | `Color.Red` and `.Red` stood in one `match`, `{ x }` next to `= x`, and `return x` next to `x`. Each pair means the same, so a stored program could differ from another only in spelling. All three are still read. |
+| The tree has one form too: the parser reads a body block that holds one expression as that expression and a final `return value` as the value, and the JSON tree of a pattern has no `type` | Section 20.1: the tree is the program, and text and tree must give each other back. |
+| A function can be declared `-> Never` (sections 5.1, 9.1): its body must have type `Never`, and a call of it stands where any type is expected | One model run in 75 wrote such a helper for `let x = option else stop(...)`. Without it the helper needs a return type it never returns. `Never` is not a type for a parameter, a field or a binding (E0208). |
+| E0521: a `let` without a type whose text literal holds a tag (`<` followed by a letter, `/` or `!`) cannot be inserted into an `Html` literal; the fix writes `: Html` at the `let` | `let head = "<h1>\(name)</h1>"` is a `Text`, so `"<body>\(head)</body>"` showed the tags as text. It failed in the safe direction and nothing reported it. Written as `let head: Text = ...` the program says the tags are meant to be shown, and compiles. |
+
+Decided and not changed:
+
+- **`to_int(0.57 * 100.0)` is 57 and becomes 56 when an operand is a `Float`.** Both are what the types say: the first is exact `Decimal` arithmetic, the second is the `Float` nearest to 0.57 times 100, truncated. A number written with a point is a `Decimal` unless a `Float` is expected (section 5.1); an error here would be an error on every program that mixes a literal with a `Float`.
+
+Rejected:
+
+- **Refusing the second spellings** (as E0214 does for `append`). The programs shared with stage 0 have only `Type.Variant` and block bodies, and a model that writes `return x` on the last line has made no mistake. The canonical form decides what is stored; the parser stays generous.
+- **Keeping a block for a body that returns `Unit`.** One rule without an exception: `fn main() -> Unit uses io = print("hello")`.
+- **Checking the name of the type in a pattern and then dropping it.** The name is still checked when it is written (E0513, E0208); the canonical text does not write it.
+- **Reporting every `Text` inserted into `Html` that looks like markup.** Only a literal in the same function is certain to be the author's own markup; a value from a request that holds tags is exactly what escaping is for.
+- **`Never` as a type everywhere.** A parameter of a type without values cannot be called, and a field of it cannot be built.
+
+Programs that had to change: 31 canonical files reformatted by `tessera1 format` (338 lines added, 686 removed, most of them `Type.Variant` patterns and one-expression bodies in the compiler); two tests that insert a tag as `Text` on purpose now say `: Text`.
+
 ## 4. Source files and lexical structure
 
 ### 4.1 Files
@@ -571,7 +594,7 @@ shipping          // OK
 - `+ - * / sqrt` give the same result on every platform. `sin`, `cos`, `tan`, `atan2`, `exp`, `ln` and `pow` come from the platform's math library and can differ in the last bit between platforms. Programs that must compute identically everywhere (game demos, simulations replayed elsewhere) use `Int` or 16.16 fixed point (`std/fixed`).
 - `Float` cannot be a `Map` key (E0208).
 
-Internally there is also a `Never` type for expressions that do not produce a value (`return`, `break`, `continue`, `fail(...)`, `exit(...)`). It cannot be written in source but fits wherever any type is expected, so `if bad { fail("...") } else { 42 }` is an `Int`.
+Internally there is also a `Never` type for expressions that do not produce a value (`return`, `break`, `continue`, `fail(...)`, `exit(...)`). It fits wherever any type is expected, so `if bad { fail("...") } else { 42 }` is an `Int`. In source it is written in one place (draft 0.33): as the return type of a function that always stops, `fn stop(reason: Text) -> Never uses io { exit_with(1, reason) }`. The body of such a function must have type `Never` (E0501), and a call of it has that type.
 
 ### 5.2 Records and enums
 
@@ -783,7 +806,7 @@ let count = parse_int(text) else exit_with(1, "error: not a number")
 let row = first_row(rows) else return http.not_found()
 ```
 
-`let x = value else stop` takes the value out of an `Option` (`.Some`) or `Result` (`.Ok`, the error is discarded); otherwise it evaluates `stop`, which must have type `Never`: `return`, `break`, `continue`, `fail(...)`, `exit(...)` or `exit_with(...)` (E0501). It replaces a four-line `match` that names the value only to pass it on.
+`let x = value else stop` takes the value out of an `Option` (`.Some`) or `Result` (`.Ok`, the error is discarded); otherwise it evaluates `stop`, which must have type `Never`: `return`, `break`, `continue`, `fail(...)`, `exit(...)`, `exit_with(...)` or a call of a function declared `-> Never` (E0501). It replaces a four-line `match` that names the value only to pass it on.
 
 ### 6.2 Mutable bindings with `var` and `set`
 
@@ -1560,6 +1583,7 @@ Rules:
 | E0518 | `.Variant` where no type is known from context |
 | E0519 | A `Text` value where `Html`, `Path` or `Sql` is expected (section 5.7) |
 | E0520 | A value other than an `Int` inserted into an `Sql` literal, or a value of a type that cannot be inserted into an `Html` or `Path` literal |
+| E0521 | A `let` without a type that holds a tag in a text literal, inserted into an `Html` literal (draft 0.33) |
 | E0601 | Imported module not found |
 | E0602 | Invalid module path |
 | E0603 | Import cycle, or the entry file imported |
@@ -1590,6 +1614,7 @@ Every program has exactly one textual form, its **canonical text**, which the co
 - `if c { a } else { b }` stays on one line when every branch is a single value without statements, `return`, `break` or `continue`; otherwise each branch is a block over several lines.
 - A `match` arm whose body is one `set`, `let`, `for` or `while` is written without braces (section 7.5).
 - Parentheses only where the grammar needs them: around an operand that binds less tightly than its operator, around a comparison inside a comparison, around `and` inside `or` (and the reverse), and around a block or record literal in an `if`, `while`, `for` or `match` header.
+- One spelling where two mean the same (draft 0.33): a pattern is `.Variant` without the name of its type, which is the type of the value matched; a function body that is one expression is `= expression`, also when it is a `match` or returns `Unit`; and a function body ends in its value, not in `return value`.
 - The short forms: `set x += e` and `set x -= e` for `set x = x + e` and `set x = x - e` (also on places), and `"a\(x)b"` for `"a" + to_text(x) + "b"`. A lone `to_text(x)` is written as the call, not as `"\(x)"`, which is the same tree.
 - One blank line between declarations, none between imports and none inside bodies. Notes sit directly above their declaration. A comment group keeps its blank lines at the top level.
 - Text literals use the escapes `\n`, `\t`, `\r`, `\\`, `\"` and `\u{...}` for other control characters.
@@ -1878,13 +1903,10 @@ Findings from the interpreter and the WebAssembly build (draft 0.25, section 21)
 
 Findings from the review of draft 0.30 (2026-12-28; method and numbers in the paper, sections 3.6 and 4). Fixed in draft 0.31: see section 3, which also took the `==` rule, the scope of `process`, the three failure conventions, `append`/`concat` and the size of the reference from this list. Open, to be decided by measurement or by the maintainer:
 
-- **A missing annotation changes meaning without an error** where the consumer takes any type: `let head = "<h1>\(name)</h1>"` inserted into an `Html` literal shows its tags as text, and `to_int(0.57 * 100.0)` is 57 as `Decimal` and 56 once one operand is a `Float` binding. Both fail in the safe direction; neither is reported.
 - **Uncatchable stops where a program wants a result.** R023 (an unsafe name in a `Path`) and R016 (outside a scope) end the request with 500. Since draft 0.32 a handler tests the name with `is_file_name` first; there is no such test for a scope.
-- **The canonical form keeps two spellings** in places: `Color.Red` and `.Red` in one `match`, a block with one expression next to `= expression`, a final `return x` next to `x`. Each needs a rule for which form wins, and a reformat of every canonical file; to be decided by the maintainer.
 - **About half of all syntax mistakes arrive as the general E0110**, whose help can only name the form the parser wanted.
-- **A function declared `-> Never`** (one of 75 runs wrote one, draft 0.32 gives a help line). Allowing it needs the checker to hold the body to it and the code generator a type for it.
 
-Decided in draft 0.32, see section 3: the old and new forms side by side, the conversions between `Decimal` and `Float`, `slice` on a `Text`, the help lines, `env` without a scope.
+Decided in draft 0.33, see section 3: the canonical form's double spellings, a function declared `-> Never`, markup held as `Text`. Decided in draft 0.32: the old and new forms side by side, the conversions between `Decimal` and `Float`, `slice` on a `Text`, the help lines, `env` without a scope.
 
 Model run on draft 0.31 (2026-12-28, Claude Opus 5.5, effort `medium`; the first since draft 0.21). The `security` suite was run on draft 0.30 and on draft 0.31 with the same tasks, the same frozen held-out tests and the same harness, five times per task; `core` and `hard` on draft 0.31, three times per task. Averages per task run:
 
