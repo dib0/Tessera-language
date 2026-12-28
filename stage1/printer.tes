@@ -143,8 +143,7 @@ set args += [type_expr_text(a)]
 // ---------- expressions ----------
 
 note "Binding strength: 1 `and`/`or`, 2 comparisons, 3 `+ -`, 4 `* / %`, 5 prefix operators, 6 postfix forms, 7 atoms; 0 for `return value`, which takes everything to its right."
-fn precedence(e: ast.Expr) -> Int {
-match e.kind {
+fn precedence(e: ast.Expr) -> Int = match e.kind {
 .Binary(op, _, _, _) => binary_precedence(op)
 .Unary(_, _) => 5
 .Try(_) => 5
@@ -158,10 +157,8 @@ match e.kind {
 .OrElse(_, _) => 0
 _ => 7
 }
-}
 
-fn binary_precedence(op: ast.BinaryOp) -> Int {
-match op {
+fn binary_precedence(op: ast.BinaryOp) -> Int = match op {
 .And => 1
 .Or => 1
 .Equal => 2
@@ -174,17 +171,14 @@ match op {
 .Subtract => 3
 _ => 4
 }
-}
 
 fn parenthesized(p: Printer, e: ast.Expr) -> List[Line] = cat_text(text_cat("(", print_expr(p, e, false)), ")")
 
 note "An expression printed where `{` would start a body (`if`, `while`, `for` and `match` headers): a block or record literal there needs parentheses."
-fn needs_header_parens(e: ast.Expr) -> Bool {
-match e.kind {
+fn needs_header_parens(e: ast.Expr) -> Bool = match e.kind {
 .BlockExpr(_) => true
 .RecordLiteral(_, _, _) => true
 _ => false
-}
 }
 
 fn print_operand(p: Printer, e: ast.Expr, header: Bool, wrap: Bool) -> List[Line] {
@@ -215,8 +209,7 @@ set pieces += [text_cat("\(f.name): ", print_expr(p, f.value, false))]
 cat_text(text_cat("{ ", comma_list(pieces)), " }")
 }
 
-pub fn print_expr(p: Printer, e: ast.Expr, header: Bool) -> List[Line] {
-match e.kind {
+pub fn print_expr(p: Printer, e: ast.Expr, header: Bool) -> List[Line] = match e.kind {
 .IntLiteral(value) => plain(to_text(value))
 .BoolLiteral(value) => plain(if value { "true" } else { "false" })
 .TextLiteral(value) => plain(quote(value))
@@ -250,14 +243,11 @@ if length(args) == 0 { plain(head) } else { cat_text(text_cat("\(head)(", print_
 }
 .OrElse(value, otherwise) => cat(cat_text(print_or_else_value(p, value), " else "), print_expr(p, otherwise, false))
 }
-}
 
 note "In `let x = value else other` an `if` without `else` would take the `else`."
-fn print_or_else_value(p: Printer, value: ast.Expr) -> List[Line] {
-match value.kind {
+fn print_or_else_value(p: Printer, value: ast.Expr) -> List[Line] = match value.kind {
 .If(_, _, otherwise) => if otherwise == .None { parenthesized(p, value) } else { print_expr(p, value, false) }
 _ => print_expr(p, value, false)
-}
 }
 
 fn print_map(p: Printer, keys: List[ast.Expr], values: List[ast.Expr]) -> List[Line] {
@@ -271,8 +261,7 @@ set pieces += [cat(cat_text(print_expr(p, keys[i], false), ": "), print_expr(p, 
 cat_text(text_cat("[", comma_list(pieces)), "]")
 }
 
-fn print_unary(p: Printer, op: ast.UnaryOp, operand: ast.Expr, header: Bool) -> List[Line] {
-match op {
+fn print_unary(p: Printer, op: ast.UnaryOp, operand: ast.Expr, header: Bool) -> List[Line] = match op {
 .Not => text_cat("not ", print_operand(p, operand, header, precedence(operand) < 5))
 .Negate => {
 // `-5` is read as one literal and `--x` is not an operator, so these keep parentheses.
@@ -282,7 +271,6 @@ let literal = match operand.kind {
 _ => false
 }
 text_cat("-", print_operand(p, operand, header, literal or precedence(operand) < 5))
-}
 }
 }
 
@@ -307,18 +295,15 @@ let right_lines = print_operand(p, right, header, precedence(right) <= strength)
 cat(cat_text(left_lines, " \(ast.binary_symbol(op)) "), right_lines)
 }
 
-fn same_logical(op: ast.BinaryOp, e: ast.Expr) -> Bool {
-match e.kind {
+fn same_logical(op: ast.BinaryOp, e: ast.Expr) -> Bool = match e.kind {
 .Binary(inner, _, _, _) => inner == op
 _ => false
-}
 }
 
 // ---------- text interpolation ----------
 
 note "A piece of an interpolated text: a text literal, or `to_text(x)` with `x` on one line (`\\(x)`); empty text when it is neither. A text literal gives its escaped text, which may be empty, so the caller tells the two apart with `is_text_literal`."
-fn interpolation_piece(p: Printer, e: ast.Expr) -> Text {
-match e.kind {
+fn interpolation_piece(p: Printer, e: ast.Expr) -> Text = match e.kind {
 .TextLiteral(value) => escape_text(value)
 .Call(name, _, args) => {
 if name != "to_text" or length(args) != 1 {
@@ -329,25 +314,19 @@ if is_single(inner) { "\\(\(inner[0].text))" } else { "" }
 }
 _ => ""
 }
-}
 
-fn is_text_literal(e: ast.Expr) -> Bool {
-match e.kind {
+fn is_text_literal(e: ast.Expr) -> Bool = match e.kind {
 .TextLiteral(_) => true
 _ => false
 }
-}
 
-pub fn is_empty_text(e: ast.Expr) -> Bool {
-match e.kind {
+pub fn is_empty_text(e: ast.Expr) -> Bool = match e.kind {
 .TextLiteral(value) => value == ""
 _ => false
 }
-}
 
 note "The pieces of `a + b + c` from left to right, or an empty list when the chain is not made of `+` alone."
-pub fn interpolation_pieces(e: ast.Expr) -> List[ast.Expr] {
-match e.kind {
+pub fn interpolation_pieces(e: ast.Expr) -> List[ast.Expr] = match e.kind {
 .Binary(op, _, left, right) => {
 if op != .Add {
 return []
@@ -356,7 +335,6 @@ let before = interpolation_pieces(left)
 if length(before) == 0 { [] } else { before + [right] }
 }
 _ => [e]
-}
 }
 
 note "The lexer reads `\"a\\(x)b\\(y)\\(z)\"` as `\"a\" + to_text(x) + \"b\" + to_text(y) + \"\" + to_text(z)`: text and `to_text` calls alternate, an empty text stands only between two calls, and no other text is empty. A chain of exactly that shape is printed back as the literal; any other chain (`\"a\" + \"b\"`, `to_text(x) + to_text(y)`) stays as written, since the literal would read back as a different tree. Empty text when the chain is not of that shape."
@@ -516,8 +494,7 @@ out + [Line { text: "}", anchor: anchor_of(p, source.Span { file: e.span.file, l
 pub fn print_arm(p: Printer, arm: ast.Arm) -> List[Line] = text_cat("\(pattern_text(arm.pattern)) => ", print_arm_body(p, arm.body))
 
 note "An arm whose body is a block holding one `set`, `let`, `for` or `while` is written without braces (spec section 7.5)."
-pub fn arm_statement(body: ast.Expr) -> Option[ast.Statement] {
-match body.kind {
+pub fn arm_statement(body: ast.Expr) -> Option[ast.Statement] = match body.kind {
 .BlockExpr(block) => {
 if length(block.statements) != 1 or block.tail != .None {
 return .None
@@ -529,23 +506,20 @@ _ => .Some(block.statements[0])
 }
 _ => .None
 }
-}
 
-fn print_arm_body(p: Printer, body: ast.Expr) -> List[Line] {
-match arm_statement(body) {
+fn print_arm_body(p: Printer, body: ast.Expr) -> List[Line] = match arm_statement(body) {
 .Some(statement) => anchor_first(print_statement(p, statement), 0)
 .None => print_expr(p, body, false)
 }
-}
 
-pub fn pattern_text(pattern: ast.Pattern) -> Text {
-match pattern.kind {
+pub fn pattern_text(pattern: ast.Pattern) -> Text = match pattern.kind {
 .Wildcard => "_"
 .IntPattern(value) => to_text(value)
 .TextPattern(value) => quote(value)
 .BoolPattern(value) => if value { "true" } else { "false" }
-.VariantPattern(type_name, variant, bindings) => {
-let head = "\(type_name).\(variant)"
+.VariantPattern(_, variant, bindings) => {
+// One spelling (draft 0.33): the type of a pattern is the type of the value that is matched.
+let head = ".\(variant)"
 if length(bindings) == 0 {
 return head
 }
@@ -556,12 +530,10 @@ set names += [b.name]
 "\(head)(\(join(names, ", ")))"
 }
 }
-}
 
 // ---------- statements ----------
 
-pub fn statement_span(s: ast.Statement) -> source.Span {
-match s {
+pub fn statement_span(s: ast.Statement) -> source.Span = match s {
 .Let(_, name_span, _, _, _) => name_span
 .Set(_, name_span, _) => name_span
 .SetPlace(target, _) => target.span
@@ -569,11 +541,9 @@ match s {
 .While(condition, _) => condition.span
 .ExprStatement(expr) => expr.span
 }
-}
 
 note "The last source line of a statement, for dropping the comments inside it when it is replaced."
-pub fn statement_end_line(s: ast.Statement) -> Int {
-match s {
+pub fn statement_end_line(s: ast.Statement) -> Int = match s {
 .Let(_, _, _, value, _) => value.span.end_line
 .Set(_, _, value) => value.span.end_line
 .SetPlace(_, value) => value.span.end_line
@@ -581,10 +551,8 @@ match s {
 .While(_, body) => body.span.end_line
 .ExprStatement(expr) => expr.span.end_line
 }
-}
 
-pub fn compound_operator(p: Printer, target: Text, value: ast.Expr) -> Text {
-match value.kind {
+pub fn compound_operator(p: Printer, target: Text, value: ast.Expr) -> Text = match value.kind {
 .Binary(op, _, left, _) => {
 if op != .Add and op != .Subtract {
 return ""
@@ -597,13 +565,10 @@ if op == .Add { "+=" } else { "-=" }
 }
 _ => ""
 }
-}
 
-pub fn compound_right(value: ast.Expr) -> ast.Expr {
-match value.kind {
+pub fn compound_right(value: ast.Expr) -> ast.Expr = match value.kind {
 .Binary(_, _, _, right) => right
 _ => value
-}
 }
 
 fn print_set(p: Printer, target: Text, value: ast.Expr) -> List[Line] {
@@ -731,11 +696,9 @@ return lines
 replace_at(lines, 0, lines[0] with { top: true })
 }
 
-pub fn is_import(item: ast.Item) -> Bool {
-match item {
+pub fn is_import(item: ast.Item) -> Bool = match item {
 .ImportItem(_) => true
 _ => false
-}
 }
 
 note "All declarations of a file: one blank line between them, none between imports."

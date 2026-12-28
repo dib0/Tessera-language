@@ -70,7 +70,8 @@ return []
 match snippet.items[0] {
 .FunctionItem(f) => match f.body.kind {
 .BlockExpr(block) => block_statements(block)
-_ => []
+// A body of one expression is that expression (draft 0.33).
+_ => [.ExprStatement(f.body)]
 }
 _ => []
 }
@@ -82,11 +83,9 @@ let snippet = parse_snippet("fn edit_snippet() -> Unit {\n\(text)\n}", file, fir
 snippet
 }
 
-fn block_statements(block: ast.Block) -> List[ast.Statement] {
-match block.tail {
+fn block_statements(block: ast.Block) -> List[ast.Statement] = match block.tail {
 .Some(tail) => block.statements + [.ExprStatement(tail)]
 .None => block.statements
-}
 }
 
 fn snippet_arms(snippet: Snippet) -> List[ast.Arm] {
@@ -137,13 +136,9 @@ set out += [f.path]
 out
 }
 
-fn with_file(files: List[EditFile], index: Int, items: List[ast.Item], comments: List[lexer.Comment]) -> List[EditFile] {
-replace_at(files, index, files[index] with { items: items, comments: comments, changed: true })
-}
+fn with_file(files: List[EditFile], index: Int, items: List[ast.Item], comments: List[lexer.Comment]) -> List[EditFile] = replace_at(files, index, files[index] with { items: items, comments: comments, changed: true })
 
-fn missing(files: List[EditFile], op_name: Text, field: Text) -> Outcome {
-refuse(files, "E0702", "`\(op_name)` needs the field `\(field)`", "see `tessera1 grammar --format edit-schema` for the fields of each operation")
-}
+fn missing(files: List[EditFile], op_name: Text, field: Text) -> Outcome = refuse(files, "E0702", "`\(op_name)` needs the field `\(field)`", "see `tessera1 grammar --format edit-schema` for the fields of each operation")
 
 note "Applies one operation. `spans` holds the places a field or variant rename must change, found by the caller in the typed program (`typed_spans`)."
 pub fn apply(files: List[EditFile], op: json.Json, default_path: Text, first_line: Int, spans: Map[Text, Bool]) -> Outcome {
@@ -185,14 +180,12 @@ statement_operation(files, index, op, name, first_line)
 
 // ---------- declarations ----------
 
-pub fn item_name(item: ast.Item) -> Text {
-match item {
+pub fn item_name(item: ast.Item) -> Text = match item {
 .FunctionItem(f) => f.name
 .RecordItem(r) => r.name
 .EnumItem(e) => e.name
 .ImportItem(i) => i.path
 .TestItem(name, _, _) => name
-}
 }
 
 fn item_position(items: List[ast.Item], name: Text) -> Int {
@@ -214,28 +207,22 @@ set out += [item_name(item)]
 out
 }
 
-fn not_found_item(files: List[EditFile], target: EditFile, name: Text) -> Outcome {
-refuse(files, "E0704", "`\(target.path)` has no declaration named `\(name)`", "the declarations are \(join(item_names(target.items), ", "))")
-}
+fn not_found_item(files: List[EditFile], target: EditFile, name: Text) -> Outcome = refuse(files, "E0704", "`\(target.path)` has no declaration named `\(name)`", "the declarations are \(join(item_names(target.items), ", "))")
 
-fn first_span(item: ast.Item) -> source.Span {
-match item {
+fn first_span(item: ast.Item) -> source.Span = match item {
 .FunctionItem(f) => if length(f.notes) > 0 { f.notes[0].span } else { f.name_span }
 .RecordItem(r) => if length(r.notes) > 0 { r.notes[0].span } else { r.name_span }
 .EnumItem(e) => if length(e.notes) > 0 { e.notes[0].span } else { e.name_span }
 .ImportItem(i) => i.span
 .TestItem(_, span, _) => span
 }
-}
 
-fn last_line(item: ast.Item) -> Int {
-match item {
+fn last_line(item: ast.Item) -> Int = match item {
 .FunctionItem(f) => f.body.span.end_line
 .RecordItem(r) => if length(r.fields) > 0 { r.fields[length(r.fields) - 1].span.line } else { r.name_span.line }
 .EnumItem(e) => if length(e.variants) > 0 { e.variants[length(e.variants) - 1].span.line } else { e.name_span.line }
 .ImportItem(i) => i.span.end_line
 .TestItem(_, _, body) => body.span.end_line
-}
 }
 
 type LineRange {
@@ -260,14 +247,12 @@ out
 }
 
 note "Moves a declaration to `span`, so the comments above the declaration it replaces stay above it."
-fn relocate_item(item: ast.Item, span: source.Span) -> ast.Item {
-match item {
+fn relocate_item(item: ast.Item, span: source.Span) -> ast.Item = match item {
 .FunctionItem(f) => .FunctionItem(f with { name_span: span, notes: relocate_notes(f.notes, span) })
 .RecordItem(r) => .RecordItem(r with { name_span: span, notes: relocate_notes(r.notes, span) })
 .EnumItem(e) => .EnumItem(e with { name_span: span, notes: relocate_notes(e.notes, span) })
 .ImportItem(i) => .ImportItem(i with { span: span })
 .TestItem(name, _, body) => .TestItem(name, span, body)
-}
 }
 
 fn relocate_notes(notes: List[ast.Note], span: source.Span) -> List[ast.Note] {
@@ -278,13 +263,11 @@ set out += [n with { span: span }]
 out
 }
 
-fn item_notes(item: ast.Item) -> List[ast.Note] {
-match item {
+fn item_notes(item: ast.Item) -> List[ast.Note] = match item {
 .FunctionItem(f) => f.notes
 .RecordItem(r) => r.notes
 .EnumItem(e) => e.notes
 _ => []
-}
 }
 
 note "A replacement without notes keeps the notes of the declaration it replaces: rationale is not lost by accident."
@@ -300,11 +283,9 @@ _ => item
 }
 }
 
-fn is_function(item: ast.Item) -> Bool {
-match item {
+fn is_function(item: ast.Item) -> Bool = match item {
 .FunctionItem(_) => true
 _ => false
-}
 }
 
 fn add_items(files: List[EditFile], index: Int, op: json.Json, name: Text, first_line: Int) -> Outcome {
@@ -391,11 +372,9 @@ return -1
 position
 }
 
-fn function_at(items: List[ast.Item], position: Int) -> ast.Function {
-match items[position] {
+fn function_at(items: List[ast.Item], position: Int) -> ast.Function = match items[position] {
 .FunctionItem(f) => f
 _ => fail("not a function")
-}
 }
 
 fn no_function(files: List[EditFile], index: Int, op: json.Json, name: Text) -> Outcome {
@@ -450,9 +429,7 @@ spans: Map[Text, Bool]
 p: printer.Printer
 }
 
-fn new_job(action: Text, p: printer.Printer) -> Job {
-Job { action: action, anchor: "", mode: "", statements: [], scrutinee: "", arms: [], after: "", from: "-", bare: "-", to: "", what: "", qualified: [], aliases: [], spans: [:], p: p }
-}
+fn new_job(action: Text, p: printer.Printer) -> Job = Job { action: action, anchor: "", mode: "", statements: [], scrutinee: "", arms: [], after: "", from: "-", bare: "-", to: "", what: "", qualified: [], aliases: [], spans: [:], p: p }
 
 type Walked {
 expr: ast.Expr
@@ -534,8 +511,7 @@ count
 
 fn walked(e: ast.Expr, kind: ast.ExprKind, count: Int) -> Walked = Walked { expr: e with { kind: kind }, count: count }
 
-fn walk_expr(job: Job, e: ast.Expr) -> Walked {
-match e.kind {
+fn walk_expr(job: Job, e: ast.Expr) -> Walked = match e.kind {
 .Name(name) => {
 let changed = if job.action == "local" and name == job.from { job.to } else { rename_global(job, name, "function") }
 walked(e, .Name(changed), 0)
@@ -634,10 +610,8 @@ walked(e, .OrElse(v.expr, o.expr), v.count + o.count)
 }
 _ => Walked { expr: e, count: 0 }
 }
-}
 
-fn walk_pattern(job: Job, pattern: ast.Pattern) -> ast.Pattern {
-match pattern.kind {
+fn walk_pattern(job: Job, pattern: ast.Pattern) -> ast.Pattern = match pattern.kind {
 .VariantPattern(type_name, variant, bindings) => {
 var names: List[ast.Binding] = []
 for b in bindings {
@@ -647,7 +621,6 @@ let changed = if job.action == "spans" and in_spans(job, pattern.span) { job.to 
 pattern with { kind: .VariantPattern(rename_global(job, type_name, "type"), changed, names) }
 }
 _ => pattern
-}
 }
 
 fn walk_match(job: Job, e: ast.Expr, scrutinee: ast.Expr, arms: List[ast.Arm]) -> Walked {
@@ -720,8 +693,7 @@ count: Int
 
 fn local_name(job: Job, name: Text) -> Text = if job.action == "local" and name == job.from { job.to } else { name }
 
-fn walk_statement(job: Job, s: ast.Statement) -> WalkedStatement {
-match s {
+fn walk_statement(job: Job, s: ast.Statement) -> WalkedStatement = match s {
 .Let(name, name_span, declared, value, mutable) => {
 let v = walk_expr(job, value)
 let te = match declared {
@@ -752,7 +724,6 @@ WalkedStatement { statement: .While(c.expr, b.block), count: c.count + b.count }
 .ExprStatement(expr) => {
 let w = walk_expr(job, expr)
 WalkedStatement { statement: .ExprStatement(w.expr), count: w.count }
-}
 }
 }
 
@@ -792,7 +763,7 @@ walk_expr(job, f.body)
 }
 }
 let name = rename_global(job, f.name, "function")
-WalkedFunction { function: f with { name: name, params: params, return_type: rename_type_expr(job, f.return_type), body: body.expr }, count: body.count }
+WalkedFunction { function: f with { name: name, params: params, return_type: rename_type_expr(job, f.return_type), body: ast.one_body(body.expr) }, count: body.count }
 }
 
 type WalkedFunction {
@@ -919,8 +890,7 @@ set out += find_in_statement(job, s)
 out
 }
 
-fn find_in_statement(job: Job, s: ast.Statement) -> List[LineRange] {
-match s {
+fn find_in_statement(job: Job, s: ast.Statement) -> List[LineRange] = match s {
 .Let(_, _, _, value, _) => find_in_expr(job, value)
 .Set(_, _, value) => find_in_expr(job, value)
 .SetPlace(_, value) => find_in_expr(job, value)
@@ -928,10 +898,8 @@ match s {
 .While(condition, body) => find_in_expr(job, condition) + find_in_block(job, body)
 .ExprStatement(expr) => find_in_expr(job, expr)
 }
-}
 
-fn find_in_expr(job: Job, e: ast.Expr) -> List[LineRange] {
-match e.kind {
+fn find_in_expr(job: Job, e: ast.Expr) -> List[LineRange] = match e.kind {
 .If(condition, then_block, else_branch) => {
 let base = find_in_expr(job, condition) + find_in_block(job, then_block)
 match else_branch {
@@ -948,7 +916,6 @@ set out += find_in_expr(job, arm.body)
 out
 }
 _ => []
-}
 }
 
 // ---------- renaming ----------
@@ -1093,11 +1060,9 @@ _ => {}
 spans
 }
 
-fn named(ty: ast.Type, wanted: Text) -> Bool {
-match ty {
+fn named(ty: ast.Type, wanted: Text) -> Bool = match ty {
 .Named(name) => name == wanted
 _ => false
-}
 }
 
 fn collect_items(items: List[ast.Item], wanted: Text, member: Text, kind: Text) -> List[Text] {
@@ -1147,8 +1112,7 @@ set out += found
 out
 }
 
-fn collect(e: ast.Expr, wanted: Text, member: Text, kind: Text) -> List[Text] {
-match e.kind {
+fn collect(e: ast.Expr, wanted: Text, member: Text, kind: Text) -> List[Text] = match e.kind {
 .ListLiteral(items) => collect_list(items, wanted, member, kind)
 .MapLiteral(keys_list, values_list) => collect_list(keys_list, wanted, member, kind) + collect_list(values_list, wanted, member, kind)
 .Call(_, _, args) => collect_list(args, wanted, member, kind)
@@ -1194,5 +1158,4 @@ if kind == "variant" and variant == member and named(e.ty, wanted) { inner + [sp
 }
 .OrElse(value, otherwise) => collect(value, wanted, member, kind) + collect(otherwise, wanted, member, kind)
 _ => []
-}
 }

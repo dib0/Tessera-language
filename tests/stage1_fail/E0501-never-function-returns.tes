@@ -1,0 +1,9 @@
+fn stop(code: Int) -> Never uses io {
+if code > 0 {
+exit(code)
+}
+}
+
+fn main() -> Unit uses io {
+stop(1)
+}

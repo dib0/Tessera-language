@@ -1,9 +1,7 @@
 // std/url: percent-encoding and query strings (RFC 3986, application/x-www-form-urlencoded).
 
 note "Characters that never need encoding (RFC 3986 unreserved)."
-fn is_unreserved(code: Int) -> Bool {
-(code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code == 45 or code == 46 or code == 95 or code == 126
-}
+fn is_unreserved(code: Int) -> Bool = (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code == 45 or code == 46 or code == 95 or code == 126
 
 fn hex_value(code: Int) -> Int {
 if code >= 48 and code <= 57 {

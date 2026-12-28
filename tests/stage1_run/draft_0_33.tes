@@ -1,0 +1,45 @@
+enum Color {
+Red
+Green
+}
+
+// A function that always stops is declared `-> Never`, and stands where a value is expected.
+fn stop(reason: Text) -> Never uses io {
+exit_with(3, "stopped: \(reason)")
+}
+
+fn give_up(code: Int) -> Never uses io {
+if code > 0 {
+stop("code \(code)")
+} else {
+fail("no code")
+}
+}
+
+// Both spellings of a pattern are read; the canonical form writes `.Red`.
+fn name(c: Color) -> Text {
+match c {
+Color.Red => "red"
+.Green => "green"
+}
+}
+
+// A final `return value` is the value; a block with one expression is `= expression`.
+fn double(n: Int) -> Int {
+return n * 2
+}
+
+fn main() -> Unit uses io {
+print(name(.Red))
+print(to_text(double(4)))
+let n = parse_int("7") else stop("not a number")
+let m = match parse_int("8") {
+.Some(value) => value
+.None => give_up(1)
+}
+print(to_text(n + m))
+// Markup that is declared as `Text` is shown as text, by choice.
+let shown: Text = "<b>bold</b>"
+let page: Html = "<p>\(shown)</p>"
+print(to_text(page))
+}

@@ -244,8 +244,7 @@ state.sound_here(w, "DSNOWAY")
 
 // ---------- items ----------
 
-fn pickup_name(effect: things.Pickup) -> Text {
-match effect {
+fn pickup_name(effect: things.Pickup) -> Text = match effect {
 .Health(amount, _) => if amount == 1 { "a health bonus" } else if amount == 100 { "a soul sphere" } else if amount == 200 { "a mega sphere" } else if amount == 10 { "a stimpack" } else { "a medikit" }
 .Armor(_, _) => "an armor bonus"
 .SetArmor(amount) => if amount == 100 { "the armor" } else { "the mega armor" }
@@ -254,7 +253,6 @@ match effect {
 .Key(color) => "a \(color) key"
 .Weapon(slot, _, _) => "the \(things.weapon_name(slot))"
 .Power(name, _) => name
-}
 }
 
 fn pick_up(world: state.World) -> state.World {
@@ -295,11 +293,9 @@ _ => {}
 w
 }
 
-fn is_power(effect: things.Pickup) -> Bool {
-match effect {
+fn is_power(effect: things.Pickup) -> Bool = match effect {
 .Power(_, _) => true
 _ => false
-}
 }
 
 fn add_ammo(stats: state.Stats, kind: Int, amount: Int) -> state.Stats {
@@ -309,8 +305,7 @@ s
 }
 
 note "The stats after taking an item; unchanged when the item is of no use (full health, full armor, full ammunition)."
-fn apply_pickup(stats: state.Stats, effect: things.Pickup) -> state.Stats {
-match effect {
+fn apply_pickup(stats: state.Stats, effect: things.Pickup) -> state.Stats = match effect {
 .Health(amount, limit) => if stats.health >= limit { stats } else { stats with { health: math.min(stats.health + amount, limit) } }
 .Armor(amount, limit) => if stats.armor >= limit { stats } else { stats with { armor: math.min(stats.armor + amount, limit), armor_class: math.max(stats.armor_class, 1) } }
 .SetArmor(amount) => if stats.armor >= amount { stats } else { stats with { armor: amount, armor_class: if amount >= 200 { 2 } else { 1 } } }
@@ -336,7 +331,6 @@ s
 "invulnerability" => stats with { invulnerable: tics }
 "radiation suit" => stats with { radiation_suit: tics }
 _ => stats
-}
 }
 }
 

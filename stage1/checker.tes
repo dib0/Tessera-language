@@ -113,13 +113,9 @@ fn generic_builtin_names() -> List[Text] = ["to_text", "length", "slice", "repla
 
 fn list_of(element: ast.Type) -> ast.Type = .List(element)
 
-fn builtin(name: Text, params: List[ast.Type], return_type: ast.Type, effect: Text) -> Builtin {
-Builtin { name: name, params: params, return_type: return_type, effect: effect }
-}
+fn builtin(name: Text, params: List[ast.Type], return_type: ast.Type, effect: Text) -> Builtin = Builtin { name: name, params: params, return_type: return_type, effect: effect }
 
-fn builtin_table() -> List[Builtin] {
-[builtin("print", [.Text], .Unit, "io"), builtin("is_file_name", [.Text], .Bool, ""), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "read"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "write"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "read"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "write"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "read"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "read"), builtin("write_file", [.Path, .Text], .Unit, "write"), builtin("args", [], list_of(.Text), "args"), builtin("exit", [.Int], .Never, "io"), builtin("exit_with", [.Int, .Text], .Never, "io"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "read"), builtin("environment_variable", [.Text], .Option(.Text), "env"), builtin("run_process", [.Text, list_of(.Text)], .Result(.Int, .Text), "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
-}
+fn builtin_table() -> List[Builtin] = [builtin("print", [.Text], .Unit, "io"), builtin("is_file_name", [.Text], .Bool, ""), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "read"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "write"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "read"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "write"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "read"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "read"), builtin("write_file", [.Path, .Text], .Unit, "write"), builtin("args", [], list_of(.Text), "args"), builtin("exit", [.Int], .Never, "io"), builtin("exit_with", [.Int, .Text], .Never, "io"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "read"), builtin("environment_variable", [.Text], .Option(.Text), "env"), builtin("run_process", [.Text, list_of(.Text)], .Result(.Int, .Text), "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
 
 note "The built-ins of the `page` effect (spec section 21.5): the web page of a browser host."
 fn page_builtins() -> List[Builtin] {
@@ -129,9 +125,7 @@ let handler: ast.Type = .Function([.Named("PageEvent")], .Unit, ["page"])
 }
 
 note "The handle of an element of the web page (`page` effect); only the browser host gives out valid ids."
-fn page_element_type(span: source.Span) -> TypeDef {
-TypeDef { name: "PageElement", is_enum: false, fields: [FieldType { name: "id", ty: .Int }], variants: [], span: span, public: true, prefix: "" }
-}
+fn page_element_type(span: source.Span) -> TypeDef = TypeDef { name: "PageElement", is_enum: false, fields: [FieldType { name: "id", ty: .Int }], variants: [], span: span, public: true, prefix: "" }
 
 note "What happened on the page: `kind` (`click`, `pointermove`, `visible`, `timer`, ...), the element the handler is on, the innermost element hit, the pointer position relative to `element` and that element's size in CSS pixels, the key (`keydown`) and the pointer type (`mouse`, `touch`, `pen`)."
 fn page_event_type(span: source.Span) -> TypeDef {
@@ -271,9 +265,7 @@ _ => if a == b { .Some(a) } else { .None }
 
 // ---------- checker state ----------
 
-fn report(c: Checker, d: source.Diagnostic) -> Checker {
-c with { diagnostics: c.diagnostics + [d] }
-}
+fn report(c: Checker, d: source.Diagnostic) -> Checker = c with { diagnostics: c.diagnostics + [d] }
 
 fn mark_window_event(c: Checker, type_name: Text) -> Checker {
 if type_name != "WindowEvent" or c.uses_window_event {
@@ -282,9 +274,7 @@ return c
 c with { uses_window_event: true }
 }
 
-fn enter_function(c: Checker, name: Text, return_type: ast.Type, effects: List[Text]) -> Checker {
-c with { locals: [], function_name: name, return_type: return_type, declared_effects: effects, used_effects: [], loop_depth: 0, effect_insert: source.span_of(-1, 0, 0, 0), has_effects: false }
-}
+fn enter_function(c: Checker, name: Text, return_type: ast.Type, effects: List[Text]) -> Checker = c with { locals: [], function_name: name, return_type: return_type, declared_effects: effects, used_effects: [], loop_depth: 0, effect_insert: source.span_of(-1, 0, 0, 0), has_effects: false }
 
 fn checked(c: Checker, expr: ast.Expr, ty: ast.Type) -> Checked = Checked { checker: c, expr: expr with { ty: ty } }
 
@@ -592,7 +582,7 @@ let hint = match name {
 "Array" => "List[...]"
 _ => ""
 }
-let d = source.error_help("E0208", span, "unknown type `\(name)`", if name == "Never" { "`Never` cannot be written: only `exit`, `exit_with`, `fail` and `return` have it. Call `exit_with(code, message)` where the program must stop, e.g. `let x = option else exit_with(1, \"...\")`" } else { "declare it with `type \(name) { ... }` or `enum \(name) { ... }`, or `import` the module that has it and write `module.\(name)`" })
+let d = source.error_help("E0208", span, "unknown type `\(name)`", if name == "Never" { "`Never` is only the return type of a function that always stops: `fn stop(reason: Text) -> Never uses io`" } else { "declare it with `type \(name) { ... }` or `enum \(name) { ... }`, or `import` the module that has it and write `module.\(name)`" })
 if hint == "" { d } else { suggest(d with { help: "did you mean `\(hint)`?" }, span, name, builtin_type_names(), if source.contains_text(builtin_type_names(), hint) { hint } else { "" }) }
 }
 
@@ -628,9 +618,7 @@ match m.items[0] {
 }
 }
 
-fn enter_module(c: Checker, m: ast.Module) -> Checker {
-c with { locals: [], function_name: "", return_type: .Unit, declared_effects: [], used_effects: [], loop_depth: 0, prefix: m.prefix, imports: imports_of(m), first_line: first_declaration_line(m) }
-}
+fn enter_module(c: Checker, m: ast.Module) -> Checker = c with { locals: [], function_name: "", return_type: .Unit, declared_effects: [], used_effects: [], loop_depth: 0, prefix: m.prefix, imports: imports_of(m), first_line: first_declaration_line(m) }
 
 pub fn imports_of(m: ast.Module) -> List[ast.Import] {
 var out: List[ast.Import] = []
@@ -672,11 +660,9 @@ checker: Checker
 result: Result[Text, Unresolved]
 }
 
-fn resolved_name(lookup: NameLookup) -> Text {
-match lookup.result {
+fn resolved_name(lookup: NameLookup) -> Text = match lookup.result {
 .Ok(canonical) => canonical
 .Error(_) => ""
-}
 }
 
 fn already_reported(lookup: NameLookup) -> Bool = lookup.result == .Error(.Reported)
@@ -714,11 +700,9 @@ Missing(path: Text)
 Private(path: Text, canonical: Text)
 }
 
-fn import_named(c: Checker, alias: Text) -> Result[ast.Import, LookupFailure] {
-match find_import(c, alias) {
+fn import_named(c: Checker, alias: Text) -> Result[ast.Import, LookupFailure] = match find_import(c, alias) {
 .Some(found) => .Ok(found)
 .None => .Error(.UnknownModule)
-}
 }
 
 fn is_public(c: Checker, canonical: Text, is_type: Bool, path: Text) -> Result[Bool, LookupFailure] {
@@ -834,8 +818,7 @@ _ => set seen_declaration = true
 c
 }
 
-fn private_types_in(c: Checker, ty: ast.Type, prefix: Text) -> List[Text] {
-match ty {
+fn private_types_in(c: Checker, ty: ast.Type, prefix: Text) -> List[Text] = match ty {
 .List(element) => private_types_in(c, element, prefix)
 .Option(element) => private_types_in(c, element, prefix)
 .Result(value, error) => private_types_in(c, value, prefix) + private_types_in(c, error, prefix)
@@ -844,7 +827,6 @@ let index = type_index(c, name)
 if index >= 0 and not c.type_defs[index].public and c.type_defs[index].prefix == prefix { [name] } else { [] }
 }
 _ => []
-}
 }
 
 fn exposure_error(c: Checker, span: source.Span, what: Text, name: Text, hidden: List[Text]) -> Checker {
@@ -956,7 +938,7 @@ let resolved = resolve(c, p.type_expr)
 set c = resolved.checker
 set params += [resolved.ty]
 }
-let ret = resolve(c, f.return_type)
+let ret = if f.return_type.name == "Never" and length(f.return_type.args) == 0 { ResolvedType { checker: c, ty: .Never } } else { resolve(c, f.return_type) }
 set c = ret.checker
 var effects: List[Text] = []
 for effect in f.effects {
@@ -1133,9 +1115,7 @@ from_code_points(slice(codes, length(code_points(prefix)), length(codes)))
 }
 
 note "Stands in for a missing signature; its span matches no declaration."
-fn placeholder_signature() -> Signature {
-Signature { name: "", params: [], return_type: .Unknown, effects: [], span: source.span_of(-1, 0, 0, 0), public: false, prefix: "" }
-}
+fn placeholder_signature() -> Signature = Signature { name: "", params: [], return_type: .Unknown, effects: [], span: source.span_of(-1, 0, 0, 0), public: false, prefix: "" }
 
 fn check_function(start: Checker, f: ast.Function, signature: Signature) -> Checked {
 let effect_count = length(f.effects)
@@ -1160,7 +1140,7 @@ let result_expr = match f.body.kind {
 .BlockExpr(block) => block.tail
 _ => Option.Some(f.body)
 }
-let plain = source.error_help("E0501", span, "function `\(f.name)` must return `\(ast.type_text(signature.return_type))`, but its body produces `\(ast.type_text(body_type))`", "make the last expression of the body a `\(ast.type_text(signature.return_type))`, or change the return type after `->`")
+let plain = source.error_help("E0501", span, "function `\(f.name)` must return `\(ast.type_text(signature.return_type))`, but its body produces `\(ast.type_text(body_type))`", if signature.return_type == .Never { "a function that returns `Never` ends in `exit`, `exit_with`, `fail` or a call of a function that returns `Never`, on every path" } else { "make the last expression of the body a `\(ast.type_text(signature.return_type))`, or change the return type after `->`" })
 let d = if body_type == .Text and is_literal_kind(signature.return_type) {
 source.with_types(literal_kind_error(span, signature.return_type), ast.type_text(signature.return_type), "Text")
 } else {
@@ -1238,6 +1218,39 @@ _ => "write the statement as a text literal with `?1`, `?2` and pass the values 
 source.error_help("E0519", span, "a `Text` value cannot be used as `\(ast.type_text(expected))`", help) with { label: "this is `Text`" }
 }
 
+note "A text literal with a tag in it: `<` followed by a letter, `/` or `!`."
+fn holds_markup(e: ast.Expr) -> Bool = match e.kind {
+.TextLiteral(value) => {
+let codes = code_points(value)
+for i in range(0, length(codes) - 1) {
+let next = codes[i + 1]
+if codes[i] == 60 and (source.is_letter(next) or next == 47 or next == 33) {
+return true
+}
+}
+false
+}
+.Binary(op, _, left, right) => op == .Add and (holds_markup(left) or holds_markup(right))
+_ => false
+}
+
+note "The newest local, a `let` without a type whose text literal holds a tag, is remembered as markup (E0521 where it is inserted into `Html`)."
+fn mark_markup(c: Checker, name: Text) -> Checker {
+let last = length(c.locals) - 1
+if last < 0 or c.locals[last].name != name {
+return c
+}
+c with { locals: slice(c.locals, 0, last) + [c.locals[last] with { kind: "markup" }] }
+}
+
+fn markup_local(c: Checker, value: ast.Expr) -> Option[Local] = match value.kind {
+.Name(name) => match find_local(c, name) {
+.Some(local) => if local.kind == "markup" { .Some(local) } else { .None }
+.None => .None
+}
+_ => .None
+}
+
 note "`\\(value)` inside a literal that is `Html` or `Path`: escaped, or checked to be one file name. Only an `Int` may be inserted into `Sql`."
 fn check_inserted(c: Checker, e: ast.Expr, name_span: source.Span, value: ast.Expr, expected: ast.Type) -> Checked {
 let inner = check_expr(c, value, .Unknown)
@@ -1245,21 +1258,31 @@ let ty = inner.expr.ty
 if ty == expected or ty == .Unknown {
 return checked(inner.checker, inner.expr, expected)
 }
+var after = inner.checker
+if expected == .Html and ty == .Text {
+match markup_local(after, value) {
+.Some(local) => {
+let d = source.error_help("E0521", value.span, "`\(local.name)` holds markup as `Text`, so its tags are escaped here and shown as text", "give it the type where it is declared (line \(local.span.line)): `let \(local.name): Html = ...`; write `let \(local.name): Text = ...` if the tags are meant to be shown")
+set after = report(after, source.with_fix(d, "declare `\(local.name)` as `Html`", [source.insert_at(local.span.file, local.span.line, local.span.end_col, ": Html")]))
+}
+.None => {}
+}
+}
 if expected == .Sql and ty == .Int {
 // A number cannot change what a statement means, and `PRAGMA` and `LIMIT` take no parameters.
-return checked(inner.checker, e with { kind: .Call("to_text", name_span, [inner.expr]) }, expected)
+return checked(after, e with { kind: .Call("to_text", name_span, [inner.expr]) }, expected)
 }
 if expected == .Sql {
 let d = source.error_help("E0520", value.span, "a `\(ast.type_text(ty))` value cannot be inserted into SQL text", "write `?1`, `?2` in its place and pass the values in the parameter list: `db_query(db, \"SELECT name FROM items WHERE id = ?1\", [id])`")
-return checked(report(inner.checker, d with { label: "this is `\(ast.type_text(ty))`" }), e, expected)
+return checked(report(after, d with { label: "this is `\(ast.type_text(ty))`" }), e, expected)
 }
 let simple = ty == .Text or ty == .Int or (expected == .Html and (ty == .Bool or ty == .Decimal or ty == .Float))
 if not simple {
 let d = source.error_help("E0520", value.span, "a `\(ast.type_text(ty))` value cannot be inserted into `\(ast.type_text(expected))` text", if expected == .Html { "insert `Text`, a number, a `Bool` or `Html`" } else { "insert `Text` (one file name), an `Int` or a `Path`" })
-return checked(report(inner.checker, d), e, expected)
+return checked(report(after, d), e, expected)
 }
 let as_text = ast.Expr { kind: .Call("to_text", name_span, [inner.expr]), span: e.span, ty: .Text }
-checked(inner.checker, e with { kind: .Call(if expected == .Html { "#html_escape" } else { "#path_segment" }, name_span, [as_text]) }, expected)
+checked(after, e with { kind: .Call(if expected == .Html { "#html_escape" } else { "#path_segment" }, name_span, [as_text]) }, expected)
 }
 
 fn expect_expr(c: Checker, e: ast.Expr, expected: ast.Type) -> Checked {
@@ -1292,13 +1315,11 @@ _ => {}
 "Tessera converts nothing by itself: convert the value (`to_text`, `float`, `decimal`, `to_int`, `parse_int`), or change the type that is expected here"
 }
 
-fn to_text_help(t: ast.Type) -> Text {
-match t {
+fn to_text_help(t: ast.Type) -> Text = match t {
 .Option(_) => "this value may be missing: take it first with `value_or(option, default)`, `let x = option else ...` or `match`"
 .Result(_, _) => "this value may be an error: take it first with `let x = result else ...`, `try result` or `match`"
 .List(_) => "a list has no text form: turn each item into text and `join` them, or print the items in a `for` loop"
 _ => "convert the value to `Text` first"
-}
 }
 
 note "For an operator with an `Option` or a `Result` on one side."
@@ -1610,12 +1631,10 @@ checked(report(after, d), typed, .Unknown)
 }
 
 note "The `Name` a place starts with; the parser only builds places from names, fields and indexes."
-fn place_root(target: ast.Expr) -> ast.Expr {
-match target.kind {
+fn place_root(target: ast.Expr) -> ast.Expr = match target.kind {
 .FieldAccess(inner, _, _) => place_root(inner)
 .Index(inner, _) => place_root(inner)
 _ => target
-}
 }
 
 fn check_condition(c: Checker, condition: ast.Expr, what: Text) -> Checked {
@@ -1627,11 +1646,9 @@ let d = source.error_help("E0504", condition.span, "the condition of `\(what)` m
 Checked { checker: report(result.checker, d), expr: result.expr }
 }
 
-fn tail_or_block_span(block: ast.Block) -> source.Span {
-match block.tail {
+fn tail_or_block_span(block: ast.Block) -> source.Span = match block.tail {
 .Some(tail) => tail.span
 .None => block.span
-}
 }
 
 fn check_if(c: Checker, e: ast.Expr, condition: ast.Expr, then_block: ast.Block, else_branch: Option[ast.Expr], expected: ast.Type) -> Checked {
@@ -1690,15 +1707,13 @@ checked(report(else_result.checker, d with { label: "this is `\(else_text)`" }),
 }
 
 note "True when the block's value gets its type only from the context: `.Variant`, `Option.None`, `Result.Ok(x)` or `[]`."
-fn block_needs_context(block: ast.Block) -> Bool {
-match block.tail {
+fn block_needs_context(block: ast.Block) -> Bool = match block.tail {
 .Some(tail) => match tail.kind {
 .VariantLiteral(type_name, _, _, _) => type_name == "" or type_name == "Option" or type_name == "Result"
 .ListLiteral(items) => length(items) == 0
 _ => false
 }
 .None => false
-}
 }
 
 fn check_block(start: Checker, block: ast.Block, expected: ast.Type) -> CheckedBlock {
@@ -1729,8 +1744,7 @@ checker: Checker
 statement: ast.Statement
 }
 
-fn check_statement(c: Checker, statement: ast.Statement) -> CheckedStatement {
-match statement {
+fn check_statement(c: Checker, statement: ast.Statement) -> CheckedStatement = match statement {
 .Let(name, name_span, declared, value, mutable) => {
 var after = c
 var ty = ast.Type.Unknown
@@ -1759,6 +1773,9 @@ set after = report(after, source.error_help("E0110", name_span, "`var _` is not 
 }
 } else {
 set after = declare(after, name, name_span, ty, mutable, "variable")
+if declared == .None and not mutable and ty == .Text and holds_markup(value) {
+set after = mark_markup(after, name)
+}
 }
 CheckedStatement { checker: after, statement: .Let(name, name_span, declared, typed_value, mutable) }
 }
@@ -1774,7 +1791,7 @@ return CheckedStatement { checker: unknown.checker, statement: .Set(name, name_s
 var after = c
 if not target.mutable {
 let d = source.error_help("E0205", name_span, "`\(name)` cannot be changed", "declare it with `var` instead of `let` (line \(target.span.line)); parameters can never be changed")
-set after = report(after, if target.kind == "variable" { source.with_fix(d, "declare `\(name)` with `var`", [keyword_edit(target.span, "let", "var")]) } else { d })
+set after = report(after, if target.kind == "variable" or target.kind == "markup" { source.with_fix(d, "declare `\(name)` with `var`", [keyword_edit(target.span, "let", "var")]) } else { d })
 } else {
 set after = mark_set(after, name)
 }
@@ -1788,9 +1805,9 @@ match root.kind {
 .Name(name) => match find_local(c, name) {
 .Some(local) => {
 if not local.mutable {
-let help = if local.kind == "variable" { "declare it with `var` instead of `let` (line \(local.span.line))" } else { "`\(name)` is a \(local.kind); copy it with `var changed = \(name)` and change the copy" }
+let help = if local.kind == "variable" or local.kind == "markup" { "declare it with `var` instead of `let` (line \(local.span.line))" } else { "`\(name)` is a \(local.kind); copy it with `var changed = \(name)` and change the copy" }
 let d = source.error_help("E0205", root.span, "`\(name)` cannot be changed, also not in part", help)
-set after = report(after, if local.kind == "variable" { source.with_fix(d, "declare `\(name)` with `var`", [keyword_edit(local.span, "let", "var")]) } else { d })
+set after = report(after, if local.kind == "variable" or local.kind == "markup" { source.with_fix(d, "declare `\(name)` with `var`", [keyword_edit(local.span, "let", "var")]) } else { d })
 } else {
 set after = mark_set(after, name)
 }
@@ -1850,7 +1867,6 @@ let d = source.with_fix(source.error_help("E0508", expr.span, "the value of this
 CheckedStatement { checker: report(result.checker, d), statement: .ExprStatement(result.expr) }
 }
 }
-}
 
 fn check_loop_body(c: Checker, body: ast.Block, what: Text) -> CheckedBlock {
 let result = check_block(c, body, .Unit)
@@ -1861,11 +1877,9 @@ let d = source.error_help("E0508", tail_or_block_span(body), "the body of `\(wha
 CheckedBlock { checker: report(result.checker, d), block: result.block, ty: result.ty }
 }
 
-fn is_list_type(t: ast.Type) -> Bool {
-match t {
+fn is_list_type(t: ast.Type) -> Bool = match t {
 .List(_) => true
 _ => false
-}
 }
 
 note "The type a number literal on the left of a binary operator takes from the right operand: `0.5 * speed` is a `Float` multiplication. Only literals are affected, so other expressions are checked once."
@@ -1897,12 +1911,10 @@ return true
 false
 }
 
-fn is_number_literal(e: ast.Expr) -> Bool {
-match e.kind {
+fn is_number_literal(e: ast.Expr) -> Bool = match e.kind {
 .DecimalLiteral(_) => true
 .Unary(op, operand) => op == .Negate and is_number_literal(operand)
 _ => false
-}
 }
 
 note "A number with a point is a `Float` where one is expected, else a `Decimal`; one with an exponent is always a `Float` (section 4.5)."
@@ -2302,8 +2314,7 @@ source.error_help("E0518", span, "cannot tell which type `.\(variant)` belongs t
 }
 
 note "`.Variant` takes its type from the context: the expected enum, `Option` or `Result`."
-fn check_shorthand_variant(c: Checker, e: ast.Expr, variant: Text, variant_span: source.Span, args: List[ast.Expr], expected: ast.Type) -> Checked {
-match expected {
+fn check_shorthand_variant(c: Checker, e: ast.Expr, variant: Text, variant_span: source.Span, args: List[ast.Expr], expected: ast.Type) -> Checked = match expected {
 .Option(_) => check_option_variant(c, e, variant, variant_span, args, expected)
 .Result(_, _) => check_result_variant(c, e, variant, variant_span, args, expected)
 .Named(name) => {
@@ -2317,7 +2328,6 @@ checked(all.checker, e with { kind: .VariantLiteral("", variant, variant_span, a
 _ => {
 let all = check_all(report(c, shorthand_error(variant, e.span, expected)), args)
 checked(all.checker, e with { kind: .VariantLiteral("", variant, variant_span, all.args) }, .Unknown)
-}
 }
 }
 
@@ -2560,12 +2570,10 @@ return checked(c, typed, .Never)
 checked(c, typed, value_or(result, .Unknown))
 }
 
-fn type_name_for_message(ty: ast.Type) -> Text {
-match ty {
+fn type_name_for_message(ty: ast.Type) -> Text = match ty {
 .Option(_) => "Option"
 .Result(_, _) => "Result"
 _ => ast.type_text(ty)
-}
 }
 
 fn pattern_type(c: Checker, scrutinee: ast.Type, pattern: ast.Type, span: source.Span) -> Checker {
@@ -2629,9 +2637,7 @@ ListArg { checker: report(result.checker, d), expr: result.expr, element: .Unkno
 }
 }
 
-fn call_result(c: Checker, e: ast.Expr, name: Text, name_span: source.Span, args: List[ast.Expr], ty: ast.Type) -> Checked {
-checked(c, e with { kind: .Call(name, name_span, args) }, ty)
-}
+fn call_result(c: Checker, e: ast.Expr, name: Text, name_span: source.Span, args: List[ast.Expr], ty: ast.Type) -> Checked = checked(c, e with { kind: .Call(name, name_span, args) }, ty)
 
 fn check_generic_call(c: Checker, e: ast.Expr, name: Text, name_span: source.Span, args: List[ast.Expr], expected: ast.Type) -> Checked {
 let span = e.span
@@ -2980,13 +2986,9 @@ source.with_fix(d, "join with `+`", edits)
 fn name_only(span: source.Span, name: Text) -> source.Span = source.Span { file: span.file, line: span.line, col: span.col, end_line: span.line, end_col: span.col + length(code_points(name)) }
 
 note "`let` and `var` stand right before the name in the canonical form; the edit checks that the keyword is really there."
-fn keyword_edit(name_span: source.Span, old: Text, new: Text) -> source.TextEdit {
-source.replace_expected(source.span_of(name_span.file, name_span.line, name_span.col - 4, name_span.col - 1), old, new)
-}
+fn keyword_edit(name_span: source.Span, old: Text, new: Text) -> source.TextEdit = source.replace_expected(source.span_of(name_span.file, name_span.line, name_span.col - 4, name_span.col - 1), old, new)
 
-fn wrap_fix(d: source.Diagnostic, span: source.Span, before: Text, after: Text, message: Text) -> source.Diagnostic {
-source.with_fix(d, message, [source.replace_span(source.start_of(span), before), source.replace_span(source.end_of(span), after)])
-}
+fn wrap_fix(d: source.Diagnostic, span: source.Span, before: Text, after: Text, message: Text) -> source.Diagnostic = source.with_fix(d, message, [source.replace_span(source.start_of(span), before), source.replace_span(source.end_of(span), after)])
 
 note "Removes one effect from a `uses` list, with its separator (or the whole `uses` when it is the only one)."
 fn scoped_effects() -> List[Text] = ["read", "write", "net", "env", "process"]
@@ -3138,8 +3140,7 @@ out
 
 note "Names other languages use for a Tessera built-in."
 note "For a function of another language that has no single Tessera function."
-fn other_language_help(name: Text) -> Text {
-match name {
+fn other_language_help(name: Text) -> Text = match name {
 "is_some" => "compare with `option != .None`, or take the value with `match` or `let x = option else ...`"
 "is_none" => "compare with `option == .None`"
 "is_ok" => "use `match` on the result, or `let x = result else ...` to take the value or stop"
@@ -3153,7 +3154,6 @@ match name {
 "char_at" => "the characters of a text are `code_points(text)`; one of them as text is `slice(text, i, i + 1)`"
 _ => ""
 }
-}
 
 fn arity_help(name: Text, given: Int) -> Text {
 if name == "range" and given == 1 {
@@ -3165,8 +3165,7 @@ return "`print` takes one text: put the values in one literal, e.g. `print(\"\\(
 "pass exactly the arguments of the declaration of `\(name)`, in its order"
 }
 
-fn common_function_name(name: Text) -> Text {
-match name {
+fn common_function_name(name: Text) -> Text = match name {
 "len" => "length"
 "size" => "length"
 "count" => "length"
@@ -3204,7 +3203,6 @@ match name {
 "has" => "contains"
 "sorted" => "sort"
 _ => ""
-}
 }
 
 note "Levenshtein distance over code points."

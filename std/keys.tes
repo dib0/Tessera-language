@@ -10,8 +10,7 @@ typed: Text
 pub fn none() -> Keys = Keys { held: [], typed: "" }
 
 note "The keys after a window event: `Key` holds a key down and adds a one-character key to the typed text (the last 32 characters are kept), `KeyUp` lets go. Other events change nothing."
-pub fn update(keys: Keys, event: WindowEvent) -> Keys {
-match event {
+pub fn update(keys: Keys, event: WindowEvent) -> Keys = match event {
 .Key(name) => {
 let lower = to_lower(name)
 let held = if contains(keys.held, lower) { keys.held } else { keys.held + [lower] }
@@ -26,7 +25,6 @@ keys with { held: held, typed: typed }
 }
 .KeyUp(name) => keys with { held: filter_out(keys.held, to_lower(name)) }
 _ => keys
-}
 }
 
 fn filter_out(names: List[Text], name: Text) -> List[Text] {

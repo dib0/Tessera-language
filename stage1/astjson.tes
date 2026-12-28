@@ -80,8 +80,7 @@ array(parts)
 
 fn unary_symbol(op: ast.UnaryOp) -> Text = if op == .Negate { "-" } else { "not" }
 
-pub fn expr_json(p: printer.Printer, e: ast.Expr, m: Text) -> Text {
-match e.kind {
+pub fn expr_json(p: printer.Printer, e: ast.Expr, m: Text) -> Text = match e.kind {
 .IntLiteral(value) => object(m, [key("kind", str("int")), key("value", to_text(value))])
 .BoolLiteral(value) => object(m, [key("kind", str("bool")), key("value", if value { "true" } else { "false" })])
 .TextLiteral(value) => object(m, [key("kind", str("text")), key("value", str(value))])
@@ -158,7 +157,6 @@ object(m, fields)
 }
 .OrElse(value, otherwise) => object(m, [key("kind", str("or_else")), key("value", expr_json(p, value, "")), key("else", expr_json(p, otherwise, ""))])
 }
-}
 
 fn block_json(p: printer.Printer, block: ast.Block) -> Text = block_json_marked(p, block, "")
 
@@ -182,18 +180,14 @@ let body = match printer.arm_statement(arm.body) {
 object(start_marker(p, arm.pattern.span), [key("pattern", pattern_json(arm.pattern)), key("body", body)])
 }
 
-pub fn pattern_json(pattern: ast.Pattern) -> Text {
-match pattern.kind {
+pub fn pattern_json(pattern: ast.Pattern) -> Text = match pattern.kind {
 .Wildcard => object("", [key("kind", str("wildcard"))])
 .IntPattern(value) => object("", [key("kind", str("int")), key("value", to_text(value))])
 .TextPattern(value) => object("", [key("kind", str("text")), key("value", str(value))])
 .BoolPattern(value) => object("", [key("kind", str("bool")), key("value", if value { "true" } else { "false" })])
-.VariantPattern(type_name, variant, bindings) => {
-var fields = [key("kind", str("variant"))]
-if type_name != "" {
-set fields += [key("type", str(type_name))]
-}
-set fields += [key("variant", str(variant))]
+.VariantPattern(_, variant, bindings) => {
+// The type of a pattern is the type of the value that is matched (draft 0.33), so the tree does not name it.
+var fields = [key("kind", str("variant")), key("variant", str(variant))]
 if length(bindings) > 0 {
 var names: List[Text] = []
 for b in bindings {
@@ -202,7 +196,6 @@ set names += [b.name]
 set fields += [key("bindings", texts(names))]
 }
 object("", fields)
-}
 }
 }
 
@@ -217,8 +210,7 @@ return object(m, [key("kind", str("set")), key("target", expr_json(p, target, ""
 object(m, [key("kind", str("set")), key("target", expr_json(p, target, "")), key("value", expr_json(p, value, ""))])
 }
 
-fn statement_body_json(p: printer.Printer, s: ast.Statement, m: Text) -> Text {
-match s {
+fn statement_body_json(p: printer.Printer, s: ast.Statement, m: Text) -> Text = match s {
 .Let(name, _, declared, value, mutable) => {
 var fields = [key("kind", str(if mutable { "var" } else { "let" })), key("name", str(name))]
 match declared {
@@ -239,7 +231,6 @@ object(m, fields)
 .For(variable, _, iterable, body) => object(m, [key("kind", str("for")), key("variable", str(variable)), key("iterable", expr_json(p, iterable, "")), key("body", block_json(p, body))])
 .While(condition, body) => object(m, [key("kind", str("while")), key("condition", expr_json(p, condition, "")), key("body", block_json(p, body))])
 .ExprStatement(expr) => expr_json(p, expr, m)
-}
 }
 
 fn notes_and_pub(notes: List[ast.Note], public: Bool) -> List[Text] {
@@ -271,8 +262,7 @@ let first = if length(notes) > 0 { notes[0].span } else { span }
 if first.file == p.file { marker("T", first.line) } else { "" }
 }
 
-pub fn item_json(p: printer.Printer, item: ast.Item) -> Text {
-match item {
+pub fn item_json(p: printer.Printer, item: ast.Item) -> Text = match item {
 .FunctionItem(f) => {
 var params: List[Text] = []
 for param in f.params {
@@ -324,7 +314,6 @@ set fields += [key("uses", texts(i.allowed))]
 object(item_marker(p, [], i.span), fields)
 }
 .TestItem(name, span, body) => object(item_marker(p, [], span), [key("kind", str("test")), key("name", str(name)), key("body", expr_json(p, body, ""))])
-}
 }
 
 type Attach {
@@ -474,40 +463,30 @@ fn next_line(r: Reader) -> Reader = r with { line: r.line + 1 }
 
 fn get_field(j: json.Json, name: Text) -> Option[json.Json] = json.field(j, name)
 
-fn text_of(r: Reader, j: json.Json, name: Text, path: Text) -> Text {
-match json.text_field(j, name) {
+fn text_of(r: Reader, j: json.Json, name: Text, path: Text) -> Text = match json.text_field(j, name) {
 .Some(value) => value
 .None => ""
 }
-}
 
-fn require_text(r: Reader, j: json.Json, name: Text, path: Text) -> Reader {
-match json.text_field(j, name) {
+fn require_text(r: Reader, j: json.Json, name: Text, path: Text) -> Reader = match json.text_field(j, name) {
 .Some(_) => r
 .None => failed(r, path, "needs a text field `\(name)`")
 }
-}
 
-fn bool_of(j: json.Json, name: Text) -> Bool {
-match get_field(j, name) {
+fn bool_of(j: json.Json, name: Text) -> Bool = match get_field(j, name) {
 .Some(value) => value_or(json.as_bool(value), false)
 .None => false
 }
-}
 
 note "The items of an array; an empty list for anything else."
-pub fn items_of(value: json.Json) -> List[json.Json] {
-match value {
+pub fn items_of(value: json.Json) -> List[json.Json] = match value {
 .Array(items) => items
 _ => []
 }
-}
 
-fn list_of(j: json.Json, name: Text) -> List[json.Json] {
-match get_field(j, name) {
+fn list_of(j: json.Json, name: Text) -> List[json.Json] = match get_field(j, name) {
 .Some(value) => items_of(value)
 .None => []
-}
 }
 
 fn texts_of(j: json.Json, name: Text) -> List[Text] {
@@ -520,11 +499,9 @@ out
 
 fn has(j: json.Json, name: Text) -> Bool = get_field(j, name) != .None
 
-fn is_object(j: json.Json) -> Bool {
-match j {
+fn is_object(j: json.Json) -> Bool = match j {
 .Object(_) => true
 _ => false
-}
 }
 
 note "Reads the `comments` (or `end_comments`) of a node: each text becomes a comment on its own line, an empty text a blank line."
@@ -580,11 +557,9 @@ set index += 1
 TypeRead { r: r, type_expr: ast.TypeExpr { name: name, args: args, span: span } }
 }
 
-fn required_type(r: Reader, j: json.Json, name: Text, path: Text) -> TypeRead {
-match get_field(j, name) {
+fn required_type(r: Reader, j: json.Json, name: Text, path: Text) -> TypeRead = match get_field(j, name) {
 .Some(value) => read_type(r, value, "\(path).\(name)")
 .None => TypeRead { r: failed(r, path, "needs a type `\(name)`"), type_expr: ast.TypeExpr { name: "Unit", args: [], span: here(r) } }
-}
 }
 
 fn read_exprs(start: Reader, items: List[json.Json], path: Text) -> ExprsRead {
@@ -600,11 +575,9 @@ set index += 1
 ExprsRead { r: r, exprs: out }
 }
 
-fn required_expr(r: Reader, j: json.Json, name: Text, path: Text) -> ExprRead {
-match get_field(j, name) {
+fn required_expr(r: Reader, j: json.Json, name: Text, path: Text) -> ExprRead = match get_field(j, name) {
 .Some(value) => read_expr(r, value, "\(path).\(name)")
 .None => ExprRead { r: failed(r, path, "needs an expression `\(name)`"), expr: ast.make_expr(.UnitLiteral, here(r)) }
-}
 }
 
 fn read_inits(start: Reader, items: List[json.Json], path: Text) -> InitsRead {
@@ -623,8 +596,7 @@ set index += 1
 InitsRead { r: r, inits: out }
 }
 
-fn binary_op(symbol: Text) -> Option[ast.BinaryOp] {
-match symbol {
+fn binary_op(symbol: Text) -> Option[ast.BinaryOp] = match symbol {
 "+" => .Some(.Add)
 "-" => .Some(.Subtract)
 "*" => .Some(.Multiply)
@@ -640,27 +612,20 @@ match symbol {
 "or" => .Some(.Or)
 _ => .None
 }
-}
 
-fn number_value(j: json.Json, name: Text) -> Int {
-match get_field(j, name) {
+fn number_value(j: json.Json, name: Text) -> Int = match get_field(j, name) {
 .Some(value) => value_or(json.as_int(value), 0)
 .None => 0
 }
-}
 
-fn is_int(j: json.Json, name: Text) -> Bool {
-match get_field(j, name) {
+fn is_int(j: json.Json, name: Text) -> Bool = match get_field(j, name) {
 .Some(value) => json.as_int(value) != .None
 .None => false
 }
-}
 
-fn is_text(e: ast.Expr) -> Bool {
-match e.kind {
+fn is_text(e: ast.Expr) -> Bool = match e.kind {
 .TextLiteral(_) => true
 _ => false
-}
 }
 
 fn add(left: ast.Expr, right: ast.Expr) -> ast.Expr = ast.make_expr(.Binary(.Add, left.span, left, right), left.span)
@@ -848,8 +813,7 @@ return ExprRead { r: failed(r, path, "`else` must be a `block` or an `if`"), exp
 read_expr(r, j, path)
 }
 
-fn required_block(r: Reader, j: json.Json, name: Text, path: Text) -> BlockRead {
-match get_field(j, name) {
+fn required_block(r: Reader, j: json.Json, name: Text, path: Text) -> BlockRead = match get_field(j, name) {
 .Some(value) => {
 if text_of(r, value, "kind", path) != "block" {
 return BlockRead { r: failed(r, "\(path).\(name)", "must be a `block`"), block: ast.Block { statements: [], tail: .None, span: here(r) } }
@@ -857,7 +821,6 @@ return BlockRead { r: failed(r, "\(path).\(name)", "must be a `block`"), block: 
 read_block(r, value, "\(path).\(name)")
 }
 .None => BlockRead { r: failed(r, path, "needs a block `\(name)`"), block: ast.Block { statements: [], tail: .None, span: here(r) } }
-}
 }
 
 note "The last statement of a block becomes its value when it is an expression, as in the parser."
@@ -926,7 +889,7 @@ var bindings: List[ast.Binding] = []
 for name in texts_of(j, "bindings") {
 set bindings += [ast.Binding { name: name, span: span }]
 }
-ast.PatternKind.VariantPattern(text_of(r, j, "type", path), text_of(r, j, "variant", path), bindings)
+ast.PatternKind.VariantPattern("", text_of(r, j, "variant", path), bindings)
 }
 _ => return PatternRead { r: failed(r, path, "unknown pattern kind `\(kind)`"), pattern: ast.Pattern { kind: .Wildcard, span: span } }
 }
@@ -999,13 +962,11 @@ let anchored = read with { span: source.Span { file: span.file, line: span.line,
 StatementRead { r: if expr.r.line == start.line { next_line(expr.r) } else { expr.r }, statement: .ExprStatement(anchored) }
 }
 
-fn is_place(e: ast.Expr) -> Bool {
-match e.kind {
+fn is_place(e: ast.Expr) -> Bool = match e.kind {
 .Name(_) => true
 .FieldAccess(target, _, _) => is_place(target)
 .Index(target, _) => is_place(target)
 _ => false
-}
 }
 
 fn read_fields(start: Reader, items: List[json.Json], path: Text, marked: Bool) -> FieldsRead {
@@ -1072,7 +1033,7 @@ set scopes = texts_of(scope, "values")
 set effects += [ast.EffectName { name: effect, span: span, scopes: scopes }]
 }
 let body = required_expr(returns.r, j, "body", path)
-let f = ast.Function { notes: notes, public: public, name: name, name_span: span, params: params, return_type: returns.type_expr, effects: effects, body: body.expr }
+let f = ast.Function { notes: notes, public: public, name: name, name_span: span, params: params, return_type: returns.type_expr, effects: effects, body: ast.one_body(body.expr) }
 ItemRead { r: body.r, item: .FunctionItem(f) }
 }
 "type" => {

@@ -59,7 +59,7 @@ if ::= "if " expr " " branch (" else " (if | branch))?
 branch ::= block | "{ " expr " }"
 match ::= "match " expr " {\n" (arm "\n" | comment "\n")* "}"
 arm ::= pattern " => " (binding | assignment | for | while | expr)
-pattern ::= "_" | "-"? digits | text | "true" | "false" | typename? "." upper ("(" binder (", " binder)* ")")?
+pattern ::= "_" | "-"? digits | text | "true" | "false" | "." upper ("(" binder (", " binder)* ")")?
 binder ::= name | "_"
 
 name ::= [a-z] [a-z0-9_]*

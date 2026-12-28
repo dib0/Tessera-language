@@ -91,8 +91,7 @@ emit: Bool
 expansion: List[Token]
 }
 
-pub fn symbol_text(kind: TokenKind) -> Text {
-match kind {
+pub fn symbol_text(kind: TokenKind) -> Text = match kind {
 .Fn => "fn"
 .Let => "let"
 .Var => "var"
@@ -147,10 +146,8 @@ match kind {
 .MinusAssign => "-="
 _ => "?"
 }
-}
 
-pub fn describe_token(token: Token) -> Text {
-match token.kind {
+pub fn describe_token(token: Token) -> Text = match token.kind {
 .Int => "number `" + token.text + "`"
 .DecimalNumber => "number `" + token.text + "`"
 .Text => "text literal"
@@ -159,11 +156,9 @@ match token.kind {
 .Eof => "end of file"
 _ => "`" + symbol_text(token.kind) + "`"
 }
-}
 
 note "A line ending in one of these tokens continues on the next line (spec 4.6)."
-fn continues_line(kind: TokenKind) -> Bool {
-match kind {
+fn continues_line(kind: TokenKind) -> Bool = match kind {
 .Comma => true
 .Assign => true
 .Arrow => true
@@ -190,10 +185,8 @@ match kind {
 .LBrace => true
 _ => false
 }
-}
 
-fn keyword_kind(word: Text) -> TokenKind {
-match word {
+fn keyword_kind(word: Text) -> TokenKind = match word {
 "fn" => .Fn
 "let" => .Let
 "var" => .Var
@@ -222,7 +215,6 @@ match word {
 "try" => .Try
 _ => .Ident
 }
-}
 
 fn reserved_words() -> List[Text] = ["module", "unsafe", "loop", "const", "trait", "impl"]
 
@@ -244,9 +236,7 @@ let last = tokens[count - 1].kind
 not (last == .Newline or continues_line(last))
 }
 
-fn non_ascii_letter(code: Int, span: source.Span) -> source.Diagnostic {
-source.error_help("E0103", span, "non-ASCII letter `\(from_code_point(code))` in a name", "names use ASCII letters, digits and `_` only; this prevents look-alike characters (homoglyphs)")
-}
+fn non_ascii_letter(code: Int, span: source.Span) -> source.Diagnostic = source.error_help("E0103", span, "non-ASCII letter `\(from_code_point(code))` in a name", "names use ASCII letters, digits and `_` only; this prevents look-alike characters (homoglyphs)")
 
 fn scan_word(codes: List[Int], start: Int, file: Int, line: Int, col: Int) -> Scan {
 var index = start
@@ -532,18 +522,13 @@ let expansion = [token(.LParen, "", span)] + pieces + [token(.RParen, "", span)]
 Scan { token: token(.Text, "", span), end: index, diagnostics: diagnostics, emit: true, expansion: expansion }
 }
 
-fn add_plus(pieces: List[Token], span: source.Span) -> List[Token] {
-if length(pieces) == 0 { pieces } else { pieces + [token(.Plus, "", span)] }
-}
+fn add_plus(pieces: List[Token], span: source.Span) -> List[Token] = if length(pieces) == 0 { pieces } else { pieces + [token(.Plus, "", span)] }
 
 fn add_piece(pieces: List[Token], piece: Token) -> List[Token] = add_plus(pieces, piece.span) + [piece]
 
-fn two_char_kind(first: Int, second: Int) -> TokenKind {
-if first == 45 and second == 62 { .Arrow } else if first == 61 and second == 62 { .FatArrow } else if first == 61 and second == 61 { .EqEq } else if first == 33 and second == 61 { .NotEq } else if first == 60 and second == 61 { .LtEq } else if first == 62 and second == 61 { .GtEq } else if first == 43 and second == 61 { .PlusAssign } else if first == 45 and second == 61 { .MinusAssign } else { .Eof }
-}
+fn two_char_kind(first: Int, second: Int) -> TokenKind = if first == 45 and second == 62 { .Arrow } else if first == 61 and second == 62 { .FatArrow } else if first == 61 and second == 61 { .EqEq } else if first == 33 and second == 61 { .NotEq } else if first == 60 and second == 61 { .LtEq } else if first == 62 and second == 61 { .GtEq } else if first == 43 and second == 61 { .PlusAssign } else if first == 45 and second == 61 { .MinusAssign } else { .Eof }
 
-fn one_char_kind(code: Int) -> TokenKind {
-match code {
+fn one_char_kind(code: Int) -> TokenKind = match code {
 40 => .LParen
 41 => .RParen
 91 => .LBracket
@@ -563,10 +548,8 @@ match code {
 37 => .Percent
 _ => .Eof
 }
-}
 
-fn unexpected_character_help(code: Int) -> Text {
-match code {
+fn unexpected_character_help(code: Int) -> Text = match code {
 33 => "use `not` for negation and `!=` for inequality"
 38 => "use `and` instead of `&&`"
 124 => "use `or` instead of `||`; Tessera has no closures (`|x| ...`): pass a named function"
@@ -575,7 +558,6 @@ match code {
 59 => "statements end at the end of a line; remove the `;`"
 39 => "text literals use double quotes"
 _ => "remove this character"
-}
 }
 
 fn scan_symbol(codes: List[Int], start: Int, file: Int, line: Int, col: Int) -> Scan {
@@ -594,8 +576,7 @@ return Scan { token: token(.Eof, "", span), end: start + 1, diagnostics: [d], em
 Scan { token: token(single, "", span), end: start + 1, diagnostics: [], emit: true, expansion: [] }
 }
 
-fn bracket_code(kind: TokenKind) -> Int {
-match kind {
+fn bracket_code(kind: TokenKind) -> Int = match kind {
 .LParen => 40
 .RParen => 40
 .LBracket => 91
@@ -603,7 +584,6 @@ match kind {
 .LBrace => 123
 .RBrace => 123
 _ => 0
-}
 }
 
 fn is_opening(kind: TokenKind) -> Bool = kind == .LParen or kind == .LBracket or kind == .LBrace

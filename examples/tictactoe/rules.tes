@@ -18,9 +18,7 @@ outcome: Outcome
 }
 
 note "The eight ways to get three in a row, as board indexes (row by row, 0 to 8)."
-pub fn winning_lines() -> List[List[Int]] {
-[[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
-}
+pub fn winning_lines() -> List[List[Int]] = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
 
 pub fn new_game() -> Game {
 let board = [Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty, Mark.Empty]
@@ -47,11 +45,10 @@ Outcome.Draw
 fn opponent(mark: Mark) -> Mark = if mark == Mark.Cross { Mark.Circle } else { Mark.Cross }
 
 note "Minimax score from the computer's (Circle's) point of view; quicker wins score higher."
-fn score(board: List[Mark], to_move: Mark, depth: Int) -> Int {
-match outcome_of(board) {
-Outcome.Won(winner, _) => if winner == Mark.Circle { 10 - depth } else { depth - 10 }
-Outcome.Draw => 0
-Outcome.Playing => {
+fn score(board: List[Mark], to_move: Mark, depth: Int) -> Int = match outcome_of(board) {
+.Won(winner, _) => if winner == Mark.Circle { 10 - depth } else { depth - 10 }
+.Draw => 0
+.Playing => {
 var best = if to_move == Mark.Circle { -100 } else { 100 }
 for cell in range(0, 9) {
 if board[cell] == Mark.Empty {
@@ -63,7 +60,6 @@ set best = value
 }
 }
 best
-}
 }
 }
 

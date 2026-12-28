@@ -211,8 +211,7 @@ return "a record is written `TypeName { field: value }` and a map `[\"key\": val
 }
 
 note "What to write for a constant that other languages spell with a capital."
-fn capital_help(name: Text) -> Text {
-match name {
+fn capital_help(name: Text) -> Text = match name {
 "None" => "write `.None` (an `Option` without a value)"
 "Some" => "write `.Some(value)`"
 "Ok" => "write `.Ok(value)`"
@@ -223,11 +222,8 @@ match name {
 "Nil" => "Tessera has no nil: a value that may be missing is an `Option`, `.None` or `.Some(value)`"
 _ => ""
 }
-}
 
-fn expect(p: Parser, kind: lexer.TokenKind) -> Parser {
-if at(p, kind) { advance(p) } else { unexpected(p, "`\(lexer.symbol_text(kind))`") }
-}
+fn expect(p: Parser, kind: lexer.TokenKind) -> Parser = if at(p, kind) { advance(p) } else { unexpected(p, "`\(lexer.symbol_text(kind))`") }
 
 fn skip_newlines(p: Parser) -> Parser {
 var q = p
@@ -247,13 +243,11 @@ return NameResult { parser: advance(p), name: t.text, span: t.span }
 NameResult { parser: unexpected(p, what), name: "", span: t.span }
 }
 
-fn end_of_line(p: Parser, what: Text) -> Parser {
-match peek(p) {
+fn end_of_line(p: Parser, what: Text) -> Parser = match peek(p) {
 .Newline => advance(p)
 .RBrace => p
 .Eof => p
 _ => unexpected(p, "end of line after \(what)")
-}
 }
 
 fn dummy_expr(p: Parser) -> ast.Expr = ast.make_expr(.UnitLiteral, current_span(p))
@@ -313,9 +307,7 @@ set items += [result.item]
 ParsedFile { items: items, diagnostics: p.diagnostics }
 }
 
-fn is_declaration_start(kind: lexer.TokenKind) -> Bool {
-kind == .Fn or kind == .Type or kind == .Enum or kind == .Note
-}
+fn is_declaration_start(kind: lexer.TokenKind) -> Bool = kind == .Fn or kind == .Type or kind == .Enum or kind == .Note
 
 fn recover_top(start: Parser) -> Parser {
 var p = start
@@ -532,7 +524,7 @@ failed_expr(unexpected(p, "`=` or `{` to start the function body"))
 if body.parser.failed {
 return dummy_item(body.parser)
 }
-let function = ast.Function { notes: notes, public: public, name: name.name, name_span: name.span, params: params, return_type: return_type.type_expr, effects: effects, body: body.expr }
+let function = ast.Function { notes: notes, public: public, name: name.name, name_span: name.span, params: params, return_type: return_type.type_expr, effects: effects, body: ast.one_body(body.expr) }
 ItemResult { parser: body.parser, item: .FunctionItem(function) }
 }
 
@@ -847,9 +839,7 @@ let result = parse_logical(p with { depth: p.depth + 1 }, allow_record)
 ExprResult { parser: result.parser with { depth: p.depth }, expr: result.expr }
 }
 
-fn binary(p: Parser, op: ast.BinaryOp, op_span: source.Span, left: ast.Expr, right: ast.Expr) -> ExprResult {
-expr_result(p, .Binary(op, op_span, left, right), source.span_to(left.span, right.span))
-}
+fn binary(p: Parser, op: ast.BinaryOp, op_span: source.Span, left: ast.Expr, right: ast.Expr) -> ExprResult = expr_result(p, .Binary(op, op_span, left, right), source.span_to(left.span, right.span))
 
 fn parse_logical(p: Parser, allow_record: Bool) -> ExprResult {
 let first = parse_comparison(p, allow_record)
@@ -878,8 +868,7 @@ return failed_expr(fail_parse(result.parser, d))
 result
 }
 
-fn compare_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] {
-match kind {
+fn compare_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] = match kind {
 .EqEq => .Some(.Equal)
 .NotEq => .Some(.NotEqual)
 .Lt => .Some(.Less)
@@ -887,7 +876,6 @@ match kind {
 .Gt => .Some(.Greater)
 .GtEq => .Some(.GreaterEqual)
 _ => .None
-}
 }
 
 fn parse_comparison(p: Parser, allow_record: Bool) -> ExprResult {
@@ -916,21 +904,17 @@ return failed_expr(fail_parse(right.parser, d))
 binary(right.parser, op, op_span, left.expr, right.expr)
 }
 
-fn additive_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] {
-match kind {
+fn additive_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] = match kind {
 .Plus => .Some(.Add)
 .Minus => .Some(.Subtract)
 _ => .None
 }
-}
 
-fn multiplicative_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] {
-match kind {
+fn multiplicative_op(kind: lexer.TokenKind) -> Option[ast.BinaryOp] = match kind {
 .Star => .Some(.Multiply)
 .Slash => .Some(.Divide)
 .Percent => .Some(.Remainder)
 _ => .None
-}
 }
 
 fn parse_additive(p: Parser, allow_record: Bool) -> ExprResult {
@@ -1173,8 +1157,7 @@ let end = current_span(p)
 ArgsResult { parser: advance(p), args: args, end: end }
 }
 
-fn ends_return(kind: lexer.TokenKind) -> Bool {
-match kind {
+fn ends_return(kind: lexer.TokenKind) -> Bool = match kind {
 .Newline => true
 .RBrace => true
 .RParen => true
@@ -1182,7 +1165,6 @@ match kind {
 .Comma => true
 .Eof => true
 _ => false
-}
 }
 
 fn parse_primary(p: Parser, allow_record: Bool) -> ExprResult {
@@ -1248,9 +1230,7 @@ _ => failed_expr(unexpected(p, "an expression"))
 }
 }
 
-fn is_qualified_type(p: Parser) -> Bool {
-peek(p) == .Dot and peek_at(p, 1) == .Ident and source.starts_with_upper(p.tokens[p.pos + 1].text)
-}
+fn is_qualified_type(p: Parser) -> Bool = peek(p) == .Dot and peek_at(p, 1) == .Ident and source.starts_with_upper(p.tokens[p.pos + 1].text)
 
 fn parse_name(p: Parser, t: lexer.Token, allow_record: Bool) -> ExprResult {
 let after_name = advance(p)
@@ -1468,9 +1448,7 @@ let span = source.span_to(start, previous_span(statement.parser))
 expr_result(statement.parser, .BlockExpr(ast.Block { statements: [statement.statement], tail: .None, span: span }), span)
 }
 
-fn pattern_result(p: Parser, kind: ast.PatternKind, start: source.Span) -> PatternResult {
-PatternResult { parser: p, pattern: ast.Pattern { kind: kind, span: source.span_to(start, previous_span(p)) } }
-}
+fn pattern_result(p: Parser, kind: ast.PatternKind, start: source.Span) -> PatternResult = PatternResult { parser: p, pattern: ast.Pattern { kind: kind, span: source.span_to(start, previous_span(p)) } }
 
 fn failed_pattern(p: Parser) -> PatternResult = PatternResult { parser: p, pattern: ast.Pattern { kind: .Wildcard, span: current_span(p) } }
 

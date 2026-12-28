@@ -228,8 +228,7 @@ return canonical
 
 pub fn make_expr(kind: ExprKind, span: source.Span) -> Expr = Expr { kind: kind, span: span, ty: .Unknown }
 
-pub fn type_text(ty: Type) -> Text {
-match ty {
+pub fn type_text(ty: Type) -> Text = match ty {
 .Int => "Int"
 .Bool => "Bool"
 .Text => "Text"
@@ -257,10 +256,8 @@ let effect_text = if length(effects) == 0 { "" } else { " uses " + join(effects,
 "fn(" + join(names, ", ") + ") -> " + type_text(result) + effect_text
 }
 }
-}
 
-pub fn binary_symbol(op: BinaryOp) -> Text {
-match op {
+pub fn binary_symbol(op: BinaryOp) -> Text = match op {
 .Add => "+"
 .Subtract => "-"
 .Multiply => "*"
@@ -274,5 +271,46 @@ match op {
 .GreaterEqual => ">="
 .And => "and"
 .Or => "or"
+}
+
+note "One spelling for a function body (draft 0.33): a final `return value` is the value itself, and a block that holds one expression and nothing else is that expression."
+pub fn one_body(body: Expr) -> Expr = match body.kind {
+.BlockExpr(block) => {
+let plain = without_final_return(block)
+if length(plain.statements) == 0 {
+match plain.tail {
+.Some(value) => {
+return value
+}
+.None => {}
+}
+}
+body with { kind: .BlockExpr(plain) }
+}
+_ => body
+}
+
+fn returned_value(e: Expr) -> Option[Expr] = match e.kind {
+.Return(value) => value
+_ => .None
+}
+
+fn without_final_return(block: Block) -> Block = match block.tail {
+.Some(tail) => match returned_value(tail) {
+.Some(value) => block with { tail: .Some(value) }
+.None => block
+}
+.None => {
+let count = length(block.statements)
+if count == 0 {
+return block
+}
+match block.statements[count - 1] {
+.ExprStatement(e) => match returned_value(e) {
+.Some(value) => block with { statements: slice(block.statements, 0, count - 1), tail: .Some(value) }
+.None => block
+}
+_ => block
+}
 }
 }

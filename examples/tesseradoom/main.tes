@@ -37,11 +37,9 @@ let maps = wad.map_names(w)
 print("maps \(length(maps)): \(join(maps, " "))")
 }
 
-fn load_level(w: wad.Wad, map: Text) -> level.Level uses io {
-match level.load(w, to_upper(map)) {
+fn load_level(w: wad.Wad, map: Text) -> level.Level uses io = match level.load(w, to_upper(map)) {
 .Ok(l) => l
 .Error(message) => exit_with(2, "error: \(message)")
-}
 }
 
 fn map_dump(l: level.Level) -> Unit uses io {
@@ -60,18 +58,14 @@ match level.find_thing(l, 1) {
 }
 }
 
-fn load_demo(w: wad.Wad, name: Text) -> demo.Demo uses io {
-match demo.parse(required_lump(w, to_upper(name))) {
+fn load_demo(w: wad.Wad, name: Text) -> demo.Demo uses io = match demo.parse(required_lump(w, to_upper(name))) {
 .Ok(d) => d
 .Error(message) => exit_with(2, "error: \(name): \(message)")
 }
-}
 
-fn required_lump(w: wad.Wad, name: Text) -> Bytes uses io {
-match wad.lump(w, name) {
+fn required_lump(w: wad.Wad, name: Text) -> Bytes uses io = match wad.lump(w, name) {
 .Some(data) => data
 .None => exit_with(2, "error: the WAD has no \(name) lump")
-}
 }
 
 fn write_image(w: wad.Wad, pixels: List[Int], path: Text) -> Unit uses io, write {
@@ -82,11 +76,9 @@ match write_bytes(trusted_path(path), ppm.encode(geometry.screen_width(), geomet
 }
 }
 
-fn write_frame(a: play.Assets, pixels: List[Int], path: Text) -> Unit uses io, write {
-match write_bytes(trusted_path(path), ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, a.palettes[0])) {
+fn write_frame(a: play.Assets, pixels: List[Int], path: Text) -> Unit uses io, write = match write_bytes(trusted_path(path), ppm.encode(geometry.screen_width(), geometry.screen_height(), pixels, a.palettes[0])) {
 .Ok(_) => print("wrote \(path)")
 .Error(_) => exit_with(2, "error: cannot write \(path)")
-}
 }
 
 fn command_argument(arguments: List[Text], index: Int) -> Text uses io {
@@ -220,14 +212,12 @@ game
 
 fn sound_name(s: state.Sound) -> Text = s.name
 
-fn state_name(s: state.State) -> Text {
-match s {
+fn state_name(s: state.State) -> Text = match s {
 .Idle => "idle"
 .Chase(_) => "chasing"
 .Attack(_) => "attacking"
 .Pain(_) => "in pain"
 .Dead(_) => "dead"
-}
 }
 
 note "Turns the player towards a map point, in a tic without movement."

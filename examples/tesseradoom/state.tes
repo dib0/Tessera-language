@@ -175,20 +175,16 @@ pub fn sector_sound(w: World, name: Text, sector: Int) -> World = sound_at(w, na
 
 pub fn sector_floor(w: World, sector: Int) -> Int = w.level.sectors[sector].floor
 
-pub fn is_monster(m: Mobj) -> Bool {
-match m.info.role {
+pub fn is_monster(m: Mobj) -> Bool = match m.info.role {
 .Monster(_) => true
 _ => false
-}
 }
 
 pub fn is_barrel(m: Mobj) -> Bool = m.info.role == .Barrel
 
-pub fn is_dead(m: Mobj) -> Bool {
-match m.state {
+pub fn is_dead(m: Mobj) -> Bool = match m.state {
 .Dead(_) => true
 _ => false
-}
 }
 
 note "Whether a thing can be shot: a living monster or a barrel."

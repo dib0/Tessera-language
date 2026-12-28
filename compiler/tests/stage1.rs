@@ -561,6 +561,22 @@ fn canonical_text_and_json_tree_round_trip() {
     assert!(checked > 250, "only {} files checked", checked);
 }
 
+/// Draft 0.33: where two spellings mean the same, the canonical form has one.
+#[test]
+fn canonical_form_has_one_spelling() {
+    let dir = work_dir().join("one_spelling");
+    std::fs::create_dir_all(&dir).unwrap();
+    let written = "enum Color {\nRed\nGreen\n}\n\nfn name(c: Color) -> Text {\nmatch c {\nColor.Red => \"red\"\n.Green => \"green\"\n}\n}\n\nfn double(n: Int) -> Int {\nreturn n * 2\n}\n\nfn sum(a: Int, b: Int) -> Int {\nlet total = a + b\nreturn total\n}\n\nfn main() -> Unit uses io {\nprint(name(.Red))\n}\n";
+    let canonical = "enum Color {\nRed\nGreen\n}\n\nfn name(c: Color) -> Text = match c {\n.Red => \"red\"\n.Green => \"green\"\n}\n\nfn double(n: Int) -> Int = n * 2\n\nfn sum(a: Int, b: Int) -> Int {\nlet total = a + b\ntotal\n}\n\nfn main() -> Unit uses io = print(name(.Red))\n";
+    std::fs::write(dir.join("a.tes"), written).unwrap();
+    check_build(run_stage1(&["format", "a.tes"], &dir), "format");
+    assert_eq!(std::fs::read_to_string(dir.join("a.tes")).unwrap(), canonical);
+    std::fs::write(dir.join("b.tes"), written).unwrap();
+    let first = run_stage1(&["ast", "a.tes"], &dir);
+    let second = run_stage1(&["ast", "b.tes"], &dir);
+    assert!(first.status.success() && first.stdout == second.stdout, "both spellings give one tree");
+}
+
 #[test]
 fn programs_build_from_a_json_tree() {
     let dir = work_dir().join("from_tree");

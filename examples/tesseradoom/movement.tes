@@ -29,9 +29,7 @@ let c = geometry.start_camera(l)
 Player { x: c.x, y: c.y, angle: c.angle, sector: geometry.sector_at(l, c.x, c.y) }
 }
 
-pub fn camera(l: level.Level, p: Player) -> geometry.Camera {
-geometry.Camera { x: p.x, y: p.y, z: fixed.from_int(l.sectors[p.sector].floor + geometry.eye_height()), angle: p.angle }
-}
+pub fn camera(l: level.Level, p: Player) -> geometry.Camera = geometry.Camera { x: p.x, y: p.y, z: fixed.from_int(l.sectors[p.sector].floor + geometry.eye_height()), angle: p.angle }
 
 note "Whether the player's circle at (x, y) (fixed) touches the segment a-b."
 pub fn touches(x: Int, y: Int, a: level.Vertex, b: level.Vertex) -> Bool = touches_radius(x, y, a, b, radius())

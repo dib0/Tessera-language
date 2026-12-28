@@ -13,28 +13,23 @@ fn number(word: Text) -> Int = value_or(parse_int(word), 0)
 
 fn flag(value: Bool) -> Text = if value { "1" } else { "0" }
 
-fn monster_state(s: state.State) -> Text {
-match s {
+fn monster_state(s: state.State) -> Text = match s {
 .Idle => "idle 0"
 .Chase(n) => "chase \(n)"
 .Attack(n) => "attack \(n)"
 .Pain(n) => "pain \(n)"
 .Dead(n) => "dead \(n)"
 }
-}
 
-fn read_state(name: Text, n: Int) -> state.State {
-match name {
+fn read_state(name: Text, n: Int) -> state.State = match name {
 "chase" => .Chase(n)
 "attack" => .Attack(n)
 "pain" => .Pain(n)
 "dead" => .Dead(n)
 _ => .Idle
 }
-}
 
-fn motion(m: state.Motion) -> Text {
-match m {
+fn motion(m: state.Motion) -> Text = match m {
 .DoorOpening(top, speed, wait) => "door-opening \(top) \(speed) \(wait) 0"
 .DoorWaiting(top, speed, time, wait) => "door-waiting \(top) \(speed) \(time) \(wait)"
 .DoorClosing(top, speed, wait) => "door-closing \(top) \(speed) \(wait) 0"
@@ -45,10 +40,8 @@ match m {
 .Crushing(top, speed, down, silent) => "crushing \(top) \(speed) \(flag(down)) \(flag(silent))"
 .Finished => "finished 0 0 0 0"
 }
-}
 
-fn read_motion(name: Text, a: Int, b: Int, c: Int, d: Int) -> state.Motion {
-match name {
+fn read_motion(name: Text, a: Int, b: Int, c: Int, d: Int) -> state.Motion = match name {
 "door-opening" => .DoorOpening(a, b, c)
 "door-waiting" => .DoorWaiting(a, b, c, d)
 "door-closing" => .DoorClosing(a, b, c)
@@ -58,7 +51,6 @@ match name {
 "floor-lowering" => .FloorLowering(a, b)
 "crushing" => .Crushing(a, b, c == 1, d == 1)
 _ => .Finished
-}
 }
 
 fn numbers(values: List[Int]) -> Text = join(map(values, to_text), " ")
@@ -115,14 +107,12 @@ return .None
 }
 
 note "A one-line description for the save menu: map and game time."
-pub fn describe(text: Text) -> Text {
-match header(text) {
+pub fn describe(text: Text) -> Text = match header(text) {
 .Some(h) => {
 let seconds = number(h[2]) / 35
 "\(h[0])  \(seconds / 60):\(pad_left(to_text(seconds % 60), 2, "0"))"
 }
 .None => ""
-}
 }
 
 fn bits(text: Text) -> List[Bool] {

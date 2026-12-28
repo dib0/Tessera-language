@@ -12,48 +12,36 @@ Object(fields: Map[Text, Json])
 
 // ---------- reading values ----------
 
-pub fn field(json: Json, name: Text) -> Option[Json] {
-match json {
+pub fn field(json: Json, name: Text) -> Option[Json] = match json {
 .Object(fields) => get(fields, name)
 _ => .None
 }
-}
 
-pub fn as_text(json: Json) -> Option[Text] {
-match json {
+pub fn as_text(json: Json) -> Option[Text] = match json {
 .String(value) => .Some(value)
 _ => .None
 }
-}
 
-pub fn as_bool(json: Json) -> Option[Bool] {
-match json {
+pub fn as_bool(json: Json) -> Option[Bool] = match json {
 .Bool(value) => .Some(value)
 _ => .None
 }
-}
 
-pub fn as_decimal(json: Json) -> Option[Decimal] {
-match json {
+pub fn as_decimal(json: Json) -> Option[Decimal] = match json {
 .Number(value) => .Some(value)
 _ => .None
 }
-}
 
 note "Only whole numbers; `1.5` gives `.None`."
-pub fn as_int(json: Json) -> Option[Int] {
-match json {
+pub fn as_int(json: Json) -> Option[Int] = match json {
 .Number(value) => if decimal(to_int(value)) == value { .Some(to_int(value)) } else { .None }
 _ => .None
 }
-}
 
 note "The items of an array; `.None` for anything else, as the other `as_` functions."
-pub fn as_list(json: Json) -> Option[List[Json]] {
-match json {
+pub fn as_list(json: Json) -> Option[List[Json]] = match json {
 .Array(items) => .Some(items)
 _ => .None
-}
 }
 
 pub fn text_field(json: Json, name: Text) -> Option[Text] {
@@ -84,8 +72,7 @@ out + "\""
 }
 
 note "Compact JSON; object keys in sorted order, so the output is deterministic."
-pub fn encode(json: Json) -> Text {
-match json {
+pub fn encode(json: Json) -> Text = match json {
 .Null => "null"
 .Bool(value) => if value { "true" } else { "false" }
 .Number(value) => to_text(value)
@@ -104,7 +91,6 @@ let value = get(fields, key) else continue
 set parts += ["\(quote(key)):\(encode(value))"]
 }
 "{\(join(parts, ","))}"
-}
 }
 }
 

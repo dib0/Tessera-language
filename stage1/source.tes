@@ -38,21 +38,13 @@ actual: Text
 fixes: List[Fix]
 }
 
-pub fn span_of(file: Int, line: Int, col: Int, end_col: Int) -> Span {
-Span { file: file, line: line, col: col, end_line: line, end_col: end_col }
-}
+pub fn span_of(file: Int, line: Int, col: Int, end_col: Int) -> Span = Span { file: file, line: line, col: col, end_line: line, end_col: end_col }
 
-pub fn span_to(start: Span, finish: Span) -> Span {
-Span { file: start.file, line: start.line, col: start.col, end_line: finish.end_line, end_col: finish.end_col }
-}
+pub fn span_to(start: Span, finish: Span) -> Span = Span { file: start.file, line: start.line, col: start.col, end_line: finish.end_line, end_col: finish.end_col }
 
-pub fn error(code: Text, span: Span, message: Text) -> Diagnostic {
-Diagnostic { code: code, message: message, span: span, label: "", help: "", expected: "", actual: "", fixes: [] }
-}
+pub fn error(code: Text, span: Span, message: Text) -> Diagnostic = Diagnostic { code: code, message: message, span: span, label: "", help: "", expected: "", actual: "", fixes: [] }
 
-pub fn error_help(code: Text, span: Span, message: Text, help: Text) -> Diagnostic {
-Diagnostic { code: code, message: message, span: span, label: "", help: help, expected: "", actual: "", fixes: [] }
-}
+pub fn error_help(code: Text, span: Span, message: Text, help: Text) -> Diagnostic = Diagnostic { code: code, message: message, span: span, label: "", help: help, expected: "", actual: "", fixes: [] }
 
 pub fn with_fix(d: Diagnostic, message: Text, edits: List[TextEdit]) -> Diagnostic = d with { fixes: d.fixes + [Fix { message: message, edits: edits }] }
 
@@ -272,9 +264,7 @@ pub fn is_hex_digit(code: Int) -> Bool = is_digit(code) or (code >= 97 and code 
 
 pub fn is_control(code: Int) -> Bool = code < 32 or (code >= 127 and code < 160)
 
-pub fn hex_value(code: Int) -> Int {
-if is_digit(code) { code - 48 } else if code >= 97 { code - 87 } else { code - 55 }
-}
+pub fn hex_value(code: Int) -> Int = if is_digit(code) { code - 48 } else if code >= 97 { code - 87 } else { code - 55 }
 
 // ---------- text helpers ----------
 

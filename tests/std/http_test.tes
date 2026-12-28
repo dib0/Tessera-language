@@ -28,7 +28,7 @@ assert(parameter("/files", "name") == .None)
 }
 
 test "values inserted into an html body are escaped" {
-let name = "<script>alert(1)</script>"
+let name: Text = "<script>alert(1)</script>"
 let r = http.html(200, "<p>Hello \(name)</p>")
 assert(http.response_text(r) == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
 }

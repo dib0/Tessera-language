@@ -89,11 +89,9 @@ Assets { wad: w, sprites: art.load_sprites(w), sounds: art.load_sounds(w), font:
 
 // ---------- sound ----------
 
-fn play(a: Assets, name: Text, volume: Int, pan: Int) -> Unit uses audio {
-match get(a.sounds, name) {
+fn play(a: Assets, name: Text, volume: Int, pan: Int) -> Unit uses audio = match get(a.sounds, name) {
 .Some(s) => sound.play(s, volume, pan)
 .None => {}
-}
 }
 
 note "Plays a tic's sounds where they happen (std/sound): quieter with distance (silent from 1,200 units) and panned to their side."
@@ -125,11 +123,9 @@ quit: Bool
 message: Text
 }
 
-fn level_scene(a: Assets, map: Text) -> Option[render.Scene] {
-match level.load(a.wad, map) {
+fn level_scene(a: Assets, map: Text) -> Option[render.Scene] = match level.load(a.wad, map) {
 .Ok(l) => .Some(render.prepare(l, art.load(a.wad, render.wanted_textures(l))))
 .Error(_) => .None
-}
 }
 
 note "Starts a level with the given possessions."
@@ -190,15 +186,13 @@ set found += [name]
 sort(found)
 }
 
-fn menu_items(screen: Text) -> List[Text] {
-match screen {
+fn menu_items(screen: Text) -> List[Text] = match screen {
 "main" => ["M_NGAME", "M_LOADG", "M_SAVEG", "M_RDTHIS", "M_QUITG"]
 "episode" => ["M_EPI1", "M_EPI2", "M_EPI3", "M_EPI4"]
 "skill" => ["M_JKILL", "M_ROUGH", "M_HURT", "M_ULTRA", "M_NMARE"]
 "load" => ["0", "1", "2", "3", "4", "5"]
 "save" => ["0", "1", "2", "3", "4", "5"]
 _ => []
-}
 }
 
 note "A key press or release, by screen."

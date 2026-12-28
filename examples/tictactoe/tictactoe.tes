@@ -37,12 +37,10 @@ let inside = x >= board_left() and y >= board_top() and column < 3 and row < 3
 if inside { row * 3 + column } else { -1 }
 }
 
-fn status_text(outcome: rules.Outcome) -> Text {
-match outcome {
-rules.Outcome.Playing => "Your move: you are X"
-rules.Outcome.Won(winner, _) => if winner == rules.Mark.Cross { "You win!" } else { "The computer wins" }
-rules.Outcome.Draw => "Draw"
-}
+fn status_text(outcome: rules.Outcome) -> Text = match outcome {
+.Playing => "Your move: you are X"
+.Won(winner, _) => if winner == rules.Mark.Cross { "You win!" } else { "The computer wins" }
+.Draw => "Draw"
 }
 
 // ---------- drawing ----------
@@ -51,21 +49,19 @@ fn cell_center_x(cell: Int) -> Int = board_left() + cell % 3 * cell_size() + cel
 
 fn cell_center_y(cell: Int) -> Int = board_top() + cell / 3 * cell_size() + cell_size() / 2
 
-fn draw_centered_text(y: Int, text: Text, color: Int) -> Unit uses ui {
-draw_text((window_width() - text_width(text)) / 2, y, text, color)
-}
+fn draw_centered_text(y: Int, text: Text, color: Int) -> Unit uses ui = draw_text((window_width() - text_width(text)) / 2, y, text, color)
 
 fn draw_mark(cell: Int, mark: rules.Mark) -> Unit uses ui {
 let x = cell_center_x(cell)
 let y = cell_center_y(cell)
 let reach = 28
 match mark {
-rules.Mark.Cross => {
+.Cross => {
 draw_line(x - reach, y - reach, x + reach, y + reach, 10, cross_color())
 draw_line(x - reach, y + reach, x + reach, y - reach, 10, cross_color())
 }
-rules.Mark.Circle => draw_circle(x, y, reach + 2, 9, circle_color())
-rules.Mark.Empty => {}
+.Circle => draw_circle(x, y, reach + 2, 9, circle_color())
+.Empty => {}
 }
 }
 
@@ -82,14 +78,14 @@ for cell in range(0, 9) {
 draw_mark(cell, game.board[cell])
 }
 match game.outcome {
-rules.Outcome.Won(_, line_index) => {
+.Won(_, line_index) => {
 let line = rules.winning_lines()[line_index]
 draw_line(cell_center_x(line[0]), cell_center_y(line[0]), cell_center_x(line[2]), cell_center_y(line[2]), 8, highlight())
 }
 _ => {}
 }
 let status_color = match game.outcome {
-rules.Outcome.Won(winner, _) => if winner == rules.Mark.Cross { highlight() } else { cross_color() }
+.Won(winner, _) => if winner == rules.Mark.Cross { highlight() } else { cross_color() }
 _ => ink()
 }
 draw_centered_text(board_top() + board_size + 22, status_text(game.outcome), status_color)
@@ -104,7 +100,7 @@ var game = rules.new_game()
 while true {
 draw_game(game)
 match next_event() {
-WindowEvent.Click(x, y, button) => {
+.Click(x, y, button) => {
 if button == 1 {
 if game.outcome != rules.Outcome.Playing {
 set game = rules.new_game()
@@ -116,15 +112,15 @@ set game = rules.play(game, cell)
 }
 }
 }
-WindowEvent.Key(name) => {
+.Key(name) => {
 if name == "r" or name == "R" {
 set game = rules.new_game()
 } else if name == "q" or name == "Q" or name == "Escape" {
 return
 }
 }
-WindowEvent.KeyUp(_) => {}
-WindowEvent.Close => return
+.KeyUp(_) => {}
+.Close => return
 }
 }
 }

@@ -32,7 +32,7 @@ let inner: Html = "<i>\(1.5) \(true) \(decimal(3))</i>"
 let outer: Html = "<p>\(inner)</p>\(badge(true))\(badge(false))"
 print(to_text(outer))
 // Markup the program holds as text has to be vouched for.
-let stored = "<em>kept</em>"
+let stored: Text = "<em>kept</em>"
 let block: Html = "<div>\(trusted_html(stored)) \(stored)</div>"
 print(to_text(block))
 // `==` does not make a literal `Html` (draft 0.31): the markup is compared as text.

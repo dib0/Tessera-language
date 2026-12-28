@@ -62,8 +62,7 @@ fn species(name: Text, attack: Text, pain: Text, death: Text, melee: Bool, low: 
 
 pub fn hidden() -> Info = Info { sprite: "", frames: "A", radius: 0, height: 0, health: 0, speed: 0, role: .Hidden }
 
-pub fn info(kind: Int) -> Info {
-match kind {
+pub fn info(kind: Int) -> Info = match kind {
 // Monsters
 3004 => monster("POSS", 20, 56, 20, 8, species("zombieman", "EF", "G", "HIJKL", false, 3, 15) with { drop: 2007 })
 9 => monster("SPOS", 20, 56, 30, 8, species("shotgun guy", "EF", "G", "HIJKL", false, 9, 30) with { sight: "DSPOSIT2", dies: "DSPODTH2", drop: 2001 })
@@ -169,7 +168,6 @@ match kind {
 80 => decoration("POB2", "A")
 81 => decoration("BRS1", "A")
 _ => hidden()
-}
 }
 
 note "Whether a THINGS entry appears at a skill level (0 to 4) in single player: flag 1 for the two easiest, 2 for the middle and 4 for the two hardest; not flag 16 (multiplayer only), and not a player start."

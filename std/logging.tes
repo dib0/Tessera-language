@@ -47,8 +47,7 @@ note "A copy of `logger` that writes lines of `level` and above."
 pub fn with_level(logger: Logger, level: Level) -> Logger = logger with { level: level }
 
 note "The level for a name such as `\"info\"` from a configuration file or environment variable: `debug`, `info`, `warning` (also `warn`) or `error`, in any case."
-pub fn parse_level(text: Text) -> Option[Level] {
-match to_lower(trim(text)) {
+pub fn parse_level(text: Text) -> Option[Level] = match to_lower(trim(text)) {
 "debug" => .Some(.Debug)
 "info" => .Some(.Info)
 "warning" => .Some(.Warning)
@@ -56,25 +55,20 @@ match to_lower(trim(text)) {
 "error" => .Some(.Error)
 _ => .None
 }
-}
 
 note "The lowercase name of a level, as passed to the `log` built-in."
-pub fn level_name(level: Level) -> Text {
-match level {
+pub fn level_name(level: Level) -> Text = match level {
 .Debug => "debug"
 .Info => "info"
 .Warning => "warning"
 .Error => "error"
 }
-}
 
-fn rank(level: Level) -> Int {
-match level {
+fn rank(level: Level) -> Int = match level {
 .Debug => 0
 .Info => 1
 .Warning => 2
 .Error => 3
-}
 }
 
 note "Whether `logger` writes lines of `level`. Check it before building an expensive message."
@@ -163,10 +157,8 @@ hex_digits(value / 16) + digits[value % 16]
 }
 
 note "Writes `message` with the logger's context fields and `fields` (in key order) at `level`, if the logger writes that level."
-pub fn write(logger: Logger, level: Level, message: Text, fields: Map[Text, Text]) -> Unit uses log {
-if enabled(logger, level) {
+pub fn write(logger: Logger, level: Level, message: Text, fields: Map[Text, Text]) -> Unit uses log = if enabled(logger, level) {
 log(level_name(level), render(logger, level, message, fields))
-}
 }
 
 note "`write` at level `.Debug`."

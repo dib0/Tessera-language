@@ -25,7 +25,7 @@ try {
   check("tree program", r.exitCode === 0 && r.stdout === "hello 42\n", r);
   r = tessera.run(JSON.stringify(tree));
   check("tree as JSON text", r.exitCode === 0 && r.stdout === "hello 42\n", r);
-  check("render", tessera.render(tree) === hello, tessera.render(tree));
+  check("render", tessera.render(tree) === 'fn main() -> Unit uses io = print("hello \\(6 * 7)")\n', tessera.render(tree));
 
   r = tessera.run('fn main() -> Unit uses io {\nlet big = 9223372036854775807\nprint("\\(big + 1)")\n}\n');
   check("runtime error", r.exitCode === 70 && r.stderr === "runtime error R002: integer overflow: 9223372036854775807 + 1\n  at main.tes:3:14 in function `main`\n" && r.stdout === "", r);
@@ -58,7 +58,7 @@ try {
   r = tessera.run('fn main() -> Unit uses io {\nprint("a")\nprint_error("b")\n}\n', { onStdout: (s) => streamed.push("out:" + s), onStderr: (s) => streamed.push("err:" + s) });
   check("streaming", streamed.join("|") === "out:a\n|err:b\n", streamed);
 
-  check("format", tessera.format('fn main() -> Unit uses io {\n    print( "x" )\n}\n') === 'fn main() -> Unit uses io {\nprint("x")\n}\n', null);
+  check("format", tessera.format('fn main() -> Unit uses io {\n    print( "x" )\n}\n') === 'fn main() -> Unit uses io = print("x")\n', null);
   check("grammar", tessera.grammar("gbnf").includes("root"), null);
 
   r = tessera.run(deep(650));

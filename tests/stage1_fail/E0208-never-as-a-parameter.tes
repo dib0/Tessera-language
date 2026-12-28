@@ -1,0 +1,7 @@
+fn show(value: Never) -> Unit uses io {
+print("never")
+}
+
+fn main() -> Unit uses io {
+print("start")
+}

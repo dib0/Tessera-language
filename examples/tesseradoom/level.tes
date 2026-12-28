@@ -104,11 +104,9 @@ fn name8(data: Bytes, at: Int) -> Text = to_upper(bytes.read_ascii(data, at, 8))
 
 fn index_or_none(value: Int) -> Int = if value == 65535 { -1 } else { value }
 
-fn required(w: wad.Wad, map: Text, name: Text) -> Result[Bytes, Text] {
-match wad.map_lump(w, map, name) {
+fn required(w: wad.Wad, map: Text, name: Text) -> Result[Bytes, Text] = match wad.map_lump(w, map, name) {
 .Some(data) => .Ok(data)
 .None => .Error("map \(map) has no \(name) lump")
-}
 }
 
 pub fn load(w: wad.Wad, map: Text) -> Result[Level, Text] {

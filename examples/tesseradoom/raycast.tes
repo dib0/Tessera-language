@@ -17,9 +17,7 @@ distance: Int
 }
 
 note "Screen row of a height (fixed) seen at a perpendicular distance (fixed)."
-pub fn project(height: Int, eye: Int, distance: Int) -> Int {
-geometry.screen_height() / 2 - (height - eye) * geometry.focal() / distance
-}
+pub fn project(height: Int, eye: Int, distance: Int) -> Int = geometry.screen_height() / 2 - (height - eye) * geometry.focal() / distance
 
 pub fn cast(l: level.Level, trig: geometry.Trig, camera: geometry.Camera) -> List[Column] {
 let rays = geometry.column_rays(trig, camera.angle)

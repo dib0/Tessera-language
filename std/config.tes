@@ -136,12 +136,10 @@ let text = match read_text(path) {
 parse(text, to_text(path))
 }
 
-fn file_error_text(error: FileError) -> Text {
-match error {
+fn file_error_text(error: FileError) -> Text = match error {
 .NotFound => "it does not exist"
 .PermissionDenied => "permission denied"
 .Other(message) => message
-}
 }
 
 note "`base` with every setting of `top` added; where both have a key, the value of `top` wins."
@@ -203,11 +201,9 @@ pub fn origin(config: Config, key: Text) -> Text = value_or(get(config.origins, 
 fn invalid(config: Config, key: Text, value: Text, expected: Text) -> Text = "setting `\(key)` (\(origin(config, key))) is \"\(value)\", expected \(expected)"
 
 note "The value of `key`, or an error when it is not set."
-pub fn get_text(config: Config, key: Text) -> Result[Text, Text] {
-match get(config.values, key) {
+pub fn get_text(config: Config, key: Text) -> Result[Text, Text] = match get(config.values, key) {
 .Some(value) => .Ok(value)
 .None => .Error("setting `\(key)` is missing")
-}
 }
 
 note "The value of `key` as a whole number; an error when it is missing or not one."

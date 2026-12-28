@@ -53,9 +53,7 @@ if cross > 0 { 1 } else if cross < 0 { -1 } else { 0 }
 }
 
 note "Whether segment p-q properly crosses segment a-b (all fixed)."
-pub fn crosses(px: Int, py: Int, qx: Int, qy: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Bool {
-orient(px, py, qx, qy, ax, ay) * orient(px, py, qx, qy, bx, by) < 0 and orient(ax, ay, bx, by, px, py) * orient(ax, ay, bx, by, qx, qy) < 0
-}
+pub fn crosses(px: Int, py: Int, qx: Int, qy: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Bool = orient(px, py, qx, qy, ax, ay) * orient(px, py, qx, qy, bx, by) < 0 and orient(ax, ay, bx, by, px, py) * orient(ax, ay, bx, by, qx, qy) < 0
 
 note "Whether a circle of `radius` units at (x, y) (fixed) touches the segment (ax, ay)-(bx, by) in whole units. Distances are compared with 8 fraction bits, so squares stay below 2^52."
 pub fn circle_touches(x: Int, y: Int, radius: Int, ax: Int, ay: Int, bx: Int, by: Int) -> Bool {

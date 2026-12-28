@@ -130,17 +130,13 @@ _ => 0
 }
 
 note "The event a handler is called with: the browser host describes it in environment variables."
-fn event_from_host() -> Value uses env {
-Value.RecordV("PageEvent", [Value.TextV(value_or(environment_variable("TESSERA_EVENT_KIND"), "")), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_ELEMENT"), "")), 0) }), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_TARGET"), "")), 0) }), Value.FloatV(float_env("TESSERA_EVENT_X")), Value.FloatV(float_env("TESSERA_EVENT_Y")), Value.FloatV(float_env("TESSERA_EVENT_WIDTH")), Value.FloatV(float_env("TESSERA_EVENT_HEIGHT")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_KEY"), "")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_POINTER"), ""))])
-}
+fn event_from_host() -> Value uses env = Value.RecordV("PageEvent", [Value.TextV(value_or(environment_variable("TESSERA_EVENT_KIND"), "")), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_ELEMENT"), "")), 0) }), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_TARGET"), "")), 0) }), Value.FloatV(float_env("TESSERA_EVENT_X")), Value.FloatV(float_env("TESSERA_EVENT_Y")), Value.FloatV(float_env("TESSERA_EVENT_WIDTH")), Value.FloatV(float_env("TESSERA_EVENT_HEIGHT")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_KEY"), "")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_POINTER"), ""))])
 
 fn float_env(name: Text) -> Float uses env = value_or(parse_float(value_or(environment_variable(name), "")), 0.0)
 
-fn element_of(v: Value) -> PageElement {
-match v {
+fn element_of(v: Value) -> PageElement = match v {
 .RecordV(_, fields) => PageElement { id: int_of(fields[0]) }
 _ => PageElement { id: 0 }
-}
 }
 
 fn element_value(e: PageElement) -> Value = .RecordV("PageElement", [.IntV(e.id)])
@@ -239,8 +235,7 @@ note "Stands in for the handler when the interpreter registers one: the host cal
 fn no_handler(event: PageEvent) -> Unit {}
 
 note "The `page` built-ins. A tag or an attribute that could run script is R025, checked here so that the error carries the program's location. A handler is registered with the host under the name of its function, `on_event` with the kind `<kind> <function>` or `timer <ms> <function>` (`runtime/page.rs`); the host runs the program again with that handler (spec section 21.5)."
-fn page_builtin(name: Text, a: Value, b: Value, c: Value) -> Result[Value, Failure] uses page {
-match name {
+fn page_builtin(name: Text, a: Value, b: Value, c: Value) -> Result[Value, Failure] uses page = match name {
 "page_select" => .Ok(elements_value(page_select(text_of(a))))
 "element_select" => .Ok(elements_value(element_select(element_of(a), text_of(b))))
 "element_text" => .Ok(.TextV(element_text(element_of(a))))
@@ -320,7 +315,6 @@ unit_result()
 }
 _ => .Error(problem("R000", "`\(name)` cannot run in the interpreter"))
 }
-}
 
 // ---------- helpers ----------
 
@@ -368,25 +362,19 @@ set out.values[index] = value
 out
 }
 
-fn int_of(v: Value) -> Int {
-match v {
+fn int_of(v: Value) -> Int = match v {
 .IntV(n) => n
 _ => 0
 }
-}
 
-fn bool_of(v: Value) -> Bool {
-match v {
+fn bool_of(v: Value) -> Bool = match v {
 .BoolV(b) => b
 _ => false
 }
-}
 
-fn text_of(v: Value) -> Text {
-match v {
+fn text_of(v: Value) -> Text = match v {
 .TextV(t) => t
 _ => ""
-}
 }
 
 fn list_of(v: Value) -> List[Value] {
@@ -397,32 +385,24 @@ _ => empty
 }
 }
 
-fn bytes_of(v: Value) -> Bytes {
-match v {
+fn bytes_of(v: Value) -> Bytes = match v {
 .BytesV(b) => b
 _ => bytes([])
 }
-}
 
-fn decimal_of(v: Value) -> Decimal {
-match v {
+fn decimal_of(v: Value) -> Decimal = match v {
 .DecimalV(d) => d
 _ => decimal(0)
 }
-}
 
-fn float_of(v: Value) -> Float {
-match v {
+fn float_of(v: Value) -> Float = match v {
 .FloatV(x) => x
 _ => float(0)
 }
-}
 
-fn function_name_of(v: Value) -> Text {
-match v {
+fn function_name_of(v: Value) -> Text = match v {
 .FunctionV(name) => name
 _ => ""
-}
 }
 
 fn some(v: Value) -> Value = .VariantV("Option", "Some", [v])
@@ -432,46 +412,34 @@ let empty: List[Value] = []
 .VariantV("Option", "None", empty)
 }
 
-fn option_int(o: Option[Int]) -> Value {
-match o {
+fn option_int(o: Option[Int]) -> Value = match o {
 .Some(n) => some(.IntV(n))
 .None => none()
 }
-}
 
-fn option_text(o: Option[Text]) -> Value {
-match o {
+fn option_text(o: Option[Text]) -> Value = match o {
 .Some(t) => some(.TextV(t))
 .None => none()
 }
-}
 
-fn option_bytes(o: Option[Bytes]) -> Value {
-match o {
+fn option_bytes(o: Option[Bytes]) -> Value = match o {
 .Some(b) => some(.BytesV(b))
 .None => none()
 }
-}
 
-fn option_decimal(o: Option[Decimal]) -> Value {
-match o {
+fn option_decimal(o: Option[Decimal]) -> Value = match o {
 .Some(d) => some(.DecimalV(d))
 .None => none()
 }
-}
 
-fn option_float(o: Option[Float]) -> Value {
-match o {
+fn option_float(o: Option[Float]) -> Value = match o {
 .Some(x) => some(.FloatV(x))
 .None => none()
 }
-}
 
-fn option_value(o: Option[Value]) -> Value {
-match o {
+fn option_value(o: Option[Value]) -> Value = match o {
 .Some(v) => some(v)
 .None => none()
-}
 }
 
 fn int_list(values: List[Int]) -> List[Value] {
@@ -524,14 +492,12 @@ return index
 -1
 }
 
-fn field_of(p: Program, record: Value, name: Text) -> Value {
-match record {
+fn field_of(p: Program, record: Value, name: Text) -> Value = match record {
 .RecordV(type_name, fields) => {
 let index = field_index(p, type_name, name)
 if index < 0 { Value.UnitV } else { fields[index] }
 }
 _ => .UnitV
-}
 }
 
 note "The text of a value as Rust's `{:?}` writes a text: quoted, with escapes for quotes, backslashes and control characters."
@@ -771,18 +737,15 @@ return .Error(problem("R002", "decimal overflow: round(\(d), \(places))"))
 
 // ---------- operators ----------
 
-fn negate(v: Value) -> Result[Value, Failure] {
-match v {
+fn negate(v: Value) -> Result[Value, Failure] = match v {
 .IntV(n) => if n == min_int() { Result.Error(problem("R002", "integer overflow: -(\(n))")) } else { Result.Ok(Value.IntV(-n)) }
 .DecimalV(d) => if d == decimal_min() { Result.Error(problem("R002", "decimal overflow: -(\(d))")) } else { Result.Ok(Value.DecimalV(-d)) }
 .FloatV(x) => .Ok(.FloatV(-x))
 _ => .Ok(v)
 }
-}
 
 note "Order of two numbers (or texts, by code points): -1, 0 or 1. Floats compare as numbers, so -0.0 equals 0.0."
-fn compare(a: Value, b: Value) -> Int {
-match a {
+fn compare(a: Value, b: Value) -> Int = match a {
 .IntV(x) => {
 let y = int_of(b)
 if x < y { -1 } else if x > y { 1 } else { 0 }
@@ -801,7 +764,6 @@ if x == y { 0 } else if sort([x, y])[0] == x { -1 } else { 1 }
 }
 _ => 0
 }
-}
 
 note "The order `sort` and `sort_by` use: as `compare`, but -0.0 comes before 0.0 (Rust's `total_cmp`)."
 fn sort_order(a: Value, b: Value) -> Int {
@@ -819,8 +781,7 @@ _ => 0
 }
 }
 
-fn binary(op: ast.BinaryOp, a: Value, b: Value) -> Result[Value, Failure] {
-match op {
+fn binary(op: ast.BinaryOp, a: Value, b: Value) -> Result[Value, Failure] = match op {
 .Equal => .Ok(.BoolV(a == b))
 .NotEqual => .Ok(.BoolV(a != b))
 .Less => .Ok(.BoolV(compare(a, b) < 0))
@@ -847,10 +808,8 @@ _ => int_div(int_of(a), int_of(b))
 .And => .Ok(.BoolV(bool_of(a) and bool_of(b)))
 .Or => .Ok(.BoolV(bool_of(a) or bool_of(b)))
 }
-}
 
-fn add(a: Value, b: Value) -> Result[Value, Failure] {
-match a {
+fn add(a: Value, b: Value) -> Result[Value, Failure] = match a {
 .IntV(x) => int_add(x, int_of(b))
 .TextV(x) => .Ok(.TextV(x + text_of(b)))
 .ListV(x) => .Ok(.ListV(x + list_of(b)))
@@ -858,7 +817,6 @@ match a {
 .DecimalV(x) => decimal_add(x, decimal_of(b), false)
 .FloatV(x) => float_add(x, float_of(b), false)
 _ => .Ok(a)
-}
 }
 
 // ---------- expressions ----------
@@ -877,8 +835,7 @@ set values += [r.value]
 Evs { frame: current, values: values, flow: .Normal }
 }
 
-fn eval(p: Program, ctx: Ctx, frame: Frame, e: ast.Expr) -> Ev uses io, env, time, random, log, page {
-match e.kind {
+fn eval(p: Program, ctx: Ctx, frame: Frame, e: ast.Expr) -> Ev uses io, env, time, random, log, page = match e.kind {
 .IntLiteral(n) => done(frame, .IntV(n))
 .BoolLiteral(b) => done(frame, .BoolV(b))
 .TextLiteral(t) => done(frame, .TextV(t))
@@ -1021,7 +978,6 @@ _ => v
 }
 }
 }
-}
 
 fn eval_binary(p: Program, ctx: Ctx, frame: Frame, op: ast.BinaryOp, op_span: source.Span, left: ast.Expr, right: ast.Expr) -> Ev uses io, env, time, random, log, page {
 let l = eval(p, ctx, frame, left)
@@ -1114,8 +1070,7 @@ match index_of(names, field.name) {
 out
 }
 
-fn with_field(p: Program, record: Value, name: Text, value: Value) -> Value {
-match record {
+fn with_field(p: Program, record: Value, name: Text, value: Value) -> Value = match record {
 .RecordV(type_name, fields) => {
 let index = field_index(p, type_name, name)
 if index < 0 {
@@ -1126,7 +1081,6 @@ set changed[index] = value
 .RecordV(type_name, changed)
 }
 _ => record
-}
 }
 
 // ---------- statements ----------
@@ -1146,8 +1100,7 @@ match block.tail {
 }
 }
 
-fn exec(p: Program, ctx: Ctx, frame: Frame, statement: ast.Statement) -> Ev uses io, env, time, random, log, page {
-match statement {
+fn exec(p: Program, ctx: Ctx, frame: Frame, statement: ast.Statement) -> Ev uses io, env, time, random, log, page = match statement {
 .Let(name, _, _, value, _) => {
 let v = eval(p, ctx, frame, value)
 if v.flow != .Normal {
@@ -1208,15 +1161,12 @@ return v
 done(v.frame, .UnitV)
 }
 }
-}
 
-fn place_root_name(target: ast.Expr) -> Text {
-match target.kind {
+fn place_root_name(target: ast.Expr) -> Text = match target.kind {
 .Name(name) => name
 .FieldAccess(inner, _, _) => place_root_name(inner)
 .Index(inner, _) => place_root_name(inner)
 _ => ""
-}
 }
 
 note "The field and index steps of a place, from the variable outwards."
@@ -1312,8 +1262,7 @@ return eval(p, ctx, bind_pattern(s.frame, s.value, arm.pattern), arm.body)
 failed_at(p, ctx, s.frame, scrutinee.span, problem("R000", "no arm of the `match` fits; this is a bug in the interpreter"))
 }
 
-fn pattern_fits(v: Value, pattern: ast.Pattern) -> Bool {
-match pattern.kind {
+fn pattern_fits(v: Value, pattern: ast.Pattern) -> Bool = match pattern.kind {
 .Wildcard => true
 .IntPattern(n) => v == .IntV(n)
 .TextPattern(t) => v == .TextV(t)
@@ -1321,7 +1270,6 @@ match pattern.kind {
 .VariantPattern(_, variant, _) => match v {
 .VariantV(_, name, _) => name == variant
 _ => false
-}
 }
 }
 
@@ -1343,13 +1291,11 @@ out
 
 // ---------- calls ----------
 
-fn call(p: Program, ctx: Ctx, frame: Frame, name: Text, args: List[Value], span: source.Span) -> Ev uses io, env, time, random, log, page {
-match get(p.functions, name) {
+fn call(p: Program, ctx: Ctx, frame: Frame, name: Text, args: List[Value], span: source.Span) -> Ev uses io, env, time, random, log, page = match get(p.functions, name) {
 .Some(f) => call_function(p, ctx, frame, f, args)
 .None => {
 let builtin_name = if starts_with(name, "#") { slice(name, 1, length(name)) } else { name }
 call_builtin(p, ctx, frame, builtin_name, args, span)
-}
 }
 }
 
@@ -1451,8 +1397,7 @@ positions
 
 // ---------- built-in functions ----------
 
-fn value_text(v: Value) -> Text {
-match v {
+fn value_text(v: Value) -> Text = match v {
 .IntV(n) => to_text(n)
 .BoolV(b) => to_text(b)
 .TextV(t) => t
@@ -1460,17 +1405,14 @@ match v {
 .FloatV(x) => to_text(x)
 _ => ""
 }
-}
 
-fn length_of(v: Value) -> Int {
-match v {
+fn length_of(v: Value) -> Int = match v {
 .TextV(t) => length(t)
 .ListV(items) => length(items)
 .IntMapV(m) => length(m)
 .TextMapV(m) => length(m)
 .BytesV(b) => length(b)
 _ => 0
-}
 }
 
 fn slice_value(v: Value, start: Int, finish: Int) -> Result[Value, Failure] {
@@ -1514,60 +1456,46 @@ set out += [items[index]]
 }
 }
 
-fn index_of_value(a: Value, b: Value) -> Value {
-match a {
+fn index_of_value(a: Value, b: Value) -> Value = match a {
 .TextV(t) => option_int(index_of(t, text_of(b)))
 _ => option_int(index_of(list_of(a), b))
 }
-}
 
-fn contains_value(a: Value, b: Value) -> Bool {
-match a {
+fn contains_value(a: Value, b: Value) -> Bool = match a {
 .TextV(t) => contains(t, text_of(b))
 .IntMapV(m) => contains(m, int_of(b))
 .TextMapV(m) => contains(m, text_of(b))
 _ => contains(list_of(a), b)
 }
-}
 
-fn map_get(m: Value, key: Value) -> Value {
-match m {
+fn map_get(m: Value, key: Value) -> Value = match m {
 .IntMapV(entries) => option_value(get(entries, int_of(key)))
 .TextMapV(entries) => option_value(get(entries, text_of(key)))
 _ => none()
 }
-}
 
-fn map_put(m: Value, key: Value, v: Value) -> Value {
-match m {
+fn map_put(m: Value, key: Value, v: Value) -> Value = match m {
 .IntMapV(entries) => .IntMapV(put(entries, int_of(key), v))
 .TextMapV(entries) => .TextMapV(put(entries, text_of(key), v))
 _ => m
 }
-}
 
-fn map_remove(m: Value, key: Value) -> Value {
-match m {
+fn map_remove(m: Value, key: Value) -> Value = match m {
 .IntMapV(entries) => .IntMapV(remove(entries, int_of(key)))
 .TextMapV(entries) => .TextMapV(remove(entries, text_of(key)))
 _ => m
 }
-}
 
-fn map_keys(m: Value) -> Value {
-match m {
+fn map_keys(m: Value) -> Value = match m {
 .IntMapV(entries) => .ListV(int_list(keys(entries)))
 .TextMapV(entries) => .ListV(text_list(keys(entries)))
 _ => m
 }
-}
 
-fn map_values(m: Value) -> Value {
-match m {
+fn map_values(m: Value) -> Value = match m {
 .IntMapV(entries) => .ListV(values(entries))
 .TextMapV(entries) => .ListV(values(entries))
 _ => m
-}
 }
 
 fn valid_code_point(c: Int) -> Bool = c >= 0 and c <= 1114111 and (c < 55296 or c > 57343)
@@ -1623,8 +1551,7 @@ return .Error(problem("R018", "byte value \(v) is outside 0..255"))
 .Ok(.BytesV(bytes(values)))
 }
 
-fn round_value(v: Value, places: Int) -> Result[Value, Failure] {
-match v {
+fn round_value(v: Value, places: Int) -> Result[Value, Failure] = match v {
 .FloatV(x) => {
 if places < 0 or places > 15 {
 return .Error(problem("R004", "round: places \(places) is outside 0..15"))
@@ -1638,10 +1565,8 @@ return .Error(problem("R004", "round: places \(places) is outside 0..9"))
 decimal_round(decimal_of(v), places)
 }
 }
-}
 
-fn to_int_value(v: Value) -> Result[Value, Failure] {
-match v {
+fn to_int_value(v: Value) -> Result[Value, Failure] = match v {
 .FloatV(x) => float_to_int(x)
 _ => {
 let d = decimal_of(v)
@@ -1649,7 +1574,6 @@ if d >= decimal(max_int()) + decimal(1) or d <= decimal(min_int()) - decimal(1) 
 return .Error(problem("R002", "decimal \(d) does not fit in an Int"))
 }
 .Ok(.IntV(to_int(d)))
-}
 }
 }
 
@@ -1737,8 +1661,7 @@ _ => if contains(page_builtin_names(), name) { page_builtin(name, a, b, c) } els
 
 fn one_file_name(segment: Text) -> Bool = not (segment == "" or segment == "." or segment == ".." or contains(segment, "/") or contains(segment, "\\") or contains(segment, "\u{0}"))
 
-fn pure_builtin(name: Text, a: Value, b: Value, c: Value, d: Value) -> Result[Value, Failure] {
-match name {
+fn pure_builtin(name: Text, a: Value, b: Value, c: Value, d: Value) -> Result[Value, Failure] = match name {
 "to_text" => .Ok(.TextV(value_text(a)))
 "trusted_html" => .Ok(a)
 "trusted_path" => .Ok(a)
@@ -1860,5 +1783,4 @@ match wrong {
 "assert" => if bool_of(a) { unit_result() } else { Result.Error(problem("R019", "assertion failed")) }
 "fail" => .Error(problem("R010", text_of(a)))
 _ => .Error(problem("R000", "`\(name)` cannot run in the interpreter"))
-}
 }

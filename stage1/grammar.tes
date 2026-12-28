@@ -86,9 +86,7 @@ return Level { suffix: "", next: "", last: false }
 Level { suffix: "_\(k)", next: "_\(k + 1)", last: k == depth }
 }
 
-fn leaf_expressions() -> List[Text] {
-[node("int", [need("value", obj([kv("type", q("integer"))]))]), node("number", [need("text", str_schema())]), node("bool", [need("value", obj([kv("type", q("boolean"))]))]), node("text", [need("value", str_schema())]), node("unit", []), node("name", [need("name", str_schema())]), node("break", []), node("continue", []), node("return", []), node("variant", [may("type", str_schema()), need("variant", str_schema())])]
-}
+fn leaf_expressions() -> List[Text] = [node("int", [need("value", obj([kv("type", q("integer"))]))]), node("number", [need("text", str_schema())]), node("bool", [need("value", obj([kv("type", q("boolean"))]))]), node("text", [need("value", str_schema())]), node("unit", []), node("name", [need("name", str_schema())]), node("break", []), node("continue", []), node("return", []), node("variant", [may("type", str_schema()), need("variant", str_schema())])]
 
 fn expr_schema(l: Level) -> Text {
 if l.last {
@@ -127,9 +125,7 @@ let inner = if depth == 0 { ref("type") } else { ref("type_\(k + 1)") }
 any_of([name, object_schema([need("name", str_schema()), need("args", list_schema(inner))]), object_schema([need("name", const_schema("fn")), need("params", list_schema(inner)), need("returns", inner), may("uses", list_schema(str_schema()))])])
 }
 
-fn pattern_schema() -> Text {
-any_of([node("wildcard", []), node("int", [need("value", obj([kv("type", q("integer"))]))]), node("text", [need("value", str_schema())]), node("bool", [need("value", obj([kv("type", q("boolean"))]))]), node("variant", [may("type", str_schema()), need("variant", str_schema()), may("bindings", list_schema(str_schema()))])])
-}
+fn pattern_schema() -> Text = any_of([node("wildcard", []), node("int", [need("value", obj([kv("type", q("integer"))]))]), node("text", [need("value", str_schema())]), node("bool", [need("value", obj([kv("type", q("boolean"))]))]), node("variant", [need("variant", str_schema()), may("bindings", list_schema(str_schema()))])])
 
 fn item_schema(depth: Int) -> Text {
 let top = if depth == 0 { "" } else { "_0" }

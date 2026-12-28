@@ -210,13 +210,11 @@ set w.missiles += [state.Missile { sprite: sprite, x: start_x, y: start_y, z: z,
 w
 }
 
-fn explosion_frames(sprite: Text) -> List[Text] {
-match sprite {
+fn explosion_frames(sprite: Text) -> List[Text] = match sprite {
 "MISL" => ["MISL", "BCD", "DSBAREXP"]
 "PLSS" => ["PLSE", "ABCDE", "DSFIRXPL"]
 "BFS1" => ["BFE1", "ABCDEF", "DSRXPLOD"]
 _ => [sprite, "CDE", "DSFIRXPL"]
-}
 }
 
 note "Whether a projectile at (x, y), flying at height `z`, touches a wall: one-sided lines, and two-sided lines whose opening it does not fit through."
@@ -372,9 +370,7 @@ w
 // ---------- monsters ----------
 
 note "Whether a point is in the half of the map a monster faces (it sees 180 degrees)."
-fn in_front(m: state.Mobj, x: Int, y: Int, trig: geometry.Trig) -> Bool {
-shift_right(x - m.x, 8) * shift_right(trig.cosine[m.angle], 8) + shift_right(y - m.y, 8) * shift_right(trig.sine[m.angle], 8) > 0
-}
+fn in_front(m: state.Mobj, x: Int, y: Int, trig: geometry.Trig) -> Bool = shift_right(x - m.x, 8) * shift_right(trig.cosine[m.angle], 8) + shift_right(y - m.y, 8) * shift_right(trig.sine[m.angle], 8) > 0
 
 fn wake(world: state.World, index: Int) -> state.World {
 var w = world

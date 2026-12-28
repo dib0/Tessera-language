@@ -80,9 +80,7 @@ return .None
 
 fn security_headers() -> List[Header] = [Header { name: "x-content-type-options", value: "nosniff" }, Header { name: "referrer-policy", value: "same-origin" }]
 
-pub fn response(status: Int, content_type: Text, body: Text) -> Response {
-Response { status: status, headers: security_headers() + [Header { name: "content-type", value: content_type }], body: to_bytes(body) }
-}
+pub fn response(status: Int, content_type: Text, body: Text) -> Response = Response { status: status, headers: security_headers() + [Header { name: "content-type", value: content_type }], body: to_bytes(body) }
 
 pub fn text(status: Int, body: Text) -> Response = response(status, "text/plain; charset=utf-8", body)
 
@@ -95,9 +93,7 @@ base with { headers: base.headers + [Header { name: "content-security-policy", v
 note "A JSON response is made from a `json.Json` value, never from text, so a value from a request cannot add a field or end the document. For JSON the program already holds as text: `http.response(status, \"application/json\", text)`."
 pub fn json(status: Int, value: json.Json) -> Response = response(status, "application/json", json.encode(value))
 
-pub fn bytes_response(status: Int, content_type: Text, body: Bytes) -> Response {
-Response { status: status, headers: security_headers() + [Header { name: "content-type", value: content_type }], body: body }
-}
+pub fn bytes_response(status: Int, content_type: Text, body: Bytes) -> Response = Response { status: status, headers: security_headers() + [Header { name: "content-type", value: content_type }], body: body }
 
 note "303 See Other: after a form post, the browser follows with a GET."
 note "The redirect of `redirect` stays on this site: `location` is a path that starts with one `/`. Anything else (another site, `//host`, a backslash, a control character) stops the request, so an address taken from a request cannot send a visitor elsewhere."
@@ -159,9 +155,7 @@ true
 
 // ---------- signed values, sessions and CSRF tokens ----------
 
-fn signature(secret: Text, value: Text) -> Text {
-replace(replace(replace(base64_encode(hmac_sha256(to_bytes(secret), to_bytes(value))), "+", "-"), "/", "_"), "=", "")
-}
+fn signature(secret: Text, value: Text) -> Text = replace(replace(replace(base64_encode(hmac_sha256(to_bytes(secret), to_bytes(value))), "+", "-"), "/", "_"), "=", "")
 
 note "`value.signature`: tamper-proof (not secret) text for cookies, with an HMAC-SHA-256 under `secret`."
 pub fn sign(secret: Text, value: Text) -> Text = "\(value).\(signature(secret, value))"
