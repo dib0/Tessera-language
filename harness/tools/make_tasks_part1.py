@@ -130,11 +130,11 @@ fn shift_word(word: Text, shift: Int) -> Text {
     var out: List[Int] = []
     for code in code_points(word) {
         if code >= 97 and code <= 122 {
-            set out = append(out, rotate(code, 97, shift))
+            set out += [rotate(code, 97, shift)]
         } else if code >= 65 and code <= 90 {
-            set out = append(out, rotate(code, 65, shift))
+            set out += [rotate(code, 65, shift)]
         } else {
-            set out = append(out, code)
+            set out += [code]
         }
     }
     from_code_points(out)
@@ -145,7 +145,7 @@ fn main() -> Unit uses io, env {
     let shift = parse_shift(arguments[0])
     var words: List[Text] = []
     for word in slice(arguments, 1, length(arguments)) {
-        set words = append(words, shift_word(word, shift))
+        set words += [shift_word(word, shift)]
     }
     print(join(words, " "))
 }
@@ -167,7 +167,7 @@ fn is_balanced(text: Text) -> Bool {
     var stack: List[Int] = []
     for code in code_points(text) {
         if code == 40 or code == 91 or code == 123 {
-            set stack = append(stack, code)
+            set stack += [code]
         } else if opening_for(code) != 0 {
             let depth = length(stack)
             if depth == 0 or stack[depth - 1] != opening_for(code) {
@@ -245,12 +245,12 @@ fn main() -> Unit uses io, env {
     let limit = parse(args()[0])
     var composite: List[Bool] = []
     for step in range(0, limit + 1) {
-        set composite = append(composite, false)
+        set composite += [false]
     }
     var primes: List[Text] = []
     for n in range(2, limit + 1) {
         if not composite[n] {
-            set primes = append(primes, to_text(n))
+            set primes += [to_text(n)]
             var multiple = n * n
             while multiple <= limit {
                 set composite = replace_at(composite, multiple, true)
@@ -278,8 +278,8 @@ fn main() -> Unit uses io, env {
             }
         }
         if not found {
-            set words = append(words, word)
-            set counts = append(counts, 1)
+            set words += [word]
+            set counts += [1]
         }
     }
     for index in range(0, length(words)) {
@@ -318,7 +318,7 @@ fn insert_sorted(sorted: List[Int], value: Int) -> List[Int] {
     while index < length(sorted) and sorted[index] <= value {
         set index = index + 1
     }
-    concat(append(slice(sorted, 0, index), value), slice(sorted, index, length(sorted)))
+    slice(sorted, 0, index) + [value] + slice(sorted, index, length(sorted))
 }
 
 fn sort_all(texts: List[Text]) -> Result[List[Int], Text] {
@@ -334,7 +334,7 @@ fn main() -> Unit uses io, env {
         Result.Ok(sorted) => {
             var parts: List[Text] = []
             for value in sorted {
-                set parts = append(parts, to_text(value))
+                set parts += [to_text(value)]
             }
             print(join(parts, " "))
         }

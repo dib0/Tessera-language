@@ -11,7 +11,7 @@ fn is_balanced(text: Text) -> Bool {
 var stack: List[Int] = []
 for code in code_points(text) {
 if code == 40 or code == 91 or code == 123 {
-set stack = append(stack, code)
+set stack += [code]
 } else if opening_for(code) != 0 {
 let depth = length(stack)
 if depth == 0 or stack[depth - 1] != opening_for(code) {

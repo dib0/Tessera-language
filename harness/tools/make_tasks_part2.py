@@ -129,11 +129,11 @@ fn evaluate(tokens: List[Text]) -> Result[Int, Text] {
                 return Result.Error("stack underflow")
             }
             let value = try apply(token, stack[depth - 2], stack[depth - 1])
-            set stack = append(slice(stack, 0, depth - 2), value)
+            set stack = slice(stack, 0, depth - 2) + [value]
         } else {
             match parse_number(token) {
                 Option.Some(number) => {
-                    set stack = append(stack, number)
+                    set stack += [number]
                 }
                 Option.None => return Result.Error("invalid token " + token)
             }
@@ -196,7 +196,7 @@ fn insert(tree: Tree, value: Int) -> Tree {
 fn in_order(tree: Tree) -> List[Text] {
     match tree {
         Tree.Leaf => []
-        Tree.Node(left, value, right) => concat(append(in_order(left), to_text(value)), in_order(right))
+        Tree.Node(left, value, right) => in_order(left) + [to_text(value)] + in_order(right)
     }
 }
 
@@ -261,19 +261,19 @@ fn cells(row: Text) -> List[Text] {
     var current: List[Int] = []
     for code in code_points(row) {
         if code == 44 {
-            set out = append(out, from_code_points(current))
+            set out += [from_code_points(current)]
             set current = []
         } else {
-            set current = append(current, code)
+            set current += [code]
         }
     }
-    append(out, from_code_points(current))
+    out + [from_code_points(current)]
 }
 
 fn main() -> Unit uses io, env {
     var rows: List[List[Text]] = []
     for argument in args() {
-        set rows = append(rows, cells(argument))
+        set rows += [cells(argument)]
     }
     let width = length(rows[0])
     for row in rows {
@@ -284,7 +284,7 @@ fn main() -> Unit uses io, env {
     for column in range(0, width) {
         var parts: List[Text] = []
         for row in rows {
-            set parts = append(parts, row[column])
+            set parts += [row[column]]
         }
         print(join(parts, ","))
     }
@@ -297,7 +297,7 @@ Write a program that groups anagrams. Every command-line argument is a lowercase
 fn signature(word: Text) -> List[Int] {
     var counts: List[Int] = []
     for step in range(0, 26) {
-        set counts = append(counts, 0)
+        set counts += [0]
     }
     for code in code_points(word) {
         set counts = replace_at(counts, code - 97, counts[code - 97] + 1)
@@ -313,13 +313,13 @@ fn main() -> Unit uses io, env {
         var placed = false
         for index in range(0, length(keys)) {
             if not placed and keys[index] == key {
-                set groups = replace_at(groups, index, append(groups[index], word))
+                set groups = replace_at(groups, index, groups[index] + [word])
                 set placed = true
             }
         }
         if not placed {
-            set keys = append(keys, key)
-            set groups = append(groups, [word])
+            set keys += [key]
+            set groups += [[word]]
         }
     }
     for group in groups {
@@ -354,7 +354,7 @@ fn report(numbers: List[Int]) -> Unit uses io {
 fn main() -> Unit uses io, env {
     var numbers: List[Int] = []
     for argument in args() {
-        set numbers = append(numbers, parse(argument))
+        set numbers += [parse(argument)]
     }
     report(numbers)
 }
@@ -382,7 +382,7 @@ fn report(numbers: List[Int]) -> Unit {
 fn main() -> Unit uses io, env {
     var numbers = []
     for argument in args() {
-        append(numbers, parse(argument))
+        numbers + [parse(argument)]
     }
     report(numbers)
 }
@@ -542,7 +542,7 @@ fn apply(stock: Stock, command: Text) -> Result[Stock, Text] {
         let quantity = number(parts[2])
         return match found {
             .Some(index) => .Ok(change(stock, index, stock.quantities[index] + quantity))
-            .None => .Ok(Stock { items: append(stock.items, parts[1]), quantities: append(stock.quantities, quantity) })
+            .None => .Ok(Stock { items: stock.items + [parts[1]], quantities: stock.quantities + [quantity] })
         }
     }
     if length(parts) == 3 and parts[0] == "remove" {
@@ -592,7 +592,7 @@ fn apply(stock: Stock, command: Text) -> Stock {
     let quantity = number(parts[2])
     match index_of(stock.items, parts[1]) {
         .Some(index) => if parts[0] == "add" { change(stock, index, stock.quantities[index] + quantity) } else { change(stock, index, stock.quantities[index] - quantity) }
-        .None => Stock { items: append(stock.items, parts[1]), quantities: append(stock.quantities, quantity) }
+        .None => Stock { items: stock.items + [parts[1]], quantities: stock.quantities + [quantity] }
     }
 }
 

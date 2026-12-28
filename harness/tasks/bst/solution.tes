@@ -36,7 +36,7 @@ tree
 fn in_order(tree: Tree) -> List[Text] {
 match tree {
 Tree.Leaf => []
-Tree.Node(left, value, right) => concat(append(in_order(left), to_text(value)), in_order(right))
+Tree.Node(left, value, right) => in_order(left) + [to_text(value)] + in_order(right)
 }
 }
 

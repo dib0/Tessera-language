@@ -11,8 +11,8 @@ set found = true
 }
 }
 if not found {
-set words = append(words, word)
-set counts = append(counts, 1)
+set words += [word]
+set counts += [1]
 }
 }
 for index in range(0, length(words)) {

@@ -22,11 +22,11 @@ fn shift_word(word: Text, shift: Int) -> Text {
 var out: List[Int] = []
 for code in code_points(word) {
 if code >= 97 and code <= 122 {
-set out = append(out, rotate(code, 97, shift))
+set out += [rotate(code, 97, shift)]
 } else if code >= 65 and code <= 90 {
-set out = append(out, rotate(code, 65, shift))
+set out += [rotate(code, 65, shift)]
 } else {
-set out = append(out, code)
+set out += [code]
 }
 }
 from_code_points(out)
@@ -37,7 +37,7 @@ let arguments = args()
 let shift = parse_shift(arguments[0])
 var words: List[Text] = []
 for word in slice(arguments, 1, length(arguments)) {
-set words = append(words, shift_word(word, shift))
+set words += [shift_word(word, shift)]
 }
 print(join(words, " "))
 }

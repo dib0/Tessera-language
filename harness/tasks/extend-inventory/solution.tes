@@ -14,7 +14,7 @@ if length(parts) == 3 and parts[0] == "add" {
 let quantity = number(parts[2])
 return match found {
 .Some(index) => .Ok(change(stock, index, stock.quantities[index] + quantity))
-.None => .Ok(Stock { items: append(stock.items, parts[1]), quantities: append(stock.quantities, quantity) })
+.None => .Ok(Stock { items: stock.items + [parts[1]], quantities: stock.quantities + [quantity] })
 }
 }
 if length(parts) == 3 and parts[0] == "remove" {

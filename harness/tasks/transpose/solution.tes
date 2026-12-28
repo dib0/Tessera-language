@@ -3,19 +3,19 @@ var out: List[Text] = []
 var current: List[Int] = []
 for code in code_points(row) {
 if code == 44 {
-set out = append(out, from_code_points(current))
+set out += [from_code_points(current)]
 set current = []
 } else {
-set current = append(current, code)
+set current += [code]
 }
 }
-append(out, from_code_points(current))
+out + [from_code_points(current)]
 }
 
 fn main() -> Unit uses io, args {
 var rows: List[List[Text]] = []
 for argument in args() {
-set rows = append(rows, cells(argument))
+set rows += [cells(argument)]
 }
 let width = length(rows[0])
 for row in rows {
@@ -26,7 +26,7 @@ exit_with(1, "error: ragged matrix")
 for column in range(0, width) {
 var parts: List[Text] = []
 for row in rows {
-set parts = append(parts, row[column])
+set parts += [row[column]]
 }
 print(join(parts, ","))
 }

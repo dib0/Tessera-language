@@ -12,7 +12,7 @@ let parts = split(command, ":")
 let quantity = number(parts[2])
 match index_of(stock.items, parts[1]) {
 .Some(index) => if parts[0] == "add" { change(stock, index, stock.quantities[index] + quantity) } else { change(stock, index, stock.quantities[index] - quantity) }
-.None => Stock { items: append(stock.items, parts[1]), quantities: append(stock.quantities, quantity) }
+.None => Stock { items: stock.items + [parts[1]], quantities: stock.quantities + [quantity] }
 }
 }
 
