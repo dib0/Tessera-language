@@ -266,7 +266,7 @@ let word = from_code_points(name)
 let span = source.span_of(file, line, col, col + index - start)
 let kind = keyword_kind(word)
 if kind == .Ident and source.contains_text(reserved_words(), word) {
-set diagnostics = append(diagnostics, source.error_help("E0108", span, "`\(word)` is a reserved word", "choose a different name"))
+set diagnostics = append(diagnostics, source.error_help("E0108", span, "`\(word)` is a reserved word", if word == "const" { "a value that does not change is declared with `let`" } else if word == "loop" { "write `while true { ... }` and leave it with `break`" } else { "choose a different name" }))
 }
 Scan { token: token(kind, word, span), end: index, diagnostics: diagnostics, emit: true, expansion: [] }
 }
@@ -567,7 +567,9 @@ fn unexpected_character_help(code: Int) -> Text {
 match code {
 33 => "use `not` for negation and `!=` for inequality"
 38 => "use `and` instead of `&&`"
-124 => "use `or` instead of `||`"
+124 => "use `or` instead of `||`; Tessera has no closures (`|x| ...`): pass a named function"
+63 => "Tessera has no `?`: write `if c { a } else { b }` for a choice, and `try value` to pass an error to the caller"
+35 => "comments start with `//`"
 59 => "statements end at the end of a line; remove the `;`"
 39 => "text literals use double quotes"
 _ => "remove this character"

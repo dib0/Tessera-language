@@ -1,0 +1,5 @@
+// help: comments start with `//`
+fn main() -> Unit uses io {
+# hi
+print("x")
+}

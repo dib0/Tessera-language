@@ -1,0 +1,4 @@
+// help: did you mean `value_or`
+fn main() -> Unit uses io {
+print("\(unwrap_or(parse_int("1"), 0))")
+}

@@ -1,0 +1,6 @@
+// help: set map = put(map, key, value)
+fn main() -> Unit uses io {
+var m: Map[Text, Int] = [:]
+set m["a"] = 1
+print("\(length(m))")
+}

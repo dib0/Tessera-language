@@ -1,0 +1,5 @@
+// help: this value may be missing
+fn main() -> Unit uses io {
+let n: Int = parse_int("1")
+print("\(n)")
+}

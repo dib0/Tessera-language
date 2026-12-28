@@ -1,0 +1,5 @@
+// help: pass a named function
+fn main() -> Unit uses io {
+let ys = map([1], |x| x + 1)
+print("\(length(ys))")
+}

@@ -1,0 +1,5 @@
+// help: Tessera has no null
+fn main() -> Unit uses io {
+let o: Option[Int] = null
+print("\(value_or(o, 1))")
+}

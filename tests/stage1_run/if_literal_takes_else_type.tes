@@ -1,0 +1,11 @@
+fn pick(c: Bool) -> Float = if c { 1.5 } else { pi() }
+
+fn page(c: Bool, body: Html) -> Html = if c { "<p>none</p>" } else { body }
+
+fn main() -> Unit uses io {
+let c = length("a") == 1
+let v = if c { 2.0 } else { sqrt(4.0) }
+print("\(v) \(pick(true)) \(to_text(page(true, "<b>x</b>")))")
+let w = if not c { pi() } else { 0.25 }
+print(to_text(w))
+}

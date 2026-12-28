@@ -98,10 +98,56 @@ p with { diagnostics: append(p.diagnostics, diagnostic), failed: true }
 fn unexpected(p: Parser, expected: Text) -> Parser {
 let found = current(p)
 var d = source.error("E0110", found.span, "expected \(expected), found \(lexer.describe_token(found))")
-if found.kind == .Comma {
+if found.kind == .Comma and expected == "`)`" {
+set d = d with { help: "Tessera has no tuples: use a record (`type Pair { ... }`) or a list" }
+} else if found.kind == .Comma {
 set d = source.with_fix(d with { help: "separate items here with a line break instead of a comma" }, "put a line break in place of the comma", [source.replace_expected(found.span, ",", "\n")])
+} else {
+let help = foreign_help(p, found)
+if help != "" {
+set d = d with { help: help }
+}
 }
 fail_parse(p, d)
+}
+
+note "What to write instead of a form from another language, or `\"\"`."
+fn foreign_help(p: Parser, found: lexer.Token) -> Text {
+let before = if p.pos > 0 { p.tokens[p.pos - 1].kind } else { lexer.TokenKind.Eof }
+if found.kind == .Dot and before == .Dot {
+return "Tessera has no `..`: a range is `range(start, end)`, and part of a list is `slice(list, start, end)`"
+}
+if found.kind == .Let and before == .If {
+return "Tessera has no `if let`: use `match`, or `let x = value else ...` to take the value or stop"
+}
+if p.pos > 0 and p.tokens[p.pos - 1].kind == .Ident and p.tokens[p.pos - 1].text == "mut" {
+return "a binding that changes is declared with `var`, and changed with `set`"
+}
+if found.kind != .Ident {
+return ""
+}
+match found.text {
+"elif" => "write `else if`"
+"elsif" => "write `else if`"
+"elseif" => "write `else if`"
+"mut" => "a binding that changes is declared with `var`, and changed with `set`"
+_ => ""
+}
+}
+
+note "What to write for a constant that other languages spell with a capital."
+fn capital_help(name: Text) -> Text {
+match name {
+"None" => "write `.None` (an `Option` without a value)"
+"Some" => "write `.Some(value)`"
+"Ok" => "write `.Ok(value)`"
+"Err" => "write `.Error(reason)`"
+"True" => "write `true`"
+"False" => "write `false`"
+"Null" => "Tessera has no null: a value that may be missing is an `Option`, `.None` or `.Some(value)`"
+"Nil" => "Tessera has no nil: a value that may be missing is an `Option`, `.None` or `.Some(value)`"
+_ => ""
+}
 }
 
 fn expect(p: Parser, kind: lexer.TokenKind) -> Parser {
@@ -1171,7 +1217,8 @@ if at(after, .LBrace) {
 let d = source.error_help("E0110", start, "a record literal cannot appear here without parentheses", "in `if`, `while`, `for` and `match` headers `{` starts the body; write `(\(t.text) { ... })`")
 return failed_expr(fail_parse(after, d))
 }
-let d = source.error_help("E0110", start, "type name `\(t.text)` cannot be used as a value", "build a record with `\(t.text) { field: value }` or an enum value with `\(t.text).Variant`")
+let capital = capital_help(t.text)
+let d = source.error_help("E0110", start, "type name `\(t.text)` cannot be used as a value", if capital != "" { capital } else { "build a record with `\(t.text) { field: value }` or an enum value with `\(t.text).Variant`" })
 return failed_expr(fail_parse(after, d))
 }
 if at(after, .LParen) {

@@ -1,0 +1,7 @@
+// help: Tessera has no `if let`
+fn main() -> Unit uses io {
+let o = parse_int("1")
+if let .Some(v) = o {
+print("\(v)")
+}
+}

@@ -1,0 +1,5 @@
+// help: declared with `let`
+fn main() -> Unit uses io {
+const x = 1
+print("\(x)")
+}

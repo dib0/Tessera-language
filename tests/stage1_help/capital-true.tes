@@ -1,0 +1,7 @@
+// help: write `true`
+fn main() -> Unit uses io {
+let b = True
+if b {
+print("x")
+}
+}

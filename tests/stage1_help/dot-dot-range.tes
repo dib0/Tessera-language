@@ -1,0 +1,6 @@
+// help: a range is `range(start, end)`
+fn main() -> Unit uses io {
+for i in 0..3 {
+print("\(i)")
+}
+}

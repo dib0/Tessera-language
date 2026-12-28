@@ -1,0 +1,5 @@
+// help: unless a `Float` is expected
+fn main() -> Unit uses io {
+let x = 0.5
+print("\(sqrt(x))")
+}

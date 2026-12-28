@@ -1,0 +1,6 @@
+// help: Tessera has no `?`
+fn main() -> Unit uses io {
+let a = 1
+let b = a > 0 ? 1 : 2
+print("\(b)")
+}

@@ -1,0 +1,6 @@
+// help: add to a list with `set xs += [item]`
+fn main() -> Unit uses io {
+var xs = [1]
+xs.push(2)
+print("\(length(xs))")
+}

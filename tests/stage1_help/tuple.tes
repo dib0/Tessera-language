@@ -1,0 +1,5 @@
+// help: Tessera has no tuples
+fn main() -> Unit uses io {
+let t = (1, 2)
+print("x")
+}

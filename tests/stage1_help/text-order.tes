@@ -1,0 +1,6 @@
+// help: `Text` has no order operators
+fn main() -> Unit uses io {
+if "a" < "b" {
+print("x")
+}
+}

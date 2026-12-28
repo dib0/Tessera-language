@@ -1,0 +1,5 @@
+// help: declared with `var`
+fn main() -> Unit uses io {
+let mut x = 1
+print("\(x)")
+}

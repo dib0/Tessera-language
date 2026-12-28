@@ -1272,7 +1272,24 @@ if actual == .Text and is_literal_kind(expected) {
 return Checked { checker: report(result.checker, source.with_types(literal_kind_error(e.span, expected), ast.type_text(expected), "Text")), expr: result.expr }
 }
 let d = source.error("E0501", e.span, "expected `\(ast.type_text(expected))`, found `\(ast.type_text(actual))`")
-Checked { checker: report(result.checker, conversion(d with { label: "this is `\(ast.type_text(actual))`" }, e, actual, expected)), expr: result.expr }
+Checked { checker: report(result.checker, conversion(d with { label: "this is `\(ast.type_text(actual))`", help: mismatch_help(actual, expected) }, e, actual, expected)), expr: result.expr }
+}
+
+note "Help for the two mismatches a model meets most: a value still inside its `Option` or `Result`, and `Decimal` next to `Float`."
+fn mismatch_help(actual: ast.Type, expected: ast.Type) -> Text {
+if decimal_and_float(actual, expected) {
+return float_hint()
+}
+match actual {
+.Option(inner) => if fits(inner, expected) {
+return "this value may be missing: take it with `value_or(option, default)`, with `let x = option else ...`, or with `match`"
+}
+.Result(value, _) => if fits(value, expected) {
+return "this value may be an error: take it with `let x = result else ...`, with `try result`, or with `match`"
+}
+_ => {}
+}
+""
 }
 
 fn check_all(start: Checker, exprs: List[ast.Expr]) -> CheckedArgs {
@@ -1326,6 +1343,9 @@ match builtin_function_type(c, name, expected) {
 .None => {}
 }
 var d = suggest(source.error("E0202", e.span, "unknown name `\(name)`"), e.span, name, local_names(c), "")
+if name == "null" or name == "nil" or name == "undefined" or name == "none" {
+set d = d with { help: "Tessera has no null: a value that may be missing is an `Option`, `.None` or `.Some(value)`" }
+}
 if is_builtin_name(c, name) {
 set d = d with { help: "`\(name)` is a function; call it with `\(name)(...)`, or use it as a value where its type is known" }
 }
@@ -1342,7 +1362,7 @@ match target_result.expr.ty {
 .List(element) => checked(after, typed, element)
 .Bytes => checked(after, typed, .Int)
 .Map(_, _) => {
-let d = source.error_help("E0507", target.span, "a `Map` is not indexed with `[...]`", "use `get(map, key)`, which returns an `Option`")
+let d = source.error_help("E0507", target.span, "a `Map` is not indexed with `[...]`", "read with `get(map, key)`, which returns an `Option`; change with `set map = put(map, key, value)`")
 checked(report(after, d), typed, .Unknown)
 }
 .Unknown => checked(after, typed, .Unknown)
@@ -1633,6 +1653,16 @@ match join_types(then_result.ty, else_result.expr.ty) {
 }
 if is_literal_kind(then_result.ty) and else_result.expr.ty == .Text {
 return checked(report(else_result.checker, literal_kind_error(else_expr.span, then_result.ty)), typed, then_result.ty)
+}
+if expected == .Unknown and (decimal_and_float(then_result.ty, else_result.expr.ty) or (then_result.ty == .Text and is_literal_kind(else_result.expr.ty))) {
+// `if c { 1.0 } else { pi() }`: a literal in the `then` branch takes the type of the `else` branch,
+// as it already does the other way round. Checked again from the start, so nothing is reported twice.
+let again = check_block(cond.checker, then_block, else_result.expr.ty)
+let else_again = check_expr(again.checker, else_expr, else_result.expr.ty)
+match join_types(again.ty, else_again.expr.ty) {
+.Some(joined) => return checked(else_again.checker, e with { kind: .If(cond.expr, again.block, .Some(else_again.expr)) }, joined)
+.None => {}
+}
 }
 let else_text = ast.type_text(else_result.expr.ty)
 let d = source.error("E0506", else_expr.span, "`if` and `else` have different types: `\(ast.type_text(then_result.ty))` and `\(else_text)`")
@@ -2026,7 +2056,7 @@ if decimal_and_float(found, wanted) {
 return source.error_help("E0503", span, "`\(symbol)` needs `\(ast.type_text(wanted))`, found `\(ast.type_text(found))`", float_hint())
 }
 if is_order {
-return source.error("E0514", span, "`\(symbol)` compares numbers only, found `\(ast.type_text(found))`")
+return source.error_help("E0514", span, "`\(symbol)` compares numbers only, found `\(ast.type_text(found))`", if found == .Text { "`Text` has no order operators: order a list with `sort` or `sort_by`, or compare `code_points(text)`" } else { "compare `Int`, `Decimal` or `Float` values of the same type" })
 }
 source.error("E0503", span, "`\(symbol)` needs `\(ast.type_text(wanted))`, found `\(ast.type_text(found))`")
 }
@@ -2247,7 +2277,7 @@ match expected {
 .Named(name) => {
 let index = type_index(c, name)
 if index >= 0 and c.type_defs[index].is_enum {
-return check_enum_variant(c, e, name, ast.display_name(name), variant, variant_span, args)
+return check_enum_variant(mark_type_module_used(c, name), e, name, ast.display_name(name), variant, variant_span, args)
 }
 let all = check_all(report(c, shorthand_error(variant, e.span, expected)), args)
 checked(all.checker, e with { kind: .VariantLiteral("", variant, variant_span, all.args) }, .Unknown)
@@ -2270,6 +2300,17 @@ let all = check_all(reported, args)
 return checked(all.checker, e with { kind: .VariantLiteral(type_name, variant, variant_span, all.args) }, .Unknown)
 }
 check_enum_variant(c, e, canonical, type_name, variant, variant_span, args)
+}
+
+note "`.Object(...)` where a `json.Json` is expected uses the module `json` without naming it, so its import is not unused."
+fn mark_type_module_used(c: Checker, canonical: Text) -> Checker {
+for i in c.imports {
+let prefix = ast.module_prefix(i.path)
+if starts_with(canonical, prefix) and not contains(slice_text(canonical, length(prefix), length(canonical)), "__") {
+return mark_alias_used(c, i.alias)
+}
+}
+c
 }
 
 note "`shown` is the type name as the programmer wrote it (or would write it), for messages."
@@ -3037,6 +3078,13 @@ match name {
 "to_string" => "to_text"
 "tostring" => "to_text"
 "push" => "append"
+"unwrap_or" => "value_or"
+"get_or" => "value_or"
+"to_float" => "float"
+"to_decimal" => "decimal"
+"Some" => ".Some"
+"Ok" => ".Ok"
+"Err" => ".Error"
 "println" => "print"
 "print_line" => "print"
 "printf" => "print"
@@ -3135,6 +3183,11 @@ return lookup
 let paren = source.span_of(name_span.file, name_span.end_line, name_span.end_col, name_span.end_col + 1)
 let receiver = if length(args) == 0 { parts[0] } else { "\(parts[0]), " }
 let member = common_or_same(parts[1])
+if member == "append" or member == "add" or member == "insert" {
+// `append(xs, item)` as a statement would be a value nobody uses: no fix that is certainly right.
+let told = last with { help: "Tessera has no method calls and values do not change in place: add to a list with `set \(parts[0]) += [item]`" }
+return lookup with { checker: lookup.checker with { diagnostics: replace_at(lookup.checker.diagnostics, count - 1, told) } }
+}
 let edits = [source.replace_expected(name_span, name, member), source.replace_expected(paren, "(", "(\(receiver)")]
 let fixed = source.with_fix(last, "call `\(member)` with `\(parts[0])` as first argument", edits)
 lookup with { checker: lookup.checker with { diagnostics: replace_at(lookup.checker.diagnostics, count - 1, fixed) } }

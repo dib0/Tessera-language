@@ -1,0 +1,5 @@
+// help: write `.None`
+fn main() -> Unit uses io {
+let o: Option[Int] = None
+print("\(value_or(o, 1))")
+}
