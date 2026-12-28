@@ -1,0 +1,6 @@
+// help: pass the name of a function, e.g. `sort_by(items, to_text)`
+fn main() -> Unit uses io {
+let words = ["pear", "fig"]
+let sorted = sort_by(words, 1)
+print(join(sorted, " "))
+}

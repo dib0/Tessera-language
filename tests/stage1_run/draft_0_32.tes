@@ -1,0 +1,24 @@
+fn show(amount: Decimal) -> Text = to_text(amount)
+
+fn main() -> Unit uses io {
+// `slice` takes a `Text`, counted in characters.
+print(slice("héllo wereld", 1, 5))
+print("[\(slice("abc", 3, 3))]")
+// `sort` takes `Decimal`.
+print(join(map(sort([2.50, 1.25, 10.0]), show), " "))
+// `float` and `decimal` convert between the two.
+print(to_text(float(19.99)))
+let half: Float = 0.5
+print(to_text(decimal(half)))
+let tie: Float = 0.0009765625
+print(to_text(decimal(tie)))
+print(to_text(decimal(0.0 - tie)))
+let small: Float = 1e-12
+print(to_text(decimal(small)))
+print(to_text(to_int(decimal(0.57 * float(100)))))
+// One file name, as a `Path` literal wants it.
+print("\(is_file_name("notes.txt")) \(is_file_name("../notes.txt")) \(is_file_name("")) \(is_file_name(".."))")
+// `\r` is an escape.
+print(join(map(code_points("a\r\n"), to_text), " "))
+print("\(contains("line\r", "\r"))")
+}

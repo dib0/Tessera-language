@@ -1053,7 +1053,7 @@ _ => call_plain("t_int_to_text", a)
 .Map(_, _) => "t_map_length(&\(a[0]))"
 _ => "t_list_length(&\(a[0]))"
 }
-"slice" => call_with_location("t_slice", a, loc)
+"slice" => if args[0].ty == .Text { call_with_location("t_slice_of_text", a, loc) } else { call_with_location("t_slice", a, loc) }
 "replace_at" => call_with_location("t_replace_at", a, loc)
 "value_or" => call_plain("t_value_or", a)
 "range" => call_with_location("t_range", a, loc)
@@ -1085,7 +1085,6 @@ _ => call_plain("t_sort_by", a)
 "starts_with" => call_ref("t_starts_with", a)
 "ends_with" => call_ref("t_ends_with", a)
 "replace" => call_ref("t_replace", a)
-"slice_text" => call_with_location("t_slice_text", a, loc)
 "repeat" => match args[0].ty {
 .List(_) => call_with_location("t_repeat_list", a, loc)
 _ => call_with_location("t_repeat", a, loc)
@@ -1112,11 +1111,12 @@ _ => call_with_location("t_repeat", a, loc)
 "from_bytes" => call_ref("t_from_bytes", a)
 "bytes" => call_with_location("t_bytes", a, loc)
 "byte_values" => call_ref("t_byte_values", a)
-"decimal" => call_plain("tw_dec_from_int", a)
+"decimal" => if args[0].ty == .Float { call_with_location("tw_dec_from_float", a, loc) } else { call_plain("tw_dec_from_int", a) }
 "parse_decimal" => call_plain("tw_dec_parse", a)
 "round" => if args[0].ty == .Float { call_with_location("t_float_round", a, loc) } else { call_with_location("tw_dec_round", a, loc) }
 "to_int" => if args[0].ty == .Float { call_with_location("t_float_to_int", a, loc) } else { call_with_location("tw_dec_to_int", a, loc) }
-"float" => "(\(a[0]) as f64)"
+"float" => if args[0].ty == .Decimal { call_plain("tw_dec_to_float", a) } else { "(\(a[0]) as f64)" }
+"is_file_name" => call_ref("t_is_file_name", a)
 "floor" => "(\(a[0])).floor()"
 "ceil" => "(\(a[0])).ceil()"
 "sqrt" => call_with_location("t_float_sqrt", a, loc)

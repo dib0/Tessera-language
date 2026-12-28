@@ -19,7 +19,7 @@ var typed = keys.typed
 if length(name) == 1 {
 set typed += lower
 if length(typed) > 32 {
-set typed = slice_text(typed, length(typed) - 32, length(typed))
+set typed = slice(typed, length(typed) - 32, length(typed))
 }
 }
 keys with { held: held, typed: typed }

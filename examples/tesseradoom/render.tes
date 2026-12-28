@@ -107,10 +107,10 @@ Scene { level: l, art: a, upper: upper, lower: lower, middle: middle, switched_u
 note "The other texture of a switch: SW1... and SW2... are its two positions. Other names stay."
 pub fn switch_partner(name: Text) -> Text {
 if starts_with(name, "SW1") {
-return "SW2" + slice_text(name, 3, length(name))
+return "SW2" + slice(name, 3, length(name))
 }
 if starts_with(name, "SW2") {
-return "SW1" + slice_text(name, 3, length(name))
+return "SW1" + slice(name, 3, length(name))
 }
 name
 }

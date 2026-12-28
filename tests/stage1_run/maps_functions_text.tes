@@ -41,7 +41,7 @@ print(join(map([1, 2, 3], to_text), "+"))
 let f: fn(Int) -> Int = double
 print("\(f(21))")
 print("[\(trim("  hi  "))] \(starts_with("hello", "he")) \(ends_with("hello", "lo")) \(replace("a-b-c", "-", "+"))")
-print("\(slice_text("héllo", 1, 4)) \(repeat("ab", 3)) \(pad_left("7", 3, "0")) \(pad_right("x", 3, ".")) \(length(lines("a\nb\u{D}\nc\n")))")
+print("\(slice("héllo", 1, 4)) \(repeat("ab", 3)) \(pad_left("7", 3, "0")) \(pad_right("x", 3, ".")) \(length(lines("a\nb\u{D}\nc\n")))")
 let b = to_bytes("hé")
 print("\(length(b)) \(b[1]) \(byte_values(b + bytes([33]))[3]) \(value_or(from_bytes(slice(b, 0, 1)), "?"))")
 let n = first_number(["x", "42", "7"]) else exit_with(1, "no number")

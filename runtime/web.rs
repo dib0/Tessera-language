@@ -114,6 +114,18 @@ fn tw_dec_neg(a: TDecimal, loc: &str) -> TDecimal {
     }
 }
 fn tw_dec_from_int(n: i64) -> TDecimal { TDecimal(n as i128 * TW_DEC_SCALE) }
+/// The nearest `Float`: the decimal text, read as a correctly rounded `f64`.
+fn tw_dec_to_float(d: TDecimal) -> f64 { tw_dec_to_text(d).parse::<f64>().unwrap_or(0.0) }
+/// The exact value of the `Float`, rounded to 9 decimals, half away from zero.
+fn tw_dec_from_float(a: f64, loc: &str) -> TDecimal {
+    if !(a.abs() < 1.7e29) { t_fail("R002", format!("{:?} does not fit in a Decimal", a), loc) }
+    let exact = format!("{:.1100}", a.abs());
+    let point = exact.find('.').unwrap_or(exact.len() - 1100);
+    let digits = format!("{}{}", &exact[..point], &exact[point + 1..point + 10]);
+    let mut v: i128 = digits.parse().unwrap_or(0);
+    if exact.as_bytes()[point + 10] >= b'5' { v += 1; }
+    TDecimal(if a < 0.0 { -v } else { v })
+}
 fn tw_dec_to_int(d: TDecimal, loc: &str) -> i64 {
     match i64::try_from(d.0 / TW_DEC_SCALE) {
         Ok(v) => v,

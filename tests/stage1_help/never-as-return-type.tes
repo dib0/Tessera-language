@@ -1,0 +1,8 @@
+// help: `Never` cannot be written: only `exit`, `exit_with`, `fail` and `return` have it
+fn stop(reason: Text) -> Never uses io {
+exit_with(1, reason)
+}
+
+fn main() -> Unit uses io {
+stop("bad input")
+}

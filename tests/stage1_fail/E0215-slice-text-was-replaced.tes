@@ -1,0 +1,3 @@
+fn main() -> Unit uses io {
+print(slice_text("abc", 0, 1))
+}

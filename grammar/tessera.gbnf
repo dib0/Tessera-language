@@ -68,4 +68,4 @@ digits ::= [0-9]+
 number ::= digits ("." digits)? ([eE] [+-]? digits)?
 text ::= "\"" (text-char | escape | "\\(" expr ")")* "\""
 text-char ::= [^"\\\n]
-escape ::= "\\" ["\\nt] | "\\u{" [0-9a-fA-F]+ "}"
+escape ::= "\\" ["\\nrt] | "\\u{" [0-9a-fA-F]+ "}"

@@ -12,10 +12,10 @@ fn t_replace(t: &Rc<String>, old: &Rc<String>, new: &Rc<String>) -> Rc<String> {
     t_charge(out.len());
     Rc::new(out)
 }
-fn t_slice_text(t: Rc<String>, start: i64, end: i64, loc: &str) -> Rc<String> {
+fn t_slice_of_text(t: Rc<String>, start: i64, end: i64, loc: &str) -> Rc<String> {
     let count = t.chars().count() as i64;
     if start < 0 || end < start || end > count {
-        t_fail("R004", format!("invalid slice_text {}..{} of a text of length {}", start, end, count), loc)
+        t_fail("R004", format!("invalid slice {}..{} of a text of length {}", start, end, count), loc)
     }
     Rc::new(t.chars().skip(start as usize).take((end - start) as usize).collect())
 }
@@ -409,9 +409,13 @@ fn t_html_escape(text: &Rc<String>) -> Rc<String> {
     t_charge(out.len());
     Rc::new(out)
 }
+fn t_is_file_name(text: &Rc<String>) -> bool {
+    let s = text.as_str();
+    !(s.is_empty() || s == "." || s == ".." || s.contains(|c| c == '/' || c == '\\' || c == '\0'))
+}
 fn t_path_segment(text: Rc<String>, loc: &str) -> Rc<String> {
     let s = text.as_str();
-    if s.is_empty() || s == "." || s == ".." || s.contains(|c| c == '/' || c == '\\' || c == '\0') {
+    if !t_is_file_name(&text) {
         t_fail("R023", format!("{:?} is not one file name, so it cannot be inserted into a path", s), loc)
     }
     text

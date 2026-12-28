@@ -1,0 +1,4 @@
+fn main() -> Unit uses io {
+let big: Float = 1e30
+print(to_text(decimal(big)))
+}

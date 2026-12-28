@@ -104,6 +104,7 @@ let piece = match code {
 92 => "\\\\"
 10 => "\\n"
 9 => "\\t"
+13 => "\\r"
 _ => if source.is_control(code) { "\\u{\(hex_digits(code))}" } else { from_code_point(code) }
 }
 set out += [piece]

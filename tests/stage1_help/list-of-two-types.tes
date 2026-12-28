@@ -1,0 +1,5 @@
+// help: a list holds one type
+fn main() -> Unit uses io {
+let row = [1, "two"]
+print("\(length(row))")
+}

@@ -72,11 +72,11 @@ continue
 }
 let position = index_of(pair, "=")
 let raw_key = match position {
-.Some(p) => slice_text(pair, 0, p)
+.Some(p) => slice(pair, 0, p)
 .None => pair
 }
 let raw_value = match position {
-.Some(p) => slice_text(pair, p + 1, length(pair))
+.Some(p) => slice(pair, p + 1, length(pair))
 .None => ""
 }
 let key = value_or(decode(raw_key, true), raw_key)

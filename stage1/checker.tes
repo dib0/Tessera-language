@@ -118,7 +118,7 @@ Builtin { name: name, params: params, return_type: return_type, effect: effect }
 }
 
 fn builtin_table() -> List[Builtin] {
-[builtin("print", [.Text], .Unit, "io"), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("slice_text", [.Text, .Int, .Int], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "read"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "write"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "read"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "write"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "read"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "read"), builtin("write_file", [.Path, .Text], .Unit, "write"), builtin("args", [], list_of(.Text), "args"), builtin("exit", [.Int], .Never, "io"), builtin("exit_with", [.Int, .Text], .Never, "io"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "read"), builtin("environment_variable", [.Text], .Option(.Text), "env"), builtin("run_process", [.Text, list_of(.Text)], .Result(.Int, .Text), "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
+[builtin("print", [.Text], .Unit, "io"), builtin("is_file_name", [.Text], .Bool, ""), builtin("print_error", [.Text], .Unit, "io"), builtin("range", [.Int, .Int], list_of(.Int), ""), builtin("code_points", [.Text], list_of(.Int), ""), builtin("from_code_point", [.Int], .Text, ""), builtin("from_code_points", [list_of(.Int)], .Text, ""), builtin("join", [list_of(.Text), .Text], .Text, ""), builtin("split", [.Text, .Text], list_of(.Text), ""), builtin("parse_int", [.Text], .Option(.Int), ""), builtin("to_lower", [.Text], .Text, ""), builtin("to_upper", [.Text], .Text, ""), builtin("trim", [.Text], .Text, ""), builtin("starts_with", [.Text, .Text], .Bool, ""), builtin("ends_with", [.Text, .Text], .Bool, ""), builtin("replace", [.Text, .Text, .Text], .Text, ""), builtin("repeat", [.Text, .Int], .Text, ""), builtin("bit_and", [.Int, .Int], .Int, ""), builtin("bit_or", [.Int, .Int], .Int, ""), builtin("bit_xor", [.Int, .Int], .Int, ""), builtin("shift_left", [.Int, .Int], .Int, ""), builtin("shift_right", [.Int, .Int], .Int, ""), builtin("pad_left", [.Text, .Int, .Text], .Text, ""), builtin("pad_right", [.Text, .Int, .Text], .Text, ""), builtin("lines", [.Text], list_of(.Text), ""), builtin("read_line", [], .Option(.Text), "io"), builtin("read_input", [], .Text, "io"), builtin("read_text", [.Path], .Result(.Text, .Named("FileError")), "read"), builtin("write_text", [.Path, .Text], .Result(.Unit, .Named("FileError")), "write"), builtin("read_bytes", [.Path], .Result(.Bytes, .Named("FileError")), "read"), builtin("write_bytes", [.Path, .Bytes], .Result(.Unit, .Named("FileError")), "write"), builtin("list_directory", [.Path], .Result(list_of(.Text), .Named("FileError")), "read"), builtin("create_directory", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("remove_file", [.Path], .Result(.Unit, .Named("FileError")), "write"), builtin("log", [.Text, .Text], .Unit, "log"), builtin("to_bytes", [.Text], .Bytes, ""), builtin("from_bytes", [.Bytes], .Option(.Text), ""), builtin("bytes", [list_of(.Int)], .Bytes, ""), builtin("byte_values", [.Bytes], list_of(.Int), ""), builtin("decimal", [.Int], .Decimal, ""), builtin("parse_decimal", [.Text], .Option(.Decimal), ""), builtin("round", [.Decimal, .Int], .Decimal, ""), builtin("to_int", [.Decimal], .Int, ""), builtin("float", [.Int], .Float, ""), builtin("floor", [.Float], .Float, ""), builtin("ceil", [.Float], .Float, ""), builtin("sqrt", [.Float], .Float, ""), builtin("exp", [.Float], .Float, ""), builtin("ln", [.Float], .Float, ""), builtin("sin", [.Float], .Float, ""), builtin("cos", [.Float], .Float, ""), builtin("tan", [.Float], .Float, ""), builtin("atan2", [.Float, .Float], .Float, ""), builtin("pow", [.Float, .Float], .Float, ""), builtin("pi", [], .Float, ""), builtin("parse_float", [.Text], .Option(.Float), ""), builtin("now", [], .Int, "time"), builtin("monotonic", [], .Int, "time"), builtin("sleep", [.Int], .Unit, "time"), builtin("format_time", [.Int], .Text, ""), builtin("parse_time", [.Text], .Option(.Int), ""), builtin("http_date", [.Int], .Text, ""), builtin("random_int", [.Int, .Int], .Int, "random"), builtin("random_bytes", [.Int], .Bytes, "random"), builtin("sha256", [.Bytes], .Bytes, ""), builtin("hmac_sha256", [.Bytes, .Bytes], .Bytes, ""), builtin("base64_encode", [.Bytes], .Text, ""), builtin("base64_decode", [.Text], .Option(.Bytes), ""), builtin("hex_encode", [.Bytes], .Text, ""), builtin("hex_decode", [.Text], .Option(.Bytes), ""), builtin("equal_constant_time", [.Bytes, .Bytes], .Bool, ""), builtin("password_hash", [.Text], .Text, "random"), builtin("password_verify", [.Text, .Text], .Bool, ""), builtin("sha512", [.Bytes], .Bytes, ""), builtin("hmac_sha512", [.Bytes, .Bytes], .Bytes, ""), builtin("hkdf_sha256", [.Bytes, .Bytes, .Bytes, .Int], .Bytes, ""), builtin("aead_seal", [.Bytes, .Bytes, .Bytes, .Bytes], .Bytes, ""), builtin("aead_open", [.Bytes, .Bytes, .Bytes, .Bytes], .Option(.Bytes), ""), builtin("db_open", [.Path], .Result(.Database, .Text), "db"), builtin("db_query", [.Database, .Sql, list_of(.Text)], .Result(list_of(.Map(.Text, .Text)), .Text), "db"), builtin("db_execute", [.Database, .Sql, list_of(.Text)], .Result(.Int, .Text), "db"), builtin("net_request", [.Text, .Text, list_of(.Text), .Bytes], .Result(.Bytes, .Text), "net"), builtin("assert", [.Bool], .Unit, ""), builtin("read_file", [.Path], .Text, "read"), builtin("write_file", [.Path, .Text], .Unit, "write"), builtin("args", [], list_of(.Text), "args"), builtin("exit", [.Int], .Never, "io"), builtin("exit_with", [.Int, .Text], .Never, "io"), builtin("fail", [.Text], .Never, ""), builtin("file_exists", [.Path], .Bool, "read"), builtin("environment_variable", [.Text], .Option(.Text), "env"), builtin("run_process", [.Text, list_of(.Text)], .Result(.Int, .Text), "process"), builtin("rgb", [.Int, .Int, .Int], .Int, ""), builtin("open_window", [.Text, .Int, .Int], .Unit, "ui"), builtin("fill_rectangle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_line", [.Int, .Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_circle", [.Int, .Int, .Int, .Int, .Int], .Unit, "ui"), builtin("fill_circle", [.Int, .Int, .Int, .Int], .Unit, "ui"), builtin("draw_text", [.Int, .Int, .Text, .Int], .Unit, "ui"), builtin("text_width", [.Text], .Int, "ui"), builtin("present", [], .Unit, "ui"), builtin("next_event", [], .Named("WindowEvent"), "ui"), builtin("poll_event", [], .Option(.Named("WindowEvent")), "ui"), builtin("play_sound", [.Bytes, .Int, .Int, .Int], .Unit, "audio"), builtin("draw_pixels", [.Int, .Int, .Int, list_of(.Int), .Int], .Unit, "ui"), builtin("trusted_html", [.Text], .Html, ""), builtin("trusted_path", [.Text], .Path, "")] + page_builtins()
 }
 
 note "The built-ins of the `page` effect (spec section 21.5): the web page of a browser host."
@@ -513,7 +513,7 @@ set c = result.checker
 var effects: List[Text] = []
 for e in te.args[count - 1].args {
 if not source.contains_text(effect_names(), e.name) {
-set c = report(c, source.error("E0303", e.span, "unknown effect `\(e.name)`"))
+set c = report(c, source.error_help("E0303", e.span, "unknown effect `\(e.name)`", "the effects are `io`, `read`, `write`, `args`, `env`, `process`, `time`, `random`, `log`, `db`, `net`, `ui`, `audio` and `page`"))
 }
 set effects += [e.name]
 }
@@ -568,7 +568,7 @@ return ResolvedType { checker: report(c, unknown_type_error(name, te.span)), ty:
 }
 }
 if length(te.args) > 0 {
-set c = report(c, source.error("E0208", te.span, "type `\(name)` takes no type arguments"))
+set c = report(c, source.error_help("E0208", te.span, "type `\(name)` takes no type arguments", "write `\(name)` without `[...]`"))
 }
 ResolvedType { checker: c, ty: ty }
 }
@@ -592,7 +592,7 @@ let hint = match name {
 "Array" => "List[...]"
 _ => ""
 }
-let d = source.error("E0208", span, "unknown type `\(name)`")
+let d = source.error_help("E0208", span, "unknown type `\(name)`", if name == "Never" { "`Never` cannot be written: only `exit`, `exit_with`, `fail` and `return` have it. Call `exit_with(code, message)` where the program must stop, e.g. `let x = option else exit_with(1, \"...\")`" } else { "declare it with `type \(name) { ... }` or `enum \(name) { ... }`, or `import` the module that has it and write `module.\(name)`" })
 if hint == "" { d } else { suggest(d with { help: "did you mean `\(hint)`?" }, span, name, builtin_type_names(), if source.contains_text(builtin_type_names(), hint) { hint } else { "" }) }
 }
 
@@ -602,7 +602,7 @@ var out: List[FieldType] = []
 for f in fields {
 set c = check_snake(c, f.name, f.span, "field")
 if source.contains_text(field_names(out), f.name) {
-set c = report(c, source.error("E0201", f.span, "field `\(f.name)` is defined twice"))
+set c = report(c, source.error_help("E0201", f.span, "field `\(f.name)` is defined twice", "remove one of the two, or give it a different name"))
 continue
 }
 let resolved = resolve(c, f.type_expr)
@@ -816,7 +816,7 @@ set c = report(c, source.error_help("E0602", i.span, "module path segment `\(seg
 }
 }
 if source.contains_text(paths, i.path) {
-set c = report(c, source.with_fix(source.error("E0604", i.span, "module `\(i.path)` is imported twice"), "remove the second import", [source.delete_lines(i.span.file, i.span.line, i.span.end_line)]))
+set c = report(c, source.with_fix(source.error_help("E0604", i.span, "module `\(i.path)` is imported twice", "remove this line"), "remove the second import", [source.delete_lines(i.span.file, i.span.line, i.span.end_line)]))
 } else if source.contains_text(aliases, i.alias) {
 set c = report(c, source.error_help("E0604", i.span, "two imports are both named `\(i.alias)`", "each imported module is used through its last path segment; rename one of the modules"))
 }
@@ -876,13 +876,13 @@ let name = decl.name
 let decl_span = decl.span
 set c = check_pascal(c, name, decl_span, "type")
 if source.contains_text(builtin_type_names(), name) {
-set c = report(c, source.error("E0201", decl_span, "`\(name)` is a built-in type and cannot be redefined"))
+set c = report(c, source.error_help("E0201", decl_span, "`\(name)` is a built-in type and cannot be redefined", "choose a different name for this type"))
 continue
 }
 let canonical = m.prefix + name
 let existing = type_index(c, canonical)
 if existing >= 0 {
-set c = report(c, source.error("E0201", decl_span, "type `\(name)` is already defined on line \(c.type_defs[existing].span.line)"))
+set c = report(c, source.error_help("E0201", decl_span, "type `\(name)` is already defined on line \(c.type_defs[existing].span.line)", "choose a different name, or remove one of the two declarations"))
 continue
 }
 set c = c with { type_defs: c.type_defs + [decl with { name: canonical }] }
@@ -909,7 +909,7 @@ var variants: List[VariantType] = []
 for v in e.variants {
 set c = check_pascal(c, v.name, v.span, "variant")
 if source.contains_text(variant_names(variants), v.name) {
-set c = report(c, source.error("E0201", v.span, "variant `\(v.name)` is defined twice"))
+set c = report(c, source.error_help("E0201", v.span, "variant `\(v.name)` is defined twice", "remove one of the two, or give it a different name"))
 continue
 }
 let resolved = resolve_fields(c, v.fields)
@@ -917,7 +917,7 @@ set c = resolved.checker
 set variants += [VariantType { name: v.name, fields: resolved.fields }]
 }
 if length(variants) == 0 {
-set c = report(c, source.error("E0201", e.name_span, "enum `\(e.name)` has no variants"))
+set c = report(c, source.error_help("E0201", e.name_span, "enum `\(e.name)` has no variants", "list at least one variant: `enum \(e.name) { First Second }`"))
 }
 let def = TypeDef { name: m.prefix + e.name, is_enum: true, fields: [], variants: variants, span: e.name_span, public: e.public, prefix: m.prefix }
 set c = c with { type_defs: replace_at(c.type_defs, index, def) }
@@ -970,7 +970,7 @@ set effects += [part]
 } else if not source.contains_text(effect_names(), effect.name) {
 set c = report(c, suggest(source.error_help("E0303", effect.span, "unknown effect `\(effect.name)`", "known effects are: \(join(effect_names(), ", "))"), effect.span, effect.name, effect_names(), ""))
 } else if source.contains_text(effects, effect.name) {
-set c = report(c, source.error("E0304", effect.span, "effect `\(effect.name)` is listed twice"))
+set c = report(c, source.error_help("E0304", effect.span, "effect `\(effect.name)` is listed twice", "remove the second one"))
 } else {
 set effects += [effect.name]
 }
@@ -1160,7 +1160,7 @@ let result_expr = match f.body.kind {
 .BlockExpr(block) => block.tail
 _ => Option.Some(f.body)
 }
-let plain = source.error("E0501", span, "function `\(f.name)` must return `\(ast.type_text(signature.return_type))`, but its body produces `\(ast.type_text(body_type))`")
+let plain = source.error_help("E0501", span, "function `\(f.name)` must return `\(ast.type_text(signature.return_type))`, but its body produces `\(ast.type_text(body_type))`", "make the last expression of the body a `\(ast.type_text(signature.return_type))`, or change the return type after `->`")
 let d = if body_type == .Text and is_literal_kind(signature.return_type) {
 source.with_types(literal_kind_error(span, signature.return_type), ast.type_text(signature.return_type), "Text")
 } else {
@@ -1289,7 +1289,7 @@ return "this value may be an error: take it with `let x = result else ...`, with
 }
 _ => {}
 }
-""
+"Tessera converts nothing by itself: convert the value (`to_text`, `float`, `decimal`, `to_int`, `parse_int`), or change the type that is expected here"
 }
 
 fn to_text_help(t: ast.Type) -> Text {
@@ -1364,6 +1364,9 @@ set d = d with { help: "Tessera has no null: a value that may be missing is an `
 if is_builtin_name(c, name) {
 set d = d with { help: "`\(name)` is a function; call it with `\(name)(...)`, or use it as a value where its type is known" }
 }
+if d.help == "" {
+set d = d with { help: "declare it first with `let \(name) = ...`; a name from another module is written `module.\(name)`" }
+}
 checked(report(c, d), e, .Unknown)
 }
 .ListLiteral(items) => check_list(c, e, items, expected)
@@ -1386,7 +1389,7 @@ let d = source.error_help("E0507", target.span, "`Text` cannot be indexed", "use
 checked(report(after, d), typed, .Unknown)
 }
 _ => {
-let d = source.error("E0507", target.span, "only lists can be indexed, found `\(ast.type_text(target_result.expr.ty))`")
+let d = source.error_help("E0507", target.span, "only lists can be indexed, found `\(ast.type_text(target_result.expr.ty))`", "a map is read with `get(map, key)`, one character of a text is `slice(text, i, i + 1)`, and a record field is `value.field`")
 checked(report(after, d), typed, .Unknown)
 }
 }
@@ -1403,7 +1406,7 @@ if fits(result.expr.ty, want) {
 return checked(result.checker, typed, want)
 }
 let symbol = if op == .Negate { "-" } else { "not" }
-let d = source.error("E0503", operand.span, "`\(symbol)` needs `\(ast.type_text(want))`, found `\(ast.type_text(result.expr.ty))`")
+let d = source.error_help("E0503", operand.span, "`\(symbol)` needs `\(ast.type_text(want))`, found `\(ast.type_text(result.expr.ty))`", "`not` takes a `Bool` and `-` a number: compare first (`x == 0`), or convert the value")
 checked(report(result.checker, d), typed, want)
 }
 .Binary(op, op_span, left, right) => check_binary(c, e, op, op_span, left, right, expected)
@@ -1431,14 +1434,14 @@ let typed = e with { kind: .Return(.Some(result.expr)) }
 if fits(result.expr.ty, ret) {
 return checked(result.checker, typed, .Never)
 }
-let d = conversion(source.error("E0501", v.span, "function `\(c.function_name)` returns `\(ast.type_text(ret))`, but this is `\(ast.type_text(result.expr.ty))`"), v, result.expr.ty, ret)
+let d = conversion(source.error_help("E0501", v.span, "function `\(c.function_name)` returns `\(ast.type_text(ret))`, but this is `\(ast.type_text(result.expr.ty))`", "return a `\(ast.type_text(ret))`, or change the return type of `\(c.function_name)` after `->`"), v, result.expr.ty, ret)
 checked(report(result.checker, d), typed, .Never)
 }
 .None => {
 if fits(.Unit, ret) {
 return checked(c, e, .Never)
 }
-let d = source.error("E0501", e.span, "function `\(c.function_name)` returns `\(ast.type_text(ret))`; `return` needs a value")
+let d = source.error_help("E0501", e.span, "function `\(c.function_name)` returns `\(ast.type_text(ret))`; `return` needs a value", "write `return value`, with a `\(ast.type_text(ret))`")
 checked(report(c, d), e, .Never)
 }
 }
@@ -1532,7 +1535,7 @@ checked(after, e with { kind: .OrElse(value_result.expr, otherwise_result.expr) 
 
 fn check_jump(c: Checker, e: ast.Expr, word: Text) -> Checked {
 if c.loop_depth == 0 {
-return checked(report(c, source.error("E0210", e.span, "`\(word)` can only be used inside a loop")), e, .Never)
+return checked(report(c, source.error_help("E0210", e.span, "`\(word)` can only be used inside a loop", "`break` and `continue` work in `for` and `while`; leave a function with `return`")), e, .Never)
 }
 checked(c, e, .Never)
 }
@@ -1571,7 +1574,7 @@ match join_types(element, result.expr.ty) {
 .Some(joined) => set element = joined
 .None => {
 let found = ast.type_text(result.expr.ty)
-let d = source.error("E0501", item.span, "list elements must all have the same type: expected `\(ast.type_text(element))`, found `\(found)`")
+let d = source.error_help("E0501", item.span, "list elements must all have the same type: expected `\(ast.type_text(element))`, found `\(found)`", "a list holds one type: convert the items to one type, or declare an `enum` with a variant for each kind")
 set c = report(c, d with { label: "this is `\(found)`" })
 }
 }
@@ -1655,7 +1658,7 @@ match join_types(second.ty, first.expr.ty) {
 .None => {}
 }
 let then_text = ast.type_text(second.ty)
-let d = source.error("E0506", tail_or_block_span(then_block), "`if` and `else` have different types: `\(then_text)` and `\(ast.type_text(first.expr.ty))`")
+let d = source.error_help("E0506", tail_or_block_span(then_block), "`if` and `else` have different types: `\(then_text)` and `\(ast.type_text(first.expr.ty))`", "both branches must give the same type: convert one of them, or write the branches as statements that `set` a variable")
 return checked(report(second.checker, d with { label: "this is `\(then_text)`" }), swapped, .Unknown)
 }
 let then_result = check_block(cond.checker, then_block, expected)
@@ -1680,7 +1683,7 @@ match join_types(again.ty, else_again.expr.ty) {
 }
 }
 let else_text = ast.type_text(else_result.expr.ty)
-let d = source.error("E0506", else_expr.span, "`if` and `else` have different types: `\(ast.type_text(then_result.ty))` and `\(else_text)`")
+let d = source.error_help("E0506", else_expr.span, "`if` and `else` have different types: `\(ast.type_text(then_result.ty))` and `\(else_text)`", "both branches must give the same type: convert one of them, or write the branches as statements that `set` a variable")
 checked(report(else_result.checker, d with { label: "this is `\(else_text)`" }), typed, .Unknown)
 }
 }
@@ -1763,7 +1766,8 @@ CheckedStatement { checker: after, statement: .Let(name, name_span, declared, ty
 let target = match find_local(c, name) {
 .Some(local) => local
 .None => {
-let unknown = check_expr(report(c, suggest(source.error("E0202", name_span, "unknown name `\(name)`"), name_span, name, local_names(c), "")), value, .Unknown)
+let missing = suggest(source.error("E0202", name_span, "unknown name `\(name)`"), name_span, name, local_names(c), "")
+let unknown = check_expr(report(c, if missing.help == "" { missing with { help: "declare it first with `var \(name) = ...`" } } else { missing }), value, .Unknown)
 return CheckedStatement { checker: unknown.checker, statement: .Set(name, name_span, unknown.expr) }
 }
 }
@@ -1814,6 +1818,8 @@ if found == .Text {
 set d = d with { help: "use `for code in code_points(text)` to loop over characters" }
 } else if found == .Int {
 set d = d with { help: "use `range(0, n)` to loop over numbers" }
+} else {
+set d = d with { help: "loop over a list: `keys(map)` or `values(map)` for a map, `range(0, n)` for numbers, `code_points(text)` for characters" }
 }
 set after = report(after, d)
 }
@@ -2027,6 +2033,9 @@ set d = d with { help: "`+` joins two lists of the same type; to add one item wr
 } else {
 set d = d with { help: wrapped_help(left_type, right_type) }
 }
+if d.help == "" {
+set d = d with { help: "both sides of `+` have the same type: two numbers of one type, two `Text` values or two lists" }
+}
 return checked(report(after, d), typed, .Unknown)
 }
 if op == .Equal or op == .NotEqual {
@@ -2063,12 +2072,14 @@ set after = right_result.checker
 if not fits(right_result.expr.ty, operand_type) {
 set after = report(after, conversion(operand_error(op, is_order, right.span, right_result.expr.ty, operand_type), right, right_result.expr.ty, operand_type))
 }
-checked(after, e with { kind: .Binary(op, op_span, left_result.expr, right_result.expr) }, result_type)
+// An arithmetic operator on the wrong type of value has no type: the error above is the only one.
+let known = is_logic or is_order or fits(left_result.expr.ty, operand_type)
+checked(after, e with { kind: .Binary(op, op_span, left_result.expr, right_result.expr) }, if known { result_type } else { ast.Type.Unknown })
 }
 
 fn decimal_and_float(a: ast.Type, b: ast.Type) -> Bool = (a == .Decimal and b == .Float) or (a == .Float and b == .Decimal)
 
-fn float_hint() -> Text = "a number like `0.0` is a `Decimal` unless a `Float` is expected there; give the type, e.g. `var total: Float = 0.0`, or use `float(n)` for an `Int`"
+fn float_hint() -> Text = "a number like `0.0` is a `Decimal` unless a `Float` is expected there; give the type, e.g. `var total: Float = 0.0`, or convert a value with `float(value)` or `decimal(value)`"
 
 fn operand_error(op: ast.BinaryOp, is_order: Bool, span: source.Span, found: ast.Type, wanted: ast.Type) -> source.Diagnostic {
 let symbol = ast.binary_symbol(op)
@@ -2106,7 +2117,7 @@ let start = lookup.checker
 let canonical = resolved_name(lookup)
 let index = type_index(start, canonical)
 if index < 0 or start.type_defs[index].is_enum {
-let d = if index < 0 { source.error("E0208", type_span, "unknown type `\(type_name)`") } else { source.error_help("E0511", type_span, "`\(type_name)` is an enum, not a record", "build an enum value with `\(type_name).Variant(...)`") }
+let d = if index < 0 { source.error_help("E0208", type_span, "unknown type `\(type_name)`", "declare it with `type \(type_name) { ... }`, or `import` the module that has it and write `module.\(type_name)`") } else { source.error_help("E0511", type_span, "`\(type_name)` is an enum, not a record", "build an enum value with `\(type_name).Variant(...)`") }
 var after = if already_reported(lookup) and index < 0 { start } else { report(start, d) }
 var typed_inits: List[ast.FieldInit] = []
 for init in inits {
@@ -2124,12 +2135,12 @@ for init in inits {
 let result = match field_type_of(fields, init.name) {
 .Some(field_type) => {
 if source.contains_text(seen, init.name) {
-set c = report(c, source.error("E0511", init.span, "field `\(init.name)` is given twice"))
+set c = report(c, source.error_help("E0511", init.span, "field `\(init.name)` is given twice", "give each field once"))
 }
 set seen += [init.name]
 expect_expr(c, init.value, field_type)
 }
-.None => check_expr(report(c, source.error("E0209", init.span, "type `\(type_name)` has no field `\(init.name)`")), init.value, .Unknown)
+.None => check_expr(report(c, source.error_help("E0209", init.span, "type `\(type_name)` has no field `\(init.name)`", "use the field names of the declaration of the type")), init.value, .Unknown)
 }
 set c = result.checker
 set typed += [init with { value: result.expr }]
@@ -2158,7 +2169,7 @@ let all = check_all(report(c, d), args)
 return checked(all.checker, e with { kind: .VariantLiteral("Option", variant, variant_span, all.args) }, .Unknown)
 }
 if length(args) != count {
-let d = source.error("E0502", e.span, "`Option.\(variant)` takes \(count) value(s), but \(length(args)) were given")
+let d = source.error_help("E0502", e.span, "`Option.\(variant)` takes \(count) value(s), but \(length(args)) were given", "write `.Some(value)` or `.None`")
 let all = check_all(report(c, d), args)
 return checked(all.checker, e with { kind: .VariantLiteral("Option", variant, variant_span, all.args) }, .Unknown)
 }
@@ -2189,7 +2200,7 @@ let all = check_all(report(c, d), args)
 return checked(all.checker, e with { kind: .VariantLiteral("Result", variant, variant_span, all.args) }, .Unknown)
 }
 if length(args) != 1 {
-let d = source.error("E0502", e.span, "`Result.\(variant)` takes 1 value, but \(length(args)) were given")
+let d = source.error_help("E0502", e.span, "`Result.\(variant)` takes 1 value, but \(length(args)) were given", "write `.Ok(value)` or `.Error(reason)`")
 let all = check_all(report(c, d), args)
 return checked(all.checker, e with { kind: .VariantLiteral("Result", variant, variant_span, all.args) }, .Unknown)
 }
@@ -2273,9 +2284,9 @@ var typed: List[ast.FieldInit] = []
 for init in inits {
 let field_type = field_type_of(fields, init.name)
 if valid and field_type == .None {
-set after = report(after, source.error("E0209", init.span, "type `\(ast.type_text(ty))` has no field `\(init.name)`"))
+set after = report(after, source.error_help("E0209", init.span, "type `\(ast.type_text(ty))` has no field `\(init.name)`", "use the field names of the declaration of the type"))
 } else if source.contains_text(seen, init.name) {
-set after = report(after, source.error("E0511", init.span, "field `\(init.name)` is given twice"))
+set after = report(after, source.error_help("E0511", init.span, "field `\(init.name)` is given twice", "give each field once"))
 }
 set seen += [init.name]
 let result = expect_expr(after, init.value, value_or(field_type, .Unknown))
@@ -2316,7 +2327,7 @@ let canonical = resolved_name(lookup)
 let c = mark_window_event(lookup.checker, canonical)
 let index = type_index(c, canonical)
 if index < 0 {
-let reported = if already_reported(lookup) { c } else { report(c, source.error("E0208", e.span, "unknown type `\(type_name)`")) }
+let reported = if already_reported(lookup) { c } else { report(c, source.error_help("E0208", e.span, "unknown type `\(type_name)`", "declare it with `enum \(type_name) { ... }`, or `import` the module that has it and write `module.\(type_name)`")) }
 let all = check_all(reported, args)
 return checked(all.checker, e with { kind: .VariantLiteral(type_name, variant, variant_span, all.args) }, .Unknown)
 }
@@ -2327,7 +2338,7 @@ note "`.Object(...)` where a `json.Json` is expected uses the module `json` with
 fn mark_type_module_used(c: Checker, canonical: Text) -> Checker {
 for i in c.imports {
 let prefix = ast.module_prefix(i.path)
-if starts_with(canonical, prefix) and not contains(slice_text(canonical, length(prefix), length(canonical)), "__") {
+if starts_with(canonical, prefix) and not contains(slice(canonical, length(prefix), length(canonical)), "__") {
 return mark_alias_used(c, i.alias)
 }
 }
@@ -2351,7 +2362,7 @@ return checked(all.checker, e with { kind: .VariantLiteral(type_name, variant, v
 }
 }
 if length(args) != length(fields) {
-let d = source.error("E0502", e.span, "`\(type_name).\(variant)` takes \(length(fields)) value(s), but \(length(args)) were given")
+let d = source.error_help("E0502", e.span, "`\(type_name).\(variant)` takes \(length(fields)) value(s), but \(length(args)) were given", "give one value for each field of the variant, in the order of the `enum` declaration")
 let all = check_all(report(c, d), args)
 return checked(all.checker, e with { kind: .VariantLiteral(canonical, variant, variant_span, all.args) }, .Named(canonical))
 }
@@ -2422,7 +2433,7 @@ match arm.pattern.kind {
 set c = pattern_type(c, st, .Int, pattern_span)
 let key = "i\(value)"
 if source.contains_text(seen_literals, key) {
-set c = report(c, source.error("E0510", pattern_span, "this value is already matched by an earlier arm"))
+set c = report(c, source.error_help("E0510", pattern_span, "this value is already matched by an earlier arm", "remove this arm"))
 }
 set seen_literals += [key]
 }
@@ -2430,14 +2441,14 @@ set seen_literals += [key]
 set c = pattern_type(c, st, .Text, pattern_span)
 let key = "t\(value)"
 if source.contains_text(seen_literals, key) {
-set c = report(c, source.error("E0510", pattern_span, "this value is already matched by an earlier arm"))
+set c = report(c, source.error_help("E0510", pattern_span, "this value is already matched by an earlier arm", "remove this arm"))
 }
 set seen_literals += [key]
 }
 .BoolPattern(value) => {
 set c = pattern_type(c, st, .Bool, pattern_span)
 if (value and seen_true) or (not value and seen_false) {
-set c = report(c, source.error("E0510", pattern_span, "this value is already matched by an earlier arm"))
+set c = report(c, source.error_help("E0510", pattern_span, "this value is already matched by an earlier arm", "remove this arm"))
 }
 if value {
 set seen_true = true
@@ -2463,7 +2474,7 @@ if resolved == .None {
 set c = report(c, source.error_help("E0209", pattern_span, "enum `\(shown)` has no variant `\(variant)`", "available variants: \(quoted_names(variant_names(enum_variants)))"))
 }
 } else if st != .Unknown and not already_reported(lookup) {
-set c = report(c, source.error("E0513", pattern_span, "pattern of type `\(shown)` cannot match a value of type `\(ast.type_text(st))`"))
+set c = report(c, source.error_help("E0513", pattern_span, "pattern of type `\(shown)` cannot match a value of type `\(ast.type_text(st))`", "a pattern is a value or a variant of the type that is matched: `.Variant(x)` for an enum, `.Some(x)` and `.None` for an `Option`, `.Ok(x)` and `.Error(e)` for a `Result`"))
 }
 let fields = match resolved {
 .Some(found) => found.fields
@@ -2471,7 +2482,7 @@ let fields = match resolved {
 }
 if resolved != .None {
 if source.contains_text(covered, variant) {
-set c = report(c, source.error("E0510", pattern_span, "`\(shown).\(variant)` is already matched by an earlier arm"))
+set c = report(c, source.error_help("E0510", pattern_span, "`\(shown).\(variant)` is already matched by an earlier arm", "remove this arm"))
 }
 set covered += [variant]
 if length(bindings) != length(fields) {
@@ -2508,7 +2519,7 @@ match result {
 .Some(previous) => {
 set result = join_types(previous, body_type)
 if result == .None {
-let d = source.error("E0506", arm.body.span, "match arms have different types: `\(ast.type_text(previous))` and `\(ast.type_text(body_type))`")
+let d = source.error_help("E0506", arm.body.span, "match arms have different types: `\(ast.type_text(previous))` and `\(ast.type_text(body_type))`", "every arm must give the same type: convert one of them, or write the arms as statements that `set` a variable")
 set c = report(c, d with { label: "this is `\(ast.type_text(body_type))`" })
 set result = .Some(.Unknown)
 }
@@ -2561,7 +2572,7 @@ fn pattern_type(c: Checker, scrutinee: ast.Type, pattern: ast.Type, span: source
 if fits(pattern, scrutinee) {
 return c
 }
-report(c, source.error("E0513", span, "pattern of type `\(ast.type_text(pattern))` cannot match a value of type `\(ast.type_text(scrutinee))`"))
+report(c, source.error_help("E0513", span, "pattern of type `\(ast.type_text(pattern))` cannot match a value of type `\(ast.type_text(scrutinee))`", "a pattern is a value or a variant of the type that is matched: `.Variant(x)` for an enum, `.Some(x)` and `.None` for an `Option`, `.Ok(x)` and `.Error(e)` for a `Result`"))
 }
 
 // ---------- calls ----------
@@ -2612,7 +2623,7 @@ match result.expr.ty {
 .Unknown => ListArg { checker: result.checker, expr: result.expr, element: .Unknown }
 .Never => ListArg { checker: result.checker, expr: result.expr, element: .Unknown }
 _ => {
-let d = source.error_help("E0501", arg.span, "`\(name)` needs a list, found `\(ast.type_text(result.expr.ty))`", if name == "slice" and result.expr.ty == .Text { "part of a text is `slice_text(text, start, end)`" } else { "" })
+let d = source.error_help("E0501", arg.span, "`\(name)` needs a list, found `\(ast.type_text(result.expr.ty))`", "pass a list; the characters of a text are `code_points(text)`, its parts `split(text, separator)`")
 ListArg { checker: report(result.checker, d), expr: result.expr, element: .Unknown }
 }
 }
@@ -2653,9 +2664,9 @@ _ => ast.Type.Unknown
 let key = expect_expr(first.checker, args[1], key_type)
 return call_result(key.checker, e, name, name_span, [first.expr, key.expr], .Bool)
 }
-if name == "slice" and length(args) == 3 and first_type == .Bytes {
+if name == "slice" and length(args) == 3 and (first_type == .Bytes or first_type == .Text) {
 let rest = expect_args(first.checker, slice(args, 1, 3), [.Int, .Int])
-return call_result(rest.checker, e, name, name_span, [first.expr] + rest.args, .Bytes)
+return call_result(rest.checker, e, name, name_span, [first.expr] + rest.args, first_type)
 }
 }
 if name == "to_text" or name == "length" {
@@ -2678,7 +2689,7 @@ let is_list = match t {
 _ => false
 }
 if not (base_ok or is_list or t == .Text) {
-set after = report(after, source.error("E0501", args[0].span, "`length` accepts a list or `Text`, found `\(ast.type_text(t))`"))
+set after = report(after, source.error_help("E0501", args[0].span, "`length` accepts a list or `Text`, found `\(ast.type_text(t))`", "pass a list, a `Text`, a map or `Bytes`; the number of digits of a number is `length(to_text(n))`"))
 }
 return call_result(after, e, name, name_span, [result.expr], .Int)
 }
@@ -2694,7 +2705,7 @@ match option.expr.ty {
 .Option(inner) => set element = inner
 .Unknown => {}
 .Never => {}
-_ => set after = report(after, source.error("E0501", args[0].span, "`value_or` needs an `Option`, found `\(ast.type_text(option.expr.ty))`"))
+_ => set after = report(after, source.error_help("E0501", args[0].span, "`value_or` needs an `Option`, found `\(ast.type_text(option.expr.ty))`", "a value that is always there is used directly; for a `Result` write `let x = result else ...` or `match`"))
 }
 let fallback = expect_expr(after, args[1], element)
 let result_type = if element == ast.Type.Unknown { fallback.expr.ty } else { element }
@@ -2708,8 +2719,8 @@ return call_result(all.checker, e, name, name_span, all.args, .Unknown)
 let list = list_arg(c, args[0], expected, name)
 var after = list.checker
 let element = list.element
-if not (element == .Unknown or element == .Int or element == .Text or element == .Float) {
-set after = report(after, source.error_help("E0501", args[0].span, "`sort` needs a list of `Int`, `Text` or `Float`, found `\(ast.type_text(list.expr.ty))`", "sort other values by building a list of keys, or write a small sort function"))
+if not (element == .Unknown or element == .Int or element == .Text or element == .Float or element == .Decimal) {
+set after = report(after, source.error_help("E0501", args[0].span, "`sort` needs a list of `Int`, `Text`, `Decimal` or `Float`, found `\(ast.type_text(list.expr.ty))`", "sort other values with `sort_by(list, key)`, where `key` is a function that gives an `Int`, `Text`, `Decimal` or `Float`"))
 }
 return call_result(after, e, name, name_span, [list.expr], .List(element))
 }
@@ -2727,7 +2738,7 @@ let item_type = match target.expr.ty {
 .Unknown => ast.Type.Unknown
 .Never => ast.Type.Unknown
 _ => {
-set after = report(after, source.error("E0501", args[0].span, "`\(name)` needs a list or `Text`, found `\(ast.type_text(target.expr.ty))`"))
+set after = report(after, source.error_help("E0501", args[0].span, "`\(name)` needs a list or `Text`, found `\(ast.type_text(target.expr.ty))`", "pass a list and an item, or a `Text` and the part to look for"))
 ast.Type.Unknown
 }
 }
@@ -2813,7 +2824,7 @@ for effect in effects {
 set after = use_effect(after, effect, name, e.span)
 }
 if length(params) != 1 or not (params[0] == element or element == .Unknown or params[0] == .Unknown) {
-set after = report(after, source.error("E0501", args[1].span, "`\(name)` needs a function that takes one `\(ast.type_text(element))`, found `\(ast.type_text(function.expr.ty))`"))
+set after = report(after, source.error_help("E0501", args[1].span, "`\(name)` needs a function that takes one `\(ast.type_text(element))`, found `\(ast.type_text(function.expr.ty))`", "pass the name of a function with one parameter of that type, without `()`: `map(numbers, to_text)`; Tessera has no closures"))
 }
 set result = returned
 }
@@ -2821,10 +2832,10 @@ set result = returned
 _ => set after = report(after, source.error_help("E0501", args[1].span, "`\(name)` needs a function, found `\(ast.type_text(function.expr.ty))`", "pass the name of a function, e.g. `\(name)(items, to_text)`"))
 }
 if name == "filter" and not (result == .Bool or result == .Unknown) {
-set after = report(after, source.error("E0501", args[1].span, "`filter` needs a function that returns `Bool`, found one returning `\(ast.type_text(result))`"))
+set after = report(after, source.error_help("E0501", args[1].span, "`filter` needs a function that returns `Bool`, found one returning `\(ast.type_text(result))`", "the function decides whether an item stays: `fn keep(item: T) -> Bool`"))
 }
 if name == "sort_by" and not (result == .Int or result == .Text or result == .Decimal or result == .Float or result == .Unknown) {
-set after = report(after, source.error("E0501", args[1].span, "`sort_by` needs a key function that returns `Int`, `Text`, `Decimal` or `Float`, found `\(ast.type_text(result))`"))
+set after = report(after, source.error_help("E0501", args[1].span, "`sort_by` needs a key function that returns `Int`, `Text`, `Decimal` or `Float`, found `\(ast.type_text(result))`", "return the value to sort on: `fn key(item: T) -> Int`"))
 }
 let list_type = if name == "map" { ast.Type.List(result) } else { ast.Type.List(element) }
 call_result(after, e, name, name_span, [list.expr, function.expr], list_type)
@@ -2852,6 +2863,16 @@ _ => {}
 }
 if source.contains_text(generic_builtin_names(), name) {
 return check_generic_call(start, e, name, name_span, args, expected)
+}
+if (name == "float" or name == "decimal") and length(args) == 1 {
+// `float(Decimal)` and `decimal(Float)` (draft 0.32); the `Int` forms are checked from the table below.
+let first = check_expr(start, args[0], .Unknown)
+if name == "float" and first.expr.ty == .Decimal {
+return call_result(first.checker, e, name, name_span, [first.expr], .Float)
+}
+if name == "decimal" and first.expr.ty == .Float {
+return call_result(first.checker, e, name, name_span, [first.expr], .Decimal)
+}
 }
 if (name == "to_int" and length(args) == 1) or (name == "round" and length(args) == 2) {
 // The `Float` forms of `to_int` and `round` (draft 0.17); the `Decimal` forms are checked from the table below.
@@ -2905,6 +2926,11 @@ if already_reported(lookup) {
 let quiet = check_all(lookup.checker, args)
 return call_result(quiet.checker, e, name, name_span, quiet.args, .Unknown)
 }
+if name == "slice_text" and length(args) == 3 {
+let d = source.error_help("E0215", name_span, "`slice_text` was replaced by `slice`, which takes a `Text` too", "write `slice(text, start, end)`")
+let all = check_all(report(lookup.checker, source.with_fix(d, "write `slice`", [source.replace_span(name_span, "slice")])), args)
+return call_result(all.checker, e, name, name_span, all.args, .Text)
+}
 if (name == "append" or name == "concat") and length(args) == 2 {
 let both = check_all(report(lookup.checker, retired_join(name, name_span, args, e.span)), args)
 return call_result(both.checker, e, name, name_span, both.args, both.args[0].ty)
@@ -2912,6 +2938,9 @@ return call_result(both.checker, e, name, name_span, both.args, both.args[0].ty)
 var d = suggest(source.error("E0203", name_span, "unknown function `\(name)`"), name_span, name, callable_names(start), common_function_name(name))
 if d.help == "" {
 set d = d with { help: other_language_help(name) }
+}
+if d.help == "" {
+set d = d with { help: "declare `fn \(name)(...)` in this file, or `import` the module that has it and write `module.\(name)(...)`" }
 }
 let hint = hint_for_function(start, name)
 if find_local(start, name) != .None {
@@ -3119,9 +3148,9 @@ match name {
 "expect" => "Tessera has no `expect`: take the value with `let x = option else ...` and stop there with `fail(\"reason\")`"
 "push" => "add to a list with `set list += [item]`"
 "enumerate" => "loop with `for i in range(0, length(items))` and read `items[i]`"
-"substring" => "part of a text is `slice_text(text, start, end)`"
-"substr" => "part of a text is `slice_text(text, start, end)`"
-"char_at" => "the characters of a text are `code_points(text)`; one of them as text is `slice_text(text, i, i + 1)`"
+"substring" => "part of a text is `slice(text, start, end)`"
+"substr" => "part of a text is `slice(text, start, end)`"
+"char_at" => "the characters of a text are `code_points(text)`; one of them as text is `slice(text, i, i + 1)`"
 _ => ""
 }
 }
@@ -3133,7 +3162,7 @@ return "a range has a start and an end: `range(0, n)`"
 if name == "print" and given > 1 {
 return "`print` takes one text: put the values in one literal, e.g. `print(\"\\(a) \\(b)\")`"
 }
-""
+"pass exactly the arguments of the declaration of `\(name)`, in its order"
 }
 
 fn common_function_name(name: Text) -> Text {
@@ -3166,8 +3195,8 @@ match name {
 "upper" => "to_upper"
 "uppercase" => "to_upper"
 "strip" => "trim"
-"substring" => "slice_text"
-"substr" => "slice_text"
+"substring" => "slice"
+"substr" => "slice"
 "startswith" => "starts_with"
 "endswith" => "ends_with"
 "find" => "index_of"

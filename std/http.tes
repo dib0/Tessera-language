@@ -47,9 +47,9 @@ let line = header(request, "cookie") else return result
 for part in split(line, ";") {
 let pair = trim(part)
 let position = index_of(pair, "=") else continue
-let name = slice_text(pair, 0, position)
+let name = slice(pair, 0, position)
 if not contains(result, name) {
-let raw = slice_text(pair, position + 1, length(pair))
+let raw = slice(pair, position + 1, length(pair))
 set result = put(result, name, value_or(url.percent_decode(raw), raw))
 }
 }
@@ -68,7 +68,7 @@ return .None
 var parameters: Map[Text, Text] = [:]
 for index in range(0, length(wanted)) {
 if starts_with(wanted[index], ":") {
-set parameters = put(parameters, slice_text(wanted[index], 1, length(wanted[index])), actual[index])
+set parameters = put(parameters, slice(wanted[index], 1, length(wanted[index])), actual[index])
 } else if wanted[index] != actual[index] {
 return .None
 }
@@ -220,11 +220,11 @@ note "Builds a request for tests of `handle`: `http.request(\"GET\", \"/items?id
 pub fn request(method: Text, target: Text, body: Text) -> Request {
 let position = index_of(target, "?")
 let raw_path = match position {
-.Some(p) => slice_text(target, 0, p)
+.Some(p) => slice(target, 0, p)
 .None => target
 }
 let raw_query = match position {
-.Some(p) => slice_text(target, p + 1, length(target))
+.Some(p) => slice(target, p + 1, length(target))
 .None => ""
 }
 from_raw(method, raw_path, raw_query, "127.0.0.1", [], [], to_bytes(body))

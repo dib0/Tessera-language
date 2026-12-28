@@ -1,4 +1,0 @@
-// help: part of a text is `slice_text(text, start, end)`
-fn main() -> Unit uses io {
-print(slice("abc", 0, 1))
-}

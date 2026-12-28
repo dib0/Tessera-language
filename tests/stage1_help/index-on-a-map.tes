@@ -1,0 +1,5 @@
+// help: read with `get(map, key)`, which returns an `Option`
+fn main() -> Unit uses io {
+let ages = ["ann": 31]
+print("\(ages["ann"])")
+}

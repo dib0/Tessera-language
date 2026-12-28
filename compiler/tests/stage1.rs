@@ -682,6 +682,21 @@ fn foreign_forms_get_a_help_line() {
     }
 }
 
+/// Every error of every program that must not compile says what to write instead (draft 0.32).
+#[test]
+fn every_error_has_a_help_line() {
+    let mut files = tes_files("tests/stage1_fail");
+    files.extend(tes_files("tests/stage1_help"));
+    assert!(files.len() >= 140);
+    for path in files {
+        let out = Command::new(stage1()).arg("check").arg(&path).output().unwrap();
+        let report = String::from_utf8_lossy(&out.stderr).to_string();
+        let errors = report.lines().filter(|l| l.starts_with("error[")).count();
+        let helps = report.lines().filter(|l| l.starts_with("help:")).count();
+        assert!(errors > 0 && helps == errors, "{}: {} error(s), {} help line(s)\n{}", path.display(), errors, helps, report);
+    }
+}
+
 /// `xs.push(2)` has no fix that is certainly right: `append(xs, 2)` as a statement would be made
 /// to compile by the next fix (`let _ = ...`) and would silently add nothing.
 #[test]

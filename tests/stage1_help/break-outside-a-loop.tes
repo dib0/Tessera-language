@@ -1,0 +1,5 @@
+// help: `break` and `continue` work in `for` and `while`; leave a function with `return`
+fn main() -> Unit uses io {
+print("start")
+break
+}

@@ -755,10 +755,10 @@ fn decimal_round(d: Decimal, places: Int) -> Result[Value, Failure] {
 if places < 9 {
 let text = to_text(d)
 let negative = starts_with(text, "-")
-let parts = split(if negative { slice_text(text, 1, length(text)) } else { text }, ".")
+let parts = split(if negative { slice(text, 1, length(text)) } else { text }, ".")
 let digits = pad_right(if length(parts) > 1 { parts[1] } else { "" }, 9, "0")
 if code_points(digits)[places] >= 53 {
-let kept = value_or(parse_decimal(if places == 0 { parts[0] } else { "\(parts[0]).\(slice_text(digits, 0, places))" }), decimal(0))
+let kept = value_or(parse_decimal(if places == 0 { parts[0] } else { "\(parts[0]).\(slice(digits, 0, places))" }), decimal(0))
 let unit = value_or(parse_decimal(if places == 0 { "1" } else { "0.\(repeat("0", places - 1))1" }), decimal(0))
 let limit = if negative { decimal_max() - unit + 0.000000001 } else { decimal_max() - unit }
 if kept > limit {
@@ -1347,7 +1347,7 @@ fn call(p: Program, ctx: Ctx, frame: Frame, name: Text, args: List[Value], span:
 match get(p.functions, name) {
 .Some(f) => call_function(p, ctx, frame, f, args)
 .None => {
-let builtin_name = if starts_with(name, "#") { slice_text(name, 1, length(name)) } else { name }
+let builtin_name = if starts_with(name, "#") { slice(name, 1, length(name)) } else { name }
 call_builtin(p, ctx, frame, builtin_name, args, span)
 }
 }
@@ -1476,10 +1476,15 @@ _ => 0
 fn slice_value(v: Value, start: Int, finish: Int) -> Result[Value, Failure] {
 let count = length_of(v)
 if start < 0 or finish < start or finish > count {
-return .Error(problem("R004", "invalid slice \(start)..\(finish) of a list of length \(count)"))
+let what = match v {
+.TextV(_) => "text"
+_ => "list"
+}
+return .Error(problem("R004", "invalid slice \(start)..\(finish) of a \(what) of length \(count)"))
 }
 match v {
 .BytesV(b) => .Ok(.BytesV(slice(b, start, finish)))
+.TextV(t) => .Ok(.TextV(slice(t, start, finish)))
 _ => .Ok(.ListV(slice(list_of(v), start, finish)))
 }
 }
@@ -1730,15 +1735,18 @@ _ => if contains(page_builtin_names(), name) { page_builtin(name, a, b, c) } els
 }
 }
 
+fn one_file_name(segment: Text) -> Bool = not (segment == "" or segment == "." or segment == ".." or contains(segment, "/") or contains(segment, "\\") or contains(segment, "\u{0}"))
+
 fn pure_builtin(name: Text, a: Value, b: Value, c: Value, d: Value) -> Result[Value, Failure] {
 match name {
 "to_text" => .Ok(.TextV(value_text(a)))
 "trusted_html" => .Ok(a)
 "trusted_path" => .Ok(a)
 "html_escape" => .Ok(.TextV(html_escaped(text_of(a))))
+"is_file_name" => .Ok(.BoolV(one_file_name(text_of(a))))
 "path_segment" => {
 let segment = text_of(a)
-if segment == "" or segment == "." or segment == ".." or contains(segment, "/") or contains(segment, "\\") or contains(segment, "\u{0}") {
+if not one_file_name(segment) {
 return .Error(problem("R023", "\(debug_quoted(segment)) is not one file name, so it cannot be inserted into a path"))
 }
 .Ok(a)
@@ -1779,15 +1787,6 @@ _ => .Ok(b)
 "starts_with" => .Ok(.BoolV(starts_with(text_of(a), text_of(b))))
 "ends_with" => .Ok(.BoolV(ends_with(text_of(a), text_of(b))))
 "replace" => .Ok(.TextV(replace(text_of(a), text_of(b), text_of(c))))
-"slice_text" => {
-let text = text_of(a)
-let start = int_of(b)
-let finish = int_of(c)
-if start < 0 or finish < start or finish > length(text) {
-return .Error(problem("R004", "invalid slice_text \(start)..\(finish) of a text of length \(length(text))"))
-}
-.Ok(.TextV(slice_text(text, start, finish)))
-}
 "repeat" => repeat_value(a, int_of(b))
 "pad_left" => pad_text(text_of(a), int_of(b), text_of(c), true)
 "pad_right" => pad_text(text_of(a), int_of(b), text_of(c), false)
@@ -1800,11 +1799,17 @@ return .Error(problem("R004", "invalid slice_text \(start)..\(finish) of a text 
 "from_bytes" => .Ok(option_text(from_bytes(bytes_of(a))))
 "bytes" => bytes_value(ints_of(a))
 "byte_values" => .Ok(.ListV(int_list(byte_values(bytes_of(a)))))
-"decimal" => .Ok(.DecimalV(decimal(int_of(a))))
+"decimal" => match a {
+.FloatV(f) => if f >= 1.7e29 or f <= -1.7e29 { .Error(problem("R002", "\(f) does not fit in a Decimal")) } else { .Ok(.DecimalV(decimal(f))) }
+_ => .Ok(.DecimalV(decimal(int_of(a))))
+}
 "parse_decimal" => .Ok(option_decimal(parse_decimal(text_of(a))))
 "round" => round_value(a, int_of(b))
 "to_int" => to_int_value(a)
-"float" => .Ok(.FloatV(float(int_of(a))))
+"float" => match a {
+.DecimalV(amount) => .Ok(.FloatV(float(amount)))
+_ => .Ok(.FloatV(float(int_of(a))))
+}
 "floor" => .Ok(.FloatV(floor(float_of(a))))
 "ceil" => .Ok(.FloatV(ceil(float_of(a))))
 "sqrt" => if float_of(a) < 0.0 { Result.Error(problem("R021", "sqrt(\(float_of(a))) has no real result")) } else { Result.Ok(Value.FloatV(sqrt(float_of(a)))) }

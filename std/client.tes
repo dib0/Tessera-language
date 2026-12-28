@@ -29,13 +29,13 @@ set lines += ["\(h.name): \(h.value)"]
 let raw = try net_request(method, address, lines, body)
 let end = find_header_end(raw) else return .Error("malformed response")
 let head = value_or(from_bytes(slice(raw, 0, end)), "")
-let head_lines = split(head, "\u{d}\n")
+let head_lines = split(head, "\r\n")
 let status_parts = split(head_lines[0], " ")
 let status = if length(status_parts) > 1 { value_or(parse_int(status_parts[1]), 0) } else { 0 }
 var found: Map[Text, Text] = [:]
 for line in slice(head_lines, 1, length(head_lines)) {
 let position = index_of(line, ":") else continue
-set found = put(found, to_lower(trim(slice_text(line, 0, position))), trim(slice_text(line, position + 1, length(line))))
+set found = put(found, to_lower(trim(slice(line, 0, position))), trim(slice(line, position + 1, length(line))))
 }
 .Ok(Response { status: status, headers: found, body: slice(raw, end + 4, length(raw)) })
 }

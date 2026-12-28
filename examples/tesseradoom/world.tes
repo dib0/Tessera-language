@@ -346,11 +346,11 @@ note "The sprite frame letter of a thing for the current tic."
 fn frame_of(m: state.Mobj, tic: Int) -> Text {
 let frames = match m.info.role {
 .Monster(s) => match m.state {
-.Idle => slice_text(s.walk, 0, 2)
+.Idle => slice(s.walk, 0, 2)
 .Chase(_) => s.walk
-.Attack(time) => slice_text(s.attack, math.min(time * length(s.attack) / 17, length(s.attack) - 1), math.min(time * length(s.attack) / 17, length(s.attack) - 1) + 1)
+.Attack(time) => slice(s.attack, math.min(time * length(s.attack) / 17, length(s.attack) - 1), math.min(time * length(s.attack) / 17, length(s.attack) - 1) + 1)
 .Pain(_) => s.pain
-.Dead(time) => slice_text(s.death, math.min(time / 6, length(s.death) - 1), math.min(time / 6, length(s.death) - 1) + 1)
+.Dead(time) => slice(s.death, math.min(time / 6, length(s.death) - 1), math.min(time / 6, length(s.death) - 1) + 1)
 }
 _ => m.info.frames
 }
@@ -359,7 +359,7 @@ let speed = match m.state {
 _ => 8
 }
 let count = length(frames)
-slice_text(frames, tic / speed % count, tic / speed % count + 1)
+slice(frames, tic / speed % count, tic / speed % count + 1)
 }
 
 note "Everything in the world to draw as sprites: things, projectiles (seen from the direction they fly) and effects."
@@ -378,7 +378,7 @@ set out += [render.SpriteDraw { x: m.x, y: m.y, z: m.z - fixed.from_int(8), spri
 }
 for e in w.effects {
 let index = math.min(e.time / e.speed, length(e.frames) - 1)
-set out += [render.SpriteDraw { x: e.x, y: e.y, z: e.z, sprite: e.sprite, frame: slice_text(e.frames, index, index + 1), angle: 0, light: 255, radius: 8 }]
+set out += [render.SpriteDraw { x: e.x, y: e.y, z: e.z, sprite: e.sprite, frame: slice(e.frames, index, index + 1), angle: 0, light: 255, radius: 8 }]
 }
 out
 }
@@ -392,7 +392,7 @@ var frame = if slot == 7 { if w.tic / 4 % 2 == 0 { "C" } else { "D" } } else { "
 var flash = ""
 if w.firing >= 0 {
 let index = math.min(w.firing * length(frames) / combat.weapon_cooldown(slot), length(frames) - 1)
-set frame = slice_text(frames, index, index + 1)
+set frame = slice(frames, index, index + 1)
 if w.firing < 4 and things.weapon_flash(slot) != "" {
 set flash = "\(things.weapon_flash(slot))A0"
 }

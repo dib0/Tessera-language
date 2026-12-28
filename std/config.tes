@@ -54,7 +54,7 @@ if starts_with(line, "[") {
 if not ends_with(line, "]") {
 return .Error("\(place): a section header ends with `]`")
 }
-let header = trim(slice_text(line, 1, length(line) - 1))
+let header = trim(slice(line, 1, length(line) - 1))
 if not valid_key(header) {
 return .Error("\(place): `\(header)` is not a valid section name (letters, digits, `_`, `-` and `.`)")
 }
@@ -62,7 +62,7 @@ set section = "\(header)."
 continue
 }
 let at = index_of(line, "=") else return .Error("\(place): expected `key = value`, `[section]` or a comment")
-let key_part = trim(slice_text(line, 0, at))
+let key_part = trim(slice(line, 0, at))
 if not valid_key(key_part) {
 return .Error("\(place): `\(key_part)` is not a valid key (letters, digits, `_`, `-` and `.`)")
 }
@@ -70,7 +70,7 @@ let key = section + key_part
 if contains(out.values, key) {
 return .Error("\(place): `\(key)` is already set on \(value_or(get(out.origins, key), "an earlier line"))")
 }
-let value = try parse_value(trim(slice_text(line, at + 1, length(line))), place)
+let value = try parse_value(trim(slice(line, at + 1, length(line))), place)
 set out = Config { values: put(out.values, key, value), origins: put(out.origins, key, place) }
 }
 .Ok(out)
@@ -190,7 +190,7 @@ var out = empty()
 let start = "\(prefix)."
 for key in keys(config.values) {
 if starts_with(key, start) {
-let short = slice_text(key, length(start), length(key))
+let short = slice(key, length(start), length(key))
 set out = with_value(out, short, value_or(get(config.values, key), ""), value_or(get(config.origins, key), ""))
 }
 }
@@ -270,8 +270,8 @@ for key in keys(config.values) {
 let value = encode_value(value_or(get(config.values, key), ""))
 match index_of(key, ".") {
 .Some(at) => {
-let name = slice_text(key, 0, at)
-let rest = slice_text(key, at + 1, length(key))
+let name = slice(key, 0, at)
+let rest = slice(key, at + 1, length(key))
 set sections = put(sections, name, value_or(get(sections, name), "") + ("\(rest) = \(value)\n"))
 }
 .None => set top += "\(key) = \(value)\n"

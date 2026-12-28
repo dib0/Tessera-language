@@ -319,7 +319,7 @@ fn centered(frame: raster.Image, a: Assets, y: Int, message: Text) -> raster.Ima
 
 fn black(a: Assets) -> raster.Image = raster.blank(geometry.screen_width(), geometry.screen_height(), 0)
 
-fn initial(color: Text) -> Text = to_upper(slice_text(color, 0, 1))
+fn initial(color: Text) -> Text = to_upper(slice(color, 0, 1))
 
 note "The status line and message: health, armor, the current weapon's ammunition, keys."
 fn hud(frame: raster.Image, a: Assets, g: state.World) -> raster.Image {

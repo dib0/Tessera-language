@@ -104,9 +104,7 @@ set d = d with { help: "Tessera has no tuples: use a record (`type Pair { ... }`
 set d = source.with_fix(d with { help: "separate items here with a line break instead of a comma" }, "put a line break in place of the comma", [source.replace_expected(found.span, ",", "\n")])
 } else {
 let help = foreign_help(p, found, expected)
-if help != "" {
-set d = d with { help: help }
-}
+set d = d with { help: if help != "" { help } else { "Tessera has one statement per line without `;`, blocks in `{ }` and calls as `name(arguments)`; write \(expected) here, or start a new line" } }
 }
 fail_parse(p, d)
 }
@@ -189,7 +187,7 @@ if expected == "a type" and kind == .LBracket {
 return "a list type is written `List[Int]`"
 }
 if expected == "`]`" and kind == .Colon {
-return "part of a list is `slice(list, start, end)`, part of a text `slice_text(text, start, end)`"
+return "part of a list is `slice(list, start, end)`, and the same for part of a text"
 }
 if expected == "`{`" and kind == .In {
 return "Tessera has no `in` operator: write `contains(list, item)`"
@@ -971,7 +969,7 @@ result
 
 fn parse_unary(p: Parser, allow_record: Bool) -> ExprResult {
 if p.depth + 1 > max_depth() {
-return failed_expr(fail_parse(p, source.error("E0107", current_span(p), "expression is nested too deeply")))
+return failed_expr(fail_parse(p, source.error_help("E0107", current_span(p), "expression is nested too deeply", "give an inner part a name with `let` and use the name")))
 }
 let result = parse_unary_inner(p with { depth: p.depth + 1 }, allow_record)
 ExprResult { parser: result.parser with { depth: p.depth }, expr: result.expr }
@@ -1486,7 +1484,7 @@ match t.kind {
 .Underscore => pattern_result(advance(p), .Wildcard, start)
 .Int => {
 if t.text == min_int_digits() {
-return failed_pattern(fail_parse(p, source.error("E0106", start, "number does not fit in `Int`")))
+return failed_pattern(fail_parse(p, source.error_help("E0106", start, "number does not fit in `Int`", "an `Int` is at most 9223372036854775807; for a larger number write a `Float` such as `1e19`")))
 }
 pattern_result(advance(p), .IntPattern(parse_int_text(t.text)), start)
 }

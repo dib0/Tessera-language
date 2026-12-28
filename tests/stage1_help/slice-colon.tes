@@ -1,4 +1,4 @@
-// help: part of a list is `slice(list, start, end)`, part of a text `slice_text(text, start, end)`
+// help: part of a list is `slice(list, start, end)`, and the same for part of a text
 fn main() -> Unit uses io {
 let xs = [1, 2, 3]
 let ys = xs[1:2]

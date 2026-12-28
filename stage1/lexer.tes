@@ -466,6 +466,8 @@ if next == 110 {
 set value += [10]
 } else if next == 116 {
 set value += [9]
+} else if next == 114 {
+set value += [13]
 } else if next == 92 {
 set value += [92]
 } else if next == 34 {
@@ -499,14 +501,14 @@ set valid = false
 if valid {
 set value += [scalar]
 } else {
-set diagnostics += [source.error("E0109", escape_span, "`\\u{\(from_code_points(hex))}` is not a valid unicode scalar value")]
+set diagnostics += [source.error_help("E0109", escape_span, "`\\u{\(from_code_points(hex))}` is not a valid unicode scalar value", "a scalar value is `\\u{0}` to `\\u{10FFFF}`, without `\\u{D800}` to `\\u{DFFF}`")]
 }
 } else {
 let shown = if next < 0 or next == 10 { "" } else { from_code_point(next) }
 if next == 10 {
 set index -= 1
 }
-set diagnostics += [source.error_help("E0109", escape_span, "unknown escape `\\\(shown)`", "valid escapes are `\\n`, `\\t`, `\\\\`, `\\\"` and `\\u{...}`")]
+set diagnostics += [source.error_help("E0109", escape_span, "unknown escape `\\\(shown)`", "valid escapes are `\\n`, `\\r`, `\\t`, `\\\\`, `\\\"` and `\\u{...}`")]
 }
 } else if source.is_control(code) {
 set diagnostics += [source.error_help("E0109", source.span_of(file, line, here, here + 1), "control character inside a text literal", "use an escape such as `\\t` or `\\u{...}`")]
@@ -656,7 +658,7 @@ set col += 1
 continue
 }
 if code == 13 {
-set diagnostics += [source.with_fix(source.error_help("E0101", here, "carriage return characters are not allowed", "use Unix line endings (LF)"), "remove the carriage return", [source.replace_expected(here, "\u{d}", "")])]
+set diagnostics += [source.with_fix(source.error_help("E0101", here, "carriage return characters are not allowed", "use Unix line endings (LF)"), "remove the carriage return", [source.replace_expected(here, "\r", "")])]
 set index += 1
 set col += 1
 continue
@@ -665,7 +667,7 @@ if code == 47 and index + 1 < count and codes[index + 1] == 47 {
 let comment_start = index
 while index < count and codes[index] != 10 {
 if codes[index] == 13 or codes[index] == 9 {
-set diagnostics += [source.error("E0101", source.span_of(file, line, col, col + 1), "tab or carriage return characters are not allowed")]
+set diagnostics += [source.error_help("E0101", source.span_of(file, line, col, col + 1), "tab or carriage return characters are not allowed", "end lines with a line feed only, and write a space where the tab is; inside a text literal write `\\t` or `\\r`")]
 }
 set index += 1
 set col += 1
@@ -733,7 +735,7 @@ let expected = bracket_code(kind)
 let depth = length(open_kinds)
 let shown = symbol_text(kind)
 if depth == 0 {
-set diagnostics += [source.error("E0102", span, "`\(shown)` has no matching opening bracket")]
+set diagnostics += [source.error_help("E0102", span, "`\(shown)` has no matching opening bracket", "remove it, or add the opening bracket before it")]
 } else {
 let top = open_kinds[depth - 1]
 if top != expected {
@@ -752,7 +754,7 @@ return LexResult { tokens: tokens, diagnostics: diagnostics, comments: comments 
 }
 var remaining = length(open_kinds) - 1
 while remaining >= 0 {
-let d = source.error("E0102", open_spans[remaining], "`\(from_code_point(open_kinds[remaining]))` is never closed")
+let d = source.error_help("E0102", open_spans[remaining], "`\(from_code_point(open_kinds[remaining]))` is never closed", "add the closing bracket")
 set diagnostics += [d with { label: "opened here" }]
 set remaining -= 1
 }
