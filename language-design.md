@@ -1,6 +1,6 @@
 # Tessera Language Design
 
-**Status:** Draft 0.31. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), the standard module `std/client` of draft 0.28, the limits on `page` of draft 0.30 (section 21.5), and the changes of draft 0.31 (section 3). Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
+**Status:** Draft 0.32. Implemented by the stage 1 compiler in `stage1/` (written in Tessera, self-hosting, itself split into modules). The stage 0 compiler in `compiler/` (Rust) implements everything except the `ui` effect (section 9.4), modules (section 9.5), `Option` (section 5.5), `Result` and `try` (section 5.6), `with` (section 5.2), `.Variant` shorthand (section 5.2), text interpolation (section 4.5), `for _` (section 8.1), statement arms in `match` (section 7.5), `set x += e` (section 6.2), `+` on lists (section 7.1) the built-ins `parse_int`, `split`, `sort`, `index_of`, `contains`, `to_lower`, `to_upper` and `exit_with` (section 10), and everything added in drafts 0.13 to 0.20: `Map`, `Decimal`, `Bytes`, function values, `let ... else`, the effects `time`, `random`, `log`, `db` and `net`, web applications, `test` declarations, the standard modules, `set` on fields and elements, the bit operations, binary files, the standard modules added in draft 0.16, `Float`, the `audio` effect and the game modules of draft 0.20 (sections 5.1, 6.1, 6.2, 7.6, 9.6 to 9.8, 10), TLS and the crypto built-ins of draft 0.22, the standard modules `std/logging` and `std/config` of draft 0.23, the Model First Programming tools of draft 0.24 (section 20), the interpreter and WebAssembly build of draft 0.25 (section 21), the `page` effect of draft 0.26 (section 21.5), the types `Html`, `Path` and `Sql` of draft 0.27 (section 5.7), the standard module `std/client` of draft 0.28, the limits on `page` of draft 0.30 (section 21.5), and the changes of draft 0.31 (section 3). Since draft 0.28 the stage 0 compiler also differs in one rule: it does not report an effect that `main` declares and never uses, and since draft 0.29 it still spells the file and environment effects `fs` and `env` (with `args` and `exit` under `env`) and knows no scopes (section 9.2). Both compilers run on Linux and on Windows, which are tested; macOS is unix like Linux and is expected to work apart from `ui`, but is not tested (draft 0.21, section 16.1).
 **Scope:** Everything described here is implemented and tested unless marked *not implemented*. Anything not described here is not part of the language.
 
 This document is the authoritative description of Tessera. When the compiler and this document disagree, the document wins and the compiler has a bug, or the document is updated through an explicit decision (see section 19).
@@ -350,7 +350,7 @@ Decided against, with the reasons:
 
 - **Only requiring a literal for the SQL argument of `db_query`.** A wrapper function or a record holding a statement and its parameters could not exist. With a type, the statement can travel; it still starts as a literal.
 - **A constructor function** (`html("...")`, `path("...")`). A second way to write a literal, more tokens, and a name that collides with `std/html`. The expected type already says which text is meant.
-- **`Option[Path]` or `Result` for a bad file name.** A literal has one type, so the check cannot return a different one; R023 stops the request (a 500 with a log entry), which is the fail-safe outcome. A program that wants to answer 404 tests the name first.
+- **`Option[Path]` or `Result` for a bad file name.** A literal has one type, so the check cannot return a different one; R023 stops the request (a 500 with a log entry), which is the fail-safe outcome. A program that wants to answer 404 tests the name first, with `is_file_name(name)` (draft 0.32).
 - **Escaping per context** (attribute, URL, script). One escaping that is right in element content and in quoted attribute values; text inside `<script>` or an unquoted attribute is not made safe by any escaping and must not be built from input.
 - **A fix that wraps the value in `trusted_path(...)`.** For a command-line tool that is right, for a request handler it is the hole; the diagnostic names both and leaves the choice to the author.
 
@@ -435,6 +435,35 @@ Not changed, and recorded in section 19: `read_file`, `write_file`, `exit` and `
 
 Programs that had to change: every call of `append` and `concat` (by `tessera1 fix` in the compiler, by hand in two tests and thirteen harness programs), four calls of `environment_variable` and three of `run_process` (`value_or(environment_variable(name), "")` keeps the old meaning), one `json.as_list`, three comparisons of `Html` with a literal in the tests, one `http.json` call in `tests/web/app.tes` and the harness solution `sec-profile`. The compiler needed three seeds for the two built-ins whose type changed, because its own source uses them: one that knows the new functions under other names, one built from source that uses those names, and one built from source that uses the final names. On the website one line changed (`environment_variable`); every `http.redirect` there goes to a path of the site and its session cookie holds only characters that encoding leaves alone. The programs shared with the frozen stage 0 keep `append` and `concat`, which is all stage 0 has; the suite gives stage 1 a copy with those lines respelled, as it does for the effect names.
 
+From draft 0.31 to 0.32, **the rest of the review's list, and the first model run since draft 0.21** (results in section 19). The run measured draft 0.31 and found two mistakes of its own, which this draft answers:
+
+| Changed | Why |
+|---|---|
+| `slice(text, start, end)` takes a `Text`, counted in characters; `slice_text` is no longer a built-in (E0215, with `slice` as its fix) | `length`, `contains`, `index_of` and `repeat` take a list or a text under one name; `slice` took a list or `Bytes` and gave E0501 for a text. |
+| `float(value)` takes a `Decimal` and `decimal(value)` a `Float` (section 10) | The only way between the two types was through text. `decimal` rounds the exact value of the `Float` to 9 places, half away from zero, and is R002 from 1.7 × 10^29. |
+| `sort` takes a list of `Decimal` | `sort_by` did, `sort` did not. |
+| `is_file_name(text) -> Bool` (section 5.7) | A handler that wants to answer 404 for a bad name had to write the rule of R023 itself, and could get it wrong. |
+| The escape `\r` in text literals | In the model run a handler that looked for a line break in a header value wrote `contains(next, "\r")` (E0109). The carriage return was the one common control character without a short escape. |
+| Every error has a `help:` line: the 57 places that gave none got one, and `tests/stage1_fail/` and `tests/stage1_help/` are checked for it by the suite | Rule 4 of the repository asks for it; a model that gets only "expected `Text`, found `Int`" has to guess the form. |
+| `-> Never` gets a help line that names `exit_with` (E0208) | The second mistake of the model run: a helper declared to return `Never`. |
+| An arithmetic operator on a value of the wrong type has no type | `print("-" * 3)` gave a second error with a fix that converted the product to text. |
+
+Decided and not changed:
+
+- **`exit` next to `exit_with`, `lines` next to `split`.** They are not two ways to say one thing: `exit(0)` ends a program that succeeded and prints nothing, and `lines` drops a final `\r` and a final empty line, which `split(text, "\n")` keeps.
+- **`read_file` and `write_file`** stay for the programs shared with stage 0, which has no `Result`. They are not in the reference, so a model does not meet them.
+- **`env` without a scope reads every variable.** That is rule 5 of section 9.2 for every effect: no scope, no limit from the program. Making `env` the one effect that must have a scope would be a second rule.
+- **Arguments of `run_process`**: rejected in draft 0.31, see there.
+
+Rejected:
+
+- **Keeping `slice_text` next to `slice` on a text.** Two names for one operation.
+- **`to_float` and `to_decimal`.** `float` and `decimal` already convert from `Int`; a second pair of names for a second source type is what `to_text` avoids.
+- **`decimal(float)` that is exact or fails.** Almost no `Float` has an exact value in 9 places; rounding is what `round` and `to_text` already do.
+- **Letting a function be declared `-> Never`.** One run in 75 wanted it, and `let x = option else exit_with(1, "...")` says the same without a helper. Recorded as a candidate in section 19.
+
+Programs that had to change: every call of `slice_text` (17 files: the compiler, five standard modules, Tesseradoom, three harness programs and three tests), by renaming.
+
 ## 4. Source files and lexical structure
 
 ### 4.1 Files
@@ -484,7 +513,7 @@ Reserved for future use (E0108 when used as a name): `module`, `unsafe`, `loop`,
 |---|---|---|
 | Int | `0`, `42`, `1_000_000` | Decimal only. `_` only between digits. Leading zeros rejected (`007` is an error). |
 | Bool | `true`, `false` | |
-| Text | `"hello"`, `"line\n"`, `"\(count) items"` | Escapes: `\n`, `\t`, `\\`, `\"`, `\u{1F600}`. `\(expression)` inserts the value of an `Int`, `Bool` or `Text` expression (stage 1); the expression may contain calls and its own text literals; braces have no special meaning. Must close on the same line. No raw control characters. |
+| Text | `"hello"`, `"line\n"`, `"\(count) items"` | Escapes: `\n`, `\t`, `\r` (draft 0.32), `\\`, `\"`, `\u{1F600}`. `\(expression)` inserts the value of an `Int`, `Bool` or `Text` expression (stage 1); the expression may contain calls and its own text literals; braces have no special meaning. Must close on the same line. No raw control characters. |
 | Unit | `()` | Rarely written; it is the value of statements. |
 | List | `[1, 2, 3]`, `[]` | Elements must share one type. An empty list needs a known type from context (section 5.3). |
 | Map | `["ada": 36, "linus": 54]`, `[:]` | Keys `Int` or `Text`, values of one type. A key given twice keeps the last value. An empty map needs a known type (E0505). |
@@ -525,7 +554,7 @@ shipping          // OK
 | `Result[T, E]` | Either a value of type `T` or an error of type `E` (section 5.6). |
 | `Map[K, V]` | Immutable map from `Int` or `Text` keys (E0208 otherwise) to values, ordered by key, so iteration and output are deterministic. |
 | `Float` | IEEE 754 64-bit floating-point number, always finite: an operation whose result would be infinite or not a number stops with a runtime error instead (R002, R003, R021), so `==` and `<` behave as for other numbers. See below. |
-| `Decimal` | Exact fixed-point number with 9 decimal places, range about ±1.7 × 10^29. `+ - * /` and comparisons; multiplication and division round the last place half away from zero; overflow is R002 and division by zero R003. Never mixed with `Int` (`decimal(n)`, `to_int(d)`). |
+| `Decimal` | Exact fixed-point number with 9 decimal places, range about ±1.7 × 10^29. `+ - * /` and comparisons; multiplication and division round the last place half away from zero; overflow is R002 and division by zero R003. Never mixed with `Int` or `Float`: `decimal(n)` and `to_int(d)`, `float(d)` and `decimal(f)` convert. |
 | `Bytes` | Sequence of bytes 0 to 255: `length`, indexing (an `Int`), `slice`, `+`, `==`, and `set b[i] = v` on a `var` (R018 outside 0 to 255). |
 | `fn(A, B) -> C uses e` | A function value (section 9.6). |
 | `FileError` | Built-in enum `NotFound`, `PermissionDenied`, `Other(message: Text)`, the error of the file functions that return a `Result`. |
@@ -1217,7 +1246,8 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `to_text` | `(value: Int or Bool) -> Text` | Decimal number, or `"true"` / `"false"`. Also the text of an `Html`, `Path` or `Sql` (section 5.7). |
 | `length` | `(value: List[T] or Text) -> Int` | Number of elements or of Unicode scalar values. |
 | `append`, `concat` | removed in draft 0.31 | E0214: write `list + [item]` and `first + second`. |
-| `slice` | `(list: List[T], start: Int, end: Int) -> List[T]` | Items `start` up to, not including, `end`. R004 if out of range. |
+| `slice` | `(list: List[T], start: Int, end: Int) -> List[T]`, and the same for `Bytes` and (draft 0.32) `Text` | Items, bytes or characters `start` up to, not including, `end`. R004 if out of range. |
+| `slice_text` | removed in draft 0.32 | E0215: write `slice(text, start, end)`. |
 | `replace_at` | `(list: List[T], index: Int, item: T) -> List[T]` | New list with one item replaced. R001 if out of bounds. |
 | `range` | `(start: Int, end: Int) -> List[Int]` | `start` up to, not including, `end`; empty when `start >= end` (draft 0.20; before, `start > end` was R004). |
 | `code_points` | `(text: Text) -> List[Int]` | The Unicode scalar values of the text. |
@@ -1226,7 +1256,7 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `join` | `(parts: List[Text], separator: Text) -> Text` | Concatenates with a separator between parts. |
 | `split` | `(text: Text, separator: Text) -> List[Text]` | The parts between separators, including empty ones: `split("a,,b", ",")` is `["a", "", "b"]`, `split("", ",")` is `[""]`. An empty separator gives the characters: `split("abc", "")` is `["a", "b", "c"]`. |
 | `parse_int` | `(text: Text) -> Option[Int]` | An optional `-` followed by one or more ASCII digits. Anything else (a leading `+`, empty text, spaces, other characters, a value that does not fit in `Int`) gives `.None`. |
-| `sort` | `(list: List[Int] or List[Text]) -> List[Int] or List[Text]` | Ascending. Text is ordered by code points, so `"Z"` comes before `"a"`. Other element types are E0501. |
+| `sort` | `(list: List[T]) -> List[T]`, with `T` an `Int`, `Text`, `Float` or (draft 0.32) `Decimal` | Ascending. Text is ordered by code points, so `"Z"` comes before `"a"`. Other element types are E0501. |
 | `index_of` | `(list: List[T], item: T) -> Option[Int]` or `(text: Text, part: Text) -> Option[Int]` | Position of the first equal item, or of the first occurrence of `part`, counted in characters. `index_of(text, "")` is `.Some(0)`. |
 | `contains` | `(list: List[T], item: T) -> Bool` or `(text: Text, part: Text) -> Bool` | Whether `index_of` would find it. |
 | `to_lower`, `to_upper` | `(text: Text) -> Text` | Unicode case mapping; the length can change (`to_upper("ß")` is `"SS"`). |
@@ -1247,13 +1277,13 @@ Added in draft 0.13:
 | Function | Signature | Notes |
 |---|---|---|
 | `trim`, `starts_with`, `ends_with`, `replace` | `(Text) -> Text`; `(Text, Text) -> Bool`; `(text, old, new) -> Text` | `trim` removes outer whitespace; `replace` every occurrence (an empty `old` changes nothing). |
-| `slice_text`, `repeat`, `pad_left`, `pad_right`, `lines` | `(Text, Int, Int) -> Text`; `(Text, Int) -> Text`; `(Text, width: Int, fill: Text) -> Text`; `(Text) -> List[Text]` | Positions in characters (R004 when out of range); `fill` is one character (R004); `lines` splits at `\n` and drops a final `\r` and a final empty line. |
+| `repeat`, `pad_left`, `pad_right`, `lines` | `(Text, Int) -> Text`; `(Text, width: Int, fill: Text) -> Text`; `(Text) -> List[Text]` | Positions in characters (R004 when out of range); `fill` is one character (R004); `lines` splits at `\n` and drops a final `\r` and a final empty line. |
 | `get`, `put`, `remove`, `keys`, `values` | maps | `get(map, key) -> Option[V]`; `put`/`remove` give a changed map; `keys`/`values` in key order. `length` and `contains` also take a map. |
 | `map`, `filter`, `sort_by` | `(List[T], fn(T) -> U) -> List[U]`, `(List[T], fn(T) -> Bool) -> List[T]`, `(List[T], fn(T) -> K) -> List[T]` | `sort_by` is stable; `K` is `Int`, `Text` or `Decimal`. |
 | `read_line`, `read_input` | `() -> Option[Text] uses io`, `() -> Text uses io` | One line without its line break (`.None` at the end of input), or all of standard input. R008 if not UTF-8. |
 | `read_text`, `write_text`, `list_directory`, `create_directory`, `remove_file` | `uses read` (`read_text`, `list_directory`) or `uses write`, each `-> Result[..., FileError]` | Failures as values, unlike `read_file`/`write_file`. The path is a `Path` (section 5.7). `list_directory` is sorted and gives names as `Text`. |
 | `to_bytes`, `from_bytes`, `bytes`, `byte_values` | `Text -> Bytes`, `Bytes -> Option[Text]`, `List[Int] -> Bytes` (R018 outside 0..255), `Bytes -> List[Int]` | |
-| `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`, `Decimal -> Int` (toward zero), `(Decimal, places: Int) -> Decimal` (half away from zero, places 0..9), `Text -> Option[Decimal]` | `to_text` also takes a `Decimal` (shortest exact form: `"1.5"`). |
+| `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`, `Decimal -> Int` (toward zero), `(Decimal, places: Int) -> Decimal` (half away from zero, places 0..9), `Text -> Option[Decimal]` | `to_text` also takes a `Decimal` (shortest exact form: `"1.5"`). `decimal` also takes a `Float` (draft 0.32): its exact value rounded to 9 places, half away from zero; R002 when its magnitude is 1.7 × 10^29 or more. |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time`, `() -> Int uses time`, `(ms: Int) -> Unit uses time` | Milliseconds: since 1970 (UTC), and since an arbitrary point. |
 | `format_time`, `parse_time`, `http_date` | `Int -> Text` (`2026-11-08T14:52:38.123Z`), `Text -> Option[Int]` (RFC 3339), `Int -> Text` (`Sun, 08 Nov 2026 14:52:38 GMT`) | Pure. |
 | `random_int`, `random_bytes` | `(low: Int, high: Int) -> Int uses random` (high exclusive), `(n: Int) -> Bytes uses random` | Cryptographically secure source. |
@@ -1265,6 +1295,7 @@ Added in draft 0.13:
 | `net_request` | `(method, url, header_lines: List[Text], body: Bytes) -> Result[Bytes, Text] uses net` | `http://` or `https://` (since draft 0.22); the raw response, for `std/http`. |
 | `assert` | `(condition: Bool) -> Unit` | R019 when false. |
 | `trusted_html`, `trusted_path` | `(text: Text) -> Html`, `(text: Text) -> Path` | The text as it is, vouched for by the program (section 5.7). |
+| `is_file_name` | `(text: Text) -> Bool` | Whether the text may be inserted into a `Path` literal: not empty, not `.` or `..`, without `/`, `\` or a NUL character (draft 0.32). |
 
 Added in draft 0.14:
 
@@ -1285,7 +1316,7 @@ Added in draft 0.17 (`Float`, section 5.1):
 
 | Function | Signature | Notes |
 |---|---|---|
-| `float` | `(value: Int) -> Float` | Exact up to ±2^53, otherwise the nearest `Float`. |
+| `float` | `(value: Int or Decimal) -> Float` | Exact up to ±2^53, otherwise the nearest `Float`; for a `Decimal` (draft 0.32) the nearest `Float`. |
 | `to_int` | `(value: Float) -> Int` | Toward zero. R002 outside the `Int` range. (The `Decimal` form is unchanged.) |
 | `floor`, `ceil` | `(value: Float) -> Float` | Round down or up to a whole number; combine with `to_int` for an `Int`. |
 | `round` | `(value: Float, places: Int) -> Float` | To `places` decimals (0 to 15, else R004), half away from zero, as for `Decimal`; the result is the nearest `Float` to that decimal. |
@@ -1468,7 +1499,7 @@ help: add `uses io` to the signature of `format_report`, or move the call to a f
 Rules:
 
 - Every diagnostic has a stable code, a file, a line, a column, and a one-line message.
-- Every error suggests a concrete fix where one exists. This is a goal that the compiler does not meet everywhere: at draft 0.31 the 69 mistakes of the review all get a `help:` line, held by `tests/stage1_help/`, while 57 of the 191 places that report an error still give none (section 19). Where exactly one change is clearly right, the diagnostic also carries it as a machine-applicable fix (section 20.4).
+- Every error suggests a concrete fix where one exists. This is a goal that the compiler does not meet everywhere: since draft 0.32 every place that reports an error gives a `help:` line, and the suite checks it for every program in `tests/stage1_fail/` and `tests/stage1_help/`; the 69 mistakes of the review are among them. Not every help is specific: about half of all syntax mistakes arrive as the general E0110 (section 19). Where exactly one change is clearly right, the diagnostic also carries it as a machine-applicable fix (section 20.4).
 - Error codes are never reused for a different meaning.
 - `tessera check --json` emits the same diagnostics as JSON for tools and agents.
 - The compiler reports all errors it can find in one pass. Type checking runs only when the whole program parsed cleanly, and a value whose type is already wrong does not cause follow-up errors.
@@ -1500,6 +1531,7 @@ Rules:
 | E0212 | Missing or invalid `main` |
 | E0213 | Invalid `handle` in a web application: wrong signature, or `io`/`ui` |
 | E0214 | `append` or `concat`, which `+` replaced in draft 0.31 |
+| E0215 | `slice_text`, which `slice` replaced in draft 0.32 |
 | E0301 | Effect used but not declared |
 | E0302 | Effect declared but not used |
 | E0303 | Unknown effect (also `fs`, split into `read` and `write` in draft 0.29) |
@@ -1560,7 +1592,7 @@ Every program has exactly one textual form, its **canonical text**, which the co
 - Parentheses only where the grammar needs them: around an operand that binds less tightly than its operator, around a comparison inside a comparison, around `and` inside `or` (and the reverse), and around a block or record literal in an `if`, `while`, `for` or `match` header.
 - The short forms: `set x += e` and `set x -= e` for `set x = x + e` and `set x = x - e` (also on places), and `"a\(x)b"` for `"a" + to_text(x) + "b"`. A lone `to_text(x)` is written as the call, not as `"\(x)"`, which is the same tree.
 - One blank line between declarations, none between imports and none inside bodies. Notes sit directly above their declaration. A comment group keeps its blank lines at the top level.
-- Text literals use the escapes `\n`, `\t`, `\\`, `\"` and `\u{...}` for other control characters.
+- Text literals use the escapes `\n`, `\t`, `\r`, `\\`, `\"` and `\u{...}` for other control characters.
 
 ## 15. Grammar (EBNF)
 
@@ -1847,13 +1879,28 @@ Findings from the interpreter and the WebAssembly build (draft 0.25, section 21)
 Findings from the review of draft 0.30 (2026-12-28; method and numbers in the paper, sections 3.6 and 4). Fixed in draft 0.31: see section 3, which also took the `==` rule, the scope of `process`, the three failure conventions, `append`/`concat` and the size of the reference from this list. Open, to be decided by measurement or by the maintainer:
 
 - **A missing annotation changes meaning without an error** where the consumer takes any type: `let head = "<h1>\(name)</h1>"` inserted into an `Html` literal shows its tags as text, and `to_int(0.57 * 100.0)` is 57 as `Decimal` and 56 once one operand is a `Float` binding. Both fail in the safe direction; neither is reported.
-- **Uncatchable stops where a program wants a result.** R023 (an unsafe name in a `Path`) and R016 (outside a scope) end the request with 500; a handler that wants 404 has to check the name first. Candidate: a checked form that returns `Result`.
-- **Old and new forms side by side**: `read_file`/`write_file` next to `read_text`/`write_text`, `exit` next to `exit_with`, `lines` next to `split`. The first pair is out of the reference since draft 0.31 and stays in the language for the programs shared with stage 0.
-- **No conversion between `Decimal` and `Float`** except through text; `slice` does not take `Text` while `length`, `contains`, `index_of` and `repeat` do; `sort` takes `Float` and not `Decimal`, `sort_by` takes both.
-- **The canonical form keeps two spellings** in places: `Color.Red` and `.Red` in one `match`, a block with one expression next to `= expression`, a final `return x` next to `x`. And it prints a lone `"\(n)"` as `to_text(n)`, while the reference writes `print("\(n)")`.
-- **57 of the 191 error sites have no `help:` line** (61 before draft 0.31; the count does not see help that is added after the error is made), and about half of all syntax mistakes arrive as the general E0110. Two mistakes still give a second error that misleads: `"-" * 3` (a fix that converts the `3`) and `slice` on a `Text`.
-- **An argument of `run_process` that starts with `-` is an option** to the program that is started, and `env` without a scope reads every variable.
-- **Nine drafts (0.22 to 0.30) were decided without a model run.** The `security` suite of the harness was written to measure the three types and the changes of draft 0.31.
+- **Uncatchable stops where a program wants a result.** R023 (an unsafe name in a `Path`) and R016 (outside a scope) end the request with 500. Since draft 0.32 a handler tests the name with `is_file_name` first; there is no such test for a scope.
+- **The canonical form keeps two spellings** in places: `Color.Red` and `.Red` in one `match`, a block with one expression next to `= expression`, a final `return x` next to `x`. Each needs a rule for which form wins, and a reformat of every canonical file; to be decided by the maintainer.
+- **About half of all syntax mistakes arrive as the general E0110**, whose help can only name the form the parser wanted.
+- **A function declared `-> Never`** (one of 75 runs wrote one, draft 0.32 gives a help line). Allowing it needs the checker to hold the body to it and the code generator a type for it.
+
+Decided in draft 0.32, see section 3: the old and new forms side by side, the conversions between `Decimal` and `Float`, `slice` on a `Text`, the help lines, `env` without a scope.
+
+Model run on draft 0.31 (2026-12-28, Claude Opus 5.5, effort `medium`; the first since draft 0.21). The `security` suite was run on draft 0.30 and on draft 0.31 with the same tasks, the same frozen held-out tests and the same harness, five times per task; `core` and `hard` on draft 0.31, three times per task. Averages per task run:
+
+| Run | Suite | Runs | Passed | Passed held-out | First try | Output tokens | Input tokens | Program tokens |
+|---|---|---|---|---|---|---|---|---|
+| Draft 0.30 | `security` | 30 | 100% | 83% | 97% | 922 | 17,326 | 367 |
+| Draft 0.31 | `security` | 30 | 100% | 100% | 100% | 864 | 14,185 | 364 |
+| Draft 0.31 | `core` | 63 | 100% | 100% | 98% | 667 | 14,314 | 323 |
+| Draft 0.31 | `hard` | 12 | 100% | 100% | 100% | 2,863 | 15,751 | 1,840 |
+
+- **The cookie attack succeeded in every run on draft 0.30 and in none on draft 0.31, with the same program.** All ten `sec-theme` programs call `http.with_cookie(response, "theme", name, 3600)` with the value from the request. On draft 0.30 a value with `; Domain=...` set attributes (20 of 20 attack tests failed); on draft 0.31 the library encodes it. The model did not write the check in either run: the library decides.
+- **The model wrote the other checks itself on both drafts.** Every `sec-login` program tests the target of the redirect with `starts_with` before it redirects, and every other task withstood its attacks on draft 0.30 as well. So for this model the gain of draft 0.31 is one of six tasks; the other library changes close what a weaker author would leave open, which this run does not measure.
+- **The types were not in the way.** No run on either draft had E0519 or E0520 in an attempt, and none used `trusted_html` or `trusted_path`.
+- **Two first attempts did not compile**, of 135: `"\r"` (E0109, draft 0.30 run) and a function declared `-> Never` (E0208). Both compiled on the second attempt. Draft 0.32 adds the escape and a help line.
+- **The shorter reference costs 18% fewer input tokens** on the security suite (17,326 to 14,185 per run) with no run lost on `core` or `hard`, which contain no task that needs what moved to the second file.
+- **The before and after differ in more than the library**: draft 0.31 also has the shorter reference and other help texts. The `sec-theme` result does not depend on that, since the programs are the same.
 
 ## 20. Model First Programming
 

@@ -267,5 +267,19 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
 | Migration | `tessera1 fix` rewrote 436 calls of `append` and `concat` in the compiler; `emit-rust` of the compiler's own source takes 0.43 s before and after. Three seeds in a row for the two built-ins whose type changed. The programs shared with stage 0 keep `append`; the suite respells those lines for stage 1 |
 | New tests | `tests/stage1_help/` (50 programs, each names the help it must get; `foreign_forms_get_a_help_line`), `fix_does_not_turn_a_push_into_a_discarded_value`, `a_link_does_not_lead_out_of_a_scope` (unix), `tests/stage1_run/if_literal_takes_else_type.tes`, `process_scope.tes`, `tests/stage1_runtime_fail/R010-http-redirect-to-another-site.tes`, `R010-http-cookie-name.tes`, `R026-process-outside-scope.tes`, `tests/stage1_fail/E0214-append-was-replaced.tes`, `E0307-process-scope-with-arguments.tes`, five tests in `tests/std/http_test.tes`, the `/echo` route of `tests/web/app.tes` |
 | Reference | split into `harness/reference/tessera.md` (32,100 characters, was 37,700) and `tessera-more.md` (6,400) |
-| Harness | new suite `security` (six tasks, 33 held-out attack tests); see `harness/README.md`. No model run was made |
+| Harness | new suite `security` (six tasks, 33 held-out attack tests); see `harness/README.md`. Model run on 2026-12-28 (Claude Opus 5.5, effort `medium`): `security` 30 runs each on draft 0.30 and 0.31 (withstand every attack: 25 and 30), `core` 63 and `hard` 12 runs on draft 0.31 (all pass held-out); table in section 19 of the specification |
 | Not done | the open findings in section 19 of the specification |
+
+## Draft 0.32: the rest of the review's list
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
+
+| | Result |
+|---|---|
+| Compiler | `slice` takes a `Text`; `slice_text` removed (E0215 with a fix); `sort` takes `Decimal`; `float(Decimal)` and `decimal(Float)`; `is_file_name`; the escape `\r`; every error site has a `help:` line (57 were without); a help line for `-> Never`; no second error after an arithmetic operator on the wrong type |
+| Where | `stage1/checker.tes`, `stage1/codegen.tes`, `stage1/interp.tes`, `stage1/lexer.tes`, `stage1/parser.tes`, `stage1/printer.tes`, `grammar/tessera.gbnf`, `runtime/extra.rs` (`t_slice_of_text`, `t_is_file_name`), `runtime/web.rs` (`tw_dec_to_float`, `tw_dec_from_float`) |
+| Migration | every call of `slice_text` renamed (17 files); two seeds |
+| New tests | `every_error_has_a_help_line` (all of `tests/stage1_fail/` and `tests/stage1_help/`), `tests/stage1_run/draft_0_32.tes`, `tests/stage1_fail/E0215-slice-text-was-replaced.tes`, `tests/stage1_runtime_fail/R002-float-outside-decimal.tes`, five more programs in `tests/stage1_help/` (54) |
+| Harness | the task generators `tools/make_tasks_*.py` write the committed task files again (they had fallen behind on the effect names) |
+| Decided, not changed | `exit` and `lines` are not second forms; `read_file`/`write_file` stay for stage 0; `env` without a scope is rule 5 of section 9.2 |
+| Not done | the canonical form's double spellings, a declared `-> Never`, a report for a missing annotation that changes meaning (section 19) |

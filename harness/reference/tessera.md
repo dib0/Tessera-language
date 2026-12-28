@@ -36,7 +36,7 @@ print("Hello, \(name)")
 |---|---|
 | `Int` | 64-bit signed integer. Overflow is a runtime error. |
 | `Bool` | `true`, `false` |
-| `Text` | Immutable UTF-8 text, literal `"..."` with escapes `\n \t \\ \" \u{263A}` and interpolation `\(expression)` |
+| `Text` | Immutable UTF-8 text, literal `"..."` with escapes `\n \t \r \\ \" \u{263A}` and interpolation `\(expression)` |
 | `Unit` | `()`, the result of statements |
 | `List[T]` | List, literal `[1, 2, 3]`; `[]` needs a known type. A value: elements change only through `set xs[i] = v` on a `var` |
 | `Option[T]` | `.Some(value)` or `.None` |
@@ -48,7 +48,7 @@ print("Hello, \(name)")
 | `Html`, `Path`, `Sql` | Markup, a file path, an SQL statement: written as a text literal where that type is expected, never made from a `Text` value (see Html, Path and Sql) |
 | `fn(A, B) -> C` | A function value, e.g. `fn(Int) -> Text`; with effects `fn(Text) -> Unit uses io` |
 
-There are no implicit conversions, and conditions must be `Bool`. `Decimal`, `Float` and `Int` do not mix: `price * decimal(quantity)`, `speed * float(count)`, `to_int(x)`.
+There are no implicit conversions, and conditions must be `Bool`. `Decimal`, `Float` and `Int` do not mix: `price * decimal(quantity)`, `speed * float(count)`, `to_int(x)`; `float(d)` and `decimal(f)` convert between `Decimal` and `Float`.
 
 A number like `0.5` is a `Float` where a `Float` is expected (annotation, parameter, field, return value, the other side of an operator with a `Float`, a list with a `Float`) and a `Decimal` everywhere else. So `var total = 0.0` is a `Decimal`: write `var total: Float = 0.0`. Use `Decimal` for money, `Float` for measurements and geometry.
 
@@ -127,7 +127,7 @@ for item in items {
 if item < 0 {
 continue
 }
-print("\(item)")
+print(to_text(item))
 }
 
 var i = 0
@@ -152,7 +152,7 @@ y: Int
 
 let p = Point { x: 1, y: 2 }
 let moved = p with { x: p.x + 10 }   // copy with some fields changed
-print("\(moved.x)")
+print(to_text(moved.x))
 ```
 
 - Record literals give every field. `with` makes a changed copy; on a `var`, `set p.x = 5` changes one field.
@@ -291,7 +291,7 @@ match read_text("notes/\(file)") {
 
 - A text literal is `Html`, `Path` or `Sql` where that type is expected: a parameter (`http.html(200, "<p>\(name)</p>")`, `read_text("data/\(name).txt")`, `db_query(db, "SELECT ...", [])`), a return value, an annotated binding (`var out: Html = ""`), a field, or next to `+` with such a value. `==` does not do this: compare markup or a path as text, `to_text(page) == "..."`. Anywhere else it is `Text`.
 - `\(value)` in an `Html` literal is escaped (`<` becomes `&lt;`), so user input cannot become markup; an `Html` value is inserted as it is. Never call an escape function yourself.
-- `\(value)` in a `Path` literal must be one file name: empty, `.`, `..` or a name with `/` or `\` is runtime error R023. A `Path` value is inserted as it is: `"\(directory)/\(name)"`.
+- `\(value)` in a `Path` literal must be one file name: empty, `.`, `..` or a name with `/` or `\` is runtime error R023. A `Path` value is inserted as it is: `"\(directory)/\(name)"`. `is_file_name(name)` tells beforehand, e.g. to answer 404.
 - Only an `Int` can be inserted into an `Sql` literal (`"... LIMIT \(count)"`); for every other value (E0520) write `?1`, `?2` and pass the values in the list.
 - A `Text` value is never one of these types (E0519): `let body = "<p>\(name)</p>"` is `Text` and `http.html(200, body)` is an error. Write the literal where it is used, or give the type: `let body: Html = "<p>\(name)</p>"`.
 - `+` and `set x += ...` join two values of the same type. `to_text(value)` and `\(value)` in a `Text` literal give the text back.
@@ -305,9 +305,9 @@ match read_text("notes/\(file)") {
 | `to_text` | `(value: Int, Bool, Decimal or Float) -> Text` (`Float` always shows a `.` or exponent: `1.0`); also the text of an `Html`, `Path` or `Sql` |
 | `parse_int` | `(text: Text) -> Option[Int]` (optional `-`, then digits; anything else, including `+`, spaces or overflow, gives `.None`) |
 | `length` | `(value: List[T], Text, Map or Bytes) -> Int` (Text: number of characters) |
-| `slice` | `(list: List[T] or Bytes, start: Int, end: Int) -> same type` (end exclusive) |
+| `slice` | `(list: List[T], Text or Bytes, start: Int, end: Int) -> same type` (end exclusive; a `Text` in characters) |
 | `replace_at` | `(list: List[T], index: Int, item: T) -> List[T]` |
-| `sort` | `(list: List[Int], List[Text] or List[Float]) -> same type` (ascending; Text by code points, so `"Z"` before `"a"`) |
+| `sort` | `(list: List[Int], List[Text], List[Decimal] or List[Float]) -> same type` (ascending; Text by code points, so `"Z"` before `"a"`) |
 | `index_of` | `(list: List[T], item: T) -> Option[Int]`, or `(text: Text, part: Text) -> Option[Int]` (first position; Text: in characters) |
 | `contains` | `(list: List[T], item: T) -> Bool`, or `(text: Text, part: Text) -> Bool` |
 | `range` | `(start: Int, end: Int) -> List[Int]` (end exclusive) |
@@ -316,16 +316,15 @@ match read_text("notes/\(file)") {
 | `to_lower`, `to_upper`, `trim` | `(text: Text) -> Text` (Unicode rules; `trim` removes outer whitespace) |
 | `starts_with`, `ends_with` | `(text: Text, part: Text) -> Bool` |
 | `replace` | `(text: Text, old: Text, new: Text) -> Text` (every occurrence) |
-| `slice_text` | `(text: Text, start: Int, end: Int) -> Text` (characters, end exclusive) |
 | `repeat` | `(text: Text, times: Int) -> Text`, or `(list: List[T], times: Int) -> List[T]` (`repeat([0], 3)` is `[0, 0, 0]`) |
 | `pad_left`, `pad_right` | `(text: Text, width: Int, fill: Text) -> Text` (`pad_left("7", 3, "0")` is `"007"`) |
 | `lines` | `(text: Text) -> List[Text]` |
 | `map`, `filter`, `sort_by` | `(list: List[T], f: fn(T) -> U) -> List[U]`; `f: fn(T) -> Bool`; key `fn(T) -> Int/Text/Decimal/Float` (stable) |
 | `get`, `put`, `remove`, `keys`, `values` | maps, see above |
-| `float`, `floor`, `ceil`, `sqrt`, `exp`, `ln`, `sin`, `cos`, `tan`, `pi()` | `Int -> Float`; the rest `Float -> Float` (`floor`/`ceil` stay `Float`; `to_int` truncates) |
+| `float`, `floor`, `ceil`, `sqrt`, `exp`, `ln`, `sin`, `cos`, `tan`, `pi()` | `Int or Decimal -> Float`; the rest `Float -> Float` (`floor`/`ceil` stay `Float`; `to_int` truncates) |
 | `atan2`, `pow` | `(y: Float, x: Float) -> Float`; `(base: Float, exponent: Float) -> Float` |
 | `parse_float` | `(text: Text) -> Option[Float]` |
-| `decimal`, `to_int`, `round`, `parse_decimal` | `Int -> Decimal`; `Decimal -> Int` (toward zero; also `Float -> Int`); `(Decimal, places: Int) -> Decimal` (also for `Float`); `Text -> Option[Decimal]` |
+| `decimal`, `to_int`, `round`, `parse_decimal` | `Int or Float -> Decimal` (a `Float` rounded to 9 places); `Decimal -> Int` (toward zero; also `Float -> Int`); `(Decimal, places: Int) -> Decimal` (also for `Float`); `Text -> Option[Decimal]` |
 | `read_line`, `read_input` | `() -> Option[Text] uses io` (`.None` at end of input); `() -> Text uses io` (all of standard input) |
 | `read_text`, `write_text` | `(path: Path) -> Result[Text, FileError] uses read`; `(path: Path, content: Text) -> Result[Unit, FileError] uses write` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
 | `list_directory`, `create_directory`, `remove_file` | `(path: Path) -> Result[List[Text], FileError] uses read` (names, sorted); the other two `-> Result[Unit, FileError] uses write` |
@@ -352,6 +351,7 @@ match read_text("notes/\(file)") {
 | `db_open`, `db_query`, `db_execute` | `(path: Path) -> Result[Database, Text]`; `(db: Database, sql: Sql, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`; same arguments `-> Result[Int, Text]` (changed rows); all `uses db`. One statement per call, parameters `?1`, `?2`, never pasted into the SQL; NULL columns are absent from the row |
 | `assert` | `(condition: Bool) -> Unit` (in tests) |
 | `trusted_html`, `trusted_path` | `(text: Text) -> Html`; `(text: Text) -> Path` (see Html, Path and Sql) |
+| `is_file_name` | `(text: Text) -> Bool` (what a `Path` literal accepts as `\(value)`) |
 
 There is no string indexing. Characters are handled through `split(text, "")` or `code_points` (`"a"` is 97, `"0"` is 48, space is 32, newline is 10) and rebuilt with `join` or `from_code_point(s)`.
 
@@ -384,7 +384,7 @@ import geometry/shapes
 
 fn main() -> Unit uses io {
 let p = shapes.shifted(shapes.Point { x: 1, y: 2 }, 3)
-print("\(p.x)")
+print(to_text(p.x))
 }
 ```
 

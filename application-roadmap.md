@@ -91,7 +91,7 @@ Priority: **P1** blocks real applications, **P2** needed for web applications, *
 
 | Missing | Why | Proposed shape |
 |---|---|---|
-| Text functions (P1) | Every parser and every web handler needs them | `trim`, `starts_with`, `ends_with`, `replace`, `slice_text(text, start, end)` (characters), `repeat`, `pad_left`, `lines` |
+| Text functions (P1) | Every parser and every web handler needs them | `trim`, `starts_with`, `ends_with`, `replace`, `slice(text, start, end)` (characters; `slice_text` until draft 0.32), `repeat`, `pad_left`, `lines` |
 | Number formatting (P2) | Prices, padded IDs, file sizes | `format_int(n, width)`, plus `Decimal` formatting |
 | Standard library modules (P2) | One flat built-in list does not scale to HTTP, JSON and crypto | `import std/http`, `std/json`, `std/url`, `std/html`, `std/crypto`, written in Tessera where possible, so that their code is reviewable and checked like any other |
 | JSON (P2) | The format of nearly every API | `std/json`: `parse(text) -> Result[Json, JsonError]`, a `Json` enum, and an encoder that escapes correctly. Typed decoding into records needs generics or generated code; start with the `Json` enum |
