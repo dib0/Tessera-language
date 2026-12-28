@@ -413,6 +413,12 @@ From draft 0.30 to 0.31, **a review of the language against its own principles**
 | The one-shot host `app request` leaves out a response header that the server would not send (a line break in its name or value) | It printed such a header with the line break as a space, so a test saw a header that no browser gets. |
 | In `if c { 1.0 } else { pi() }` the literal takes the type of the `else` branch (section 7.3); the same for a text literal next to an `Html`, `Path` or `Sql` branch | It was E0506 while the swapped form compiled: the rule depended on the order of the branches, as it did for `.None` before draft 0.12. |
 | `help:` lines for forms from other languages: `elif`, `0..3`, `if let`, `let mut`, `(1, 2)`, `None`/`Some`/`Ok`/`Err`/`True`/`False`, `null`, `x ? a : b`, a closure, `#` comments, `const`, `loop`; for an `Option` or `Result` used as its value, `Decimal` where `Float` is expected, `<` on `Text`, and `set m[k] = v` on a map | A model that writes one of these needs to be told the Tessera form, not that a token was unexpected. Some of the old texts pointed the wrong way (`use or instead of ||` for a closure, `remove this character` for `?` and `#`). |
+| `==` and `!=` no longer make a literal `Html`, `Path` or `Sql` (section 5.7); comparing such a value with `Text` is E0514, with `to_text(value) == ...` as help | `p == "data/\(name)"` built a `Path`, so a comparison in a function without effects could stop with R023, and `page == "<p>\(name)</p>"` compared against escaped text. Building a value of these types checks or escapes what is inserted; a comparison must not do that unseen. |
+| `process` can have a scope on the entry function: `process("git")` names the programs `run_process` may start (R026 otherwise) | It was the one effect that reaches outside the program without a ceiling. Arguments are not part of the scope: they are values. |
+| `run_process` returns `Result[Int, Text]` and `environment_variable` returns `Option[Text]`; `json.as_list` returns `Option[List[Json]]` | They gave `-1`, `""` and `[]` where their neighbours give a `Result` or an `Option`, so "not set" and "empty", or "could not start" and "ended with -1", were one value, and a model had to remember three exceptions. |
+| `append` and `concat` are no longer built-in functions (E0214, with `+` as its fix) | `+` has joined lists since draft 0.11, so there were two ways, and two names a program could not use for its own functions although the reference never mentioned them. `tessera1 fix` rewrote the 436 calls in the compiler itself; its compile time did not change (0.43 s for its own source). |
+| More `help:` lines, so that all 69 mistakes of the review get one (the paper has the list): `===`, `<>`, `**`, `*=`, `i++`, an anonymous function, a nested pattern, `if (c) statement`, `{x: 1}`, `x in list`, a binding without a value, `fn f<T>`, `List<Int>`, `[Int]`, `struct`, `for (i, x) in`, `xs[1:2]`, `/* */`, `as`, `else =>` in `match`, `range(n)`, `print(a, b)`, `"-" * 3`, `value.length`, `is_some`, `.unwrap()`, an `Option` in `+` or in `\(...)` | Each of these was E0110 or a type error that named the token and not the Tessera form. |
+| The reference is split: `harness/reference/tessera.md` for command-line programs and web applications (32,100 characters, was 37,700), and `tessera-more.md` for bit operations, cryptographic primitives, windows, sound, the game modules, `page` and the edit operations | A model that writes a web handler read the window functions every time. The harness gives the first file only. `read_file` and `write_file` are no longer in the reference; they stay in the language for the programs shared with stage 0. |
 | No fix for `xs.push(item)` on a list, and none for a comma inside parentheses | `tessera1 fix` turned the first into `let _ = append(xs, item)`, which compiles and adds nothing; the second gave text that still did not parse. A fix is offered only where it is certainly right (section 20.4). |
 
 Rejected:
@@ -421,10 +427,13 @@ Rejected:
 - **A type for addresses and one for cookie values**, as `Path` is for file names. Two more types for one function each; a check where the value is used is enough, as for `page` in draft 0.30.
 - **Keeping `http.json` for text and adding a second function for values.** Two ways, and the unsafe one would keep the short name.
 - **Refusing a cookie value with `;` in it.** A theme called `high contrast` would stop a request; encoding has no such case.
+- **Keeping `append` as a built-in and only allowing a program to define its own function of that name.** A call would then mean two things, depending on the rest of the file.
+- **A scope for the arguments of `run_process`.** What is a safe argument depends on the program that is started. An argument that comes from input goes after `"--"`.
+- **Typing a literal from `==` only when nothing is inserted into it.** Two rules for one operator; `to_text(path) == "data/a.txt"` says what is compared.
 
-Not changed, and recorded in section 19: a literal next to `==` still takes the type of the other side, so `p == "data/\(name)"` builds a `Path` and can stop with R023 in a function without effects; `process` has no scope and `run_process` passes arguments as given; `append` and `concat` are still built-in names.
+Not changed, and recorded in section 19: `read_file`, `write_file`, `exit` and `lines` still stand next to their newer forms, there is no conversion between `Decimal` and `Float`, and `slice` does not take `Text`.
 
-Programs that had to change: `tests/web/app.tes` (one `http.json` call lost its `json.encode`) and the harness solution `sec-profile`. On the website nothing calls `http.json`, every `http.redirect` goes to a path of the site, and its session cookies hold only characters that encoding leaves alone; it was not rebuilt.
+Programs that had to change: every call of `append` and `concat` (by `tessera1 fix` in the compiler, by hand in two tests and thirteen harness programs), four calls of `environment_variable` and three of `run_process` (`value_or(environment_variable(name), "")` keeps the old meaning), one `json.as_list`, three comparisons of `Html` with a literal in the tests, one `http.json` call in `tests/web/app.tes` and the harness solution `sec-profile`. The compiler needed three seeds for the two built-ins whose type changed, because its own source uses them: one that knows the new functions under other names, one built from source that uses those names, and one built from source that uses the final names. On the website one line changed (`environment_variable`); every `http.redirect` there goes to a path of the site and its session cookie holds only characters that encoding leaves alone. The programs shared with the frozen stage 0 keep `append` and `concat`, which is all stage 0 has; the suite gives stage 1 a copy with those lines respelled, as it does for the effect names.
 
 ## 4. Source files and lexical structure
 
@@ -686,7 +695,7 @@ Result.Ok(total)
 
 Three kinds of text are dangerous when a value from outside is joined into them: markup, file paths and SQL. Each has its own type, and a `Text` value is never one of them (E0519). Instead:
 
-**A text literal written where `Html`, `Path` or `Sql` is expected is a value of that type.** "Expected" means what it means for `Float` literals (section 5.1): an annotation, a parameter, a field, a return value, a list element, or the other side of `+` or `==` with such a value.
+**A text literal written where `Html`, `Path` or `Sql` is expected is a value of that type.** "Expected" means what it means for `Float` literals (section 5.1): an annotation, a parameter, a field, a return value, a list element, or the other side of `+` with such a value. `==` and `!=` do not give a literal such a type (draft 0.31): a value of these types is compared with another of the same type, or as text with `to_text`.
 
 ```tessera
 import std/http
@@ -792,7 +801,7 @@ set world.things[3].angle = 90
   set a[0] = 9      // a is [9, 2, 3], b is still [1, 2, 3]
   ```
 
-**Performance guarantee.** `set x = f(x, ...)` where `x` is `Text`, a list, map, `Bytes`, record or enum (records and enums since draft 0.18), and `x` appears exactly once on the right side, updates `x` in place. Building a list or text with `append`, `concat`, `replace_at` or `+` in a loop is therefore linear, not quadratic. Setting a place (`set xs[i] = v`, `set r.field = v`) takes constant time, plus one copy of the list or record on the first change after a copy of it was made elsewhere (copy on write). Since draft 0.20 the last use of a variable is moved in three more places: a variable used once in a `return` value, or in the expression a function ends with (`return draw(c, x)`, `fn f(c: Canvas) -> Canvas = draw(c, 1)`); and a variable used once in each branch of an `if` or `match` counts as used once, so `set c = if a { f(c) } else { g(c) }` updates in place like `set c = f(c)`. A function that changes a list it receives, `fn plot(cells: List[Int], i: Int) -> List[Int] { var out = cells ... out }`, works in place too when `var out = cells` is a statement of the function body itself (not inside a loop or branch) and the parameter is used nowhere else; called as `set grid = plot(grid, i)`, no copy is made. These are implementation strategies that do not change the meaning of the program: no other code can observe the old value.
+**Performance guarantee.** `set x = f(x, ...)` where `x` is `Text`, a list, map, `Bytes`, record or enum (records and enums since draft 0.18), and `x` appears exactly once on the right side, updates `x` in place. Building a list or text with `replace_at` or `+` in a loop is therefore linear, not quadratic. Setting a place (`set xs[i] = v`, `set r.field = v`) takes constant time, plus one copy of the list or record on the first change after a copy of it was made elsewhere (copy on write). Since draft 0.20 the last use of a variable is moved in three more places: a variable used once in a `return` value, or in the expression a function ends with (`return draw(c, x)`, `fn f(c: Canvas) -> Canvas = draw(c, 1)`); and a variable used once in each branch of an `if` or `match` counts as used once, so `set c = if a { f(c) } else { g(c) }` updates in place like `set c = f(c)`. A function that changes a list it receives, `fn plot(cells: List[Int], i: Int) -> List[Int] { var out = cells ... out }`, works in place too when `var out = cells` is a statement of the function body itself (not inside a loop or branch) and the parameter is used nowhere else; called as `set grid = plot(grid, i)`, no copy is made. These are implementation strategies that do not change the meaning of the program: no other code can observe the old value.
 
 ### 6.3 No shadowing
 
@@ -890,7 +899,7 @@ _ => "many"
 ```
 
 - `match` works on enums, `Option`, `Result`, `Int`, `Text` and `Bool`. Arms are tried top to bottom; one arm per line.
-- An arm body is an expression, or one `set`, `let`, `for` or `while` statement, which makes the arm a `Unit` block: `Op.Push(value) => set stack = append(stack, value)`. Several statements need a block `{ ... }`.
+- An arm body is an expression, or one `set`, `let`, `for` or `while` statement, which makes the arm a `Unit` block: `Op.Push(value) => set stack += [value]`. Several statements need a block `{ ... }`.
 - Patterns: `_` (anything), a literal (`42`, `-1`, `"text"`, `true`), or a variant `Type.Variant(binding, _, ...)` (or `.Variant(...)`, the type being that of the matched value). Each binding names one variant field by position; `_` ignores a field. Patterns do not nest.
 - **Exhaustive.** A `match` on an enum must cover every variant or end with `_`; on `Bool` it must cover both values; on `Int` and `Text` it needs a `_` arm (E0509). Listing every variant is preferred over `_`, so adding a variant later produces errors at every place that must handle it.
 - An arm that can never be reached is an error (E0510).
@@ -1009,7 +1018,7 @@ Rules:
 4. Functions without `uses` are **pure**: same inputs, same output, no observable action. They may still stop with a runtime error (section 12).
 5. Until draft 0.29 `read` and `write` were one effect `fs`, and `env` also covered `args()` and `exit`. `fs` is now E0303, with the effects the function needs as its fix.
 
-**Scopes (draft 0.29).** The entry function, `main` or `handle`, may limit four effects to what it names:
+**Scopes (draft 0.29).** The entry function, `main` or `handle`, may limit five effects to what it names:
 
 ```tessera
 fn handle(request: http.Request) -> http.Response uses db, log, read("templates"), net("api.example.org"), env("APP_SECRET") {
@@ -1020,6 +1029,7 @@ fn handle(request: http.Request) -> http.Response uses db, log, read("templates"
 | `read`, `write` | a directory below the working directory (`"data"`, `"data/cache"`; `"."` is the working directory itself) | R016 |
 | `net` | `host` or `host:port`; `"*"` is every host | `net_request` returns an error |
 | `env` | the name of one variable | R024 |
+| `process` | a program, written as `run_process` gets it (draft 0.31) | R026 |
 
 1. A scope is one or more plain text literals in parentheses after the effect: `net("a.example", "b.example")`. It cannot be computed (E0110).
 2. Only `main` and `handle` of the entry file take scopes (E0305); other functions write the bare effect, and calling them from the entry function needs no more than that. Only the four effects above take one (E0306). A value that is not a directory below the working directory, a host or a variable name is E0307.
@@ -1206,8 +1216,7 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `print_error` | `(value: Text) -> Unit uses io` | Same, to standard error. |
 | `to_text` | `(value: Int or Bool) -> Text` | Decimal number, or `"true"` / `"false"`. Also the text of an `Html`, `Path` or `Sql` (section 5.7). |
 | `length` | `(value: List[T] or Text) -> Int` | Number of elements or of Unicode scalar values. |
-| `append` | `(list: List[T], item: T) -> List[T]` | New list with `item` at the end. |
-| `concat` | `(first: List[T], second: List[T]) -> List[T]` | New list with all items of both. |
+| `append`, `concat` | removed in draft 0.31 | E0214: write `list + [item]` and `first + second`. |
 | `slice` | `(list: List[T], start: Int, end: Int) -> List[T]` | Items `start` up to, not including, `end`. R004 if out of range. |
 | `replace_at` | `(list: List[T], index: Int, item: T) -> List[T]` | New list with one item replaced. R001 if out of bounds. |
 | `range` | `(start: Int, end: Int) -> List[Int]` | `start` up to, not including, `end`; empty when `start >= end` (draft 0.20; before, `start > end` was R004). |
@@ -1229,8 +1238,8 @@ The standard library is a fixed set of built-in functions. `T` stands for any el
 | `fail` | `(message: Text) -> Never` | Stops the program with runtime error R010. |
 | `value_or` | `(option: Option[T], default: T) -> T` | The value inside `option`, or `default`. |
 | `file_exists` | `(path: Path) -> Bool uses read` | True if `path` is an existing regular file. |
-| `environment_variable` | `(name: Text) -> Text uses env` | The value, or `""` when it is not set. R024 when `env` has a scope that does not name it. |
-| `run_process` | `(program: Text, arguments: List[Text]) -> Int uses process` | Runs a program (found via `PATH`) with inherited input and output, waits, and returns its exit code; `-1` if it could not be started or was killed. |
+| `environment_variable` | `(name: Text) -> Option[Text] uses env` | The value, or `.None` when it is not set (until draft 0.31: `Text`, `""` when not set). R024 when `env` has a scope that does not name it. |
+| `run_process` | `(program: Text, arguments: List[Text]) -> Result[Int, Text] uses process` | Runs a program (found via `PATH`) with inherited input and output, waits, and returns `.Ok` with its exit code, or `.Error` with the reason when it could not be started or was stopped before it ended (until draft 0.31: `Int`, with `-1`). R026 when `process` has a scope that does not name the program. The arguments are passed as given. |
 | `rgb` | `(red: Int, green: Int, blue: Int) -> Int` | A color. Each component 0 to 255, else R011. |
 
 Added in draft 0.13:
@@ -1313,7 +1322,7 @@ The runtime has no external dependencies, so SQLite is reached through the `sqli
 | `std/crypto` | `new_key() -> Bytes uses random` (32 random bytes); `derive_key(secret: Bytes, purpose: Text) -> Bytes` (HKDF-SHA-256, a 32-byte key per purpose); `encrypt(key, plaintext: Bytes, context: Text) -> Bytes uses random` (ChaCha20-Poly1305 under a random nonce: nonce, ciphertext and tag); `decrypt(key, sealed, context) -> Option[Bytes]`; `encrypt_text(key, text, context) -> Text uses random` and `decrypt_text(key, token, context) -> Option[Text]` (URL-safe base64 without padding, for cookies and URLs). `context` is authenticated but not stored, so a value encrypted for one use is refused in another. Draft 0.22. |
 | `std/logging` | `enum Level { Debug, Info, Warning, Error }`, `enum Format { Text, Json }`, `type Logger { level, format, fields: List[Field] }`, `type Field { key, value }`; `new(level)` (text format, no fields), `with_field(logger, key, value)` (context added to every line, in order), `with_level`, `parse_level(text) -> Option[Level]` (`debug`, `info`, `warning` or `warn`, `error`, any case), `level_name`, `enabled(logger, level)`; `render(logger, level, message, fields: Map[Text, Text]) -> Text` (the line: the message, then the context fields, then `fields` in key order, as `key=value`, a value quoted as a JSON string when it is empty or holds a space, `=`, `"` or a control character, and control characters in the message escaped; or with `.Json` one object with `level`, `message` and the fields); `write(logger, level, message, fields)` and `debug`, `info`, `warning`, `error(logger, message, fields)` (effect `log`; nothing is written below the logger's level). Draft 0.23. |
 | `std/config` | `type Config { values: Map[Text, Text], origins: Map[Text, Text] }`; `empty`, `from_map(values, origin)`, `parse(text, name) -> Result[Config, Text]`, `load(path) -> Result[Config, Text] uses read`, `merge(base, top)` (`top` wins), `with_value(config, key, value, origin)`, `environment_name(prefix, key)` (`SHOP` and `server.max-size` give `SHOP_SERVER_MAX_SIZE`), `from_environment(config, prefix) uses env` (replaces each key the configuration already has by its environment variable when that is set and not empty), `has`, `find -> Option[Text]`, `names`, `section(config, prefix)`, `origin(config, key)`; `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool` (`true`/`yes`/`on`/`1`, `false`/`no`/`off`/`0`, any case), `get_list` (split at commas, trimmed), each `-> Result[..., Text]` with an error that names the key and its origin; `encode(config) -> Text`, which `parse` reads back to the same values. The file format: one `key = value` per line, `[section]` headers that prefix the keys (`section.key`), comment lines starting with `#` or `;`, keys of letters, digits, `_`, `-` and `.`; a value is the rest of the line without outer whitespace, or in double quotes with the escapes `\"`, `\\`, `\n`, `\r`, `\t`. A malformed line, a key set twice or an unclosed quote is an error with the file name and line. Draft 0.23. |
-| `std/json` | `enum Json`, `parse`, `encode` (keys sorted), `quote`, `field`, `as_text`, `as_int`, `as_decimal`, `as_bool`, `as_list`, `text_field`, `int_field`, `from_int`. |
+| `std/json` | `enum Json`, `parse`, `encode` (keys sorted), `quote`, `field`, `as_text`, `as_int`, `as_decimal`, `as_bool`, `as_list` (each an `Option`), `text_field`, `int_field`, `from_int`. |
 | `std/url` | `percent_encode`, `percent_decode`, `parse_query`, `parse_query_all`, `encode_query`, `path_segments`. |
 | `std/html` | `escape(text) -> Html` (the same as `\(text)` in an `Html` literal), `joined(parts: List[Html], separator: Html) -> Html`. |
 | `std/bytes` | `read_u16_le`, `read_i16_le`, `read_u32_le`, `read_i32_le` (`(data: Bytes, at: Int) -> Int`), `read_ascii(data, at, count) -> Text` (stops at the first zero byte; bytes above 127 become `?`). Reading past the end is R001. |
@@ -1416,6 +1425,7 @@ Some errors can only be detected while running. A program cannot catch them; the
 | R023 | A value inserted into a `Path` literal that is not one file name (section 5.7) |
 | R024 | `environment_variable` asked for a name outside the scope of `env` (section 9.2) |
 | R025 | A `page` built-in was given a tag, an attribute, an address or an event kind that could put script into the page (section 21.5) |
+| R026 | `run_process` asked for a program outside the scope of `process` (section 9.2) |
 
 When a runtime error occurs:
 
@@ -1458,7 +1468,7 @@ help: add `uses io` to the signature of `format_report`, or move the call to a f
 Rules:
 
 - Every diagnostic has a stable code, a file, a line, a column, and a one-line message.
-- Every error suggests a concrete fix where one exists. This is a goal that the compiler does not meet everywhere: at draft 0.31 about a third of the places that report an error give no `help:` line (section 19). Where exactly one change is clearly right, the diagnostic also carries it as a machine-applicable fix (section 20.4).
+- Every error suggests a concrete fix where one exists. This is a goal that the compiler does not meet everywhere: at draft 0.31 the 69 mistakes of the review all get a `help:` line, held by `tests/stage1_help/`, while 57 of the 191 places that report an error still give none (section 19). Where exactly one change is clearly right, the diagnostic also carries it as a machine-applicable fix (section 20.4).
 - Error codes are never reused for a different meaning.
 - `tessera check --json` emits the same diagnostics as JSON for tools and agents.
 - The compiler reports all errors it can find in one pass. Type checking runs only when the whole program parsed cleanly, and a value whose type is already wrong does not cause follow-up errors.
@@ -1489,6 +1499,7 @@ Rules:
 | E0211 | Built-in function redefined |
 | E0212 | Missing or invalid `main` |
 | E0213 | Invalid `handle` in a web application: wrong signature, or `io`/`ui` |
+| E0214 | `append` or `concat`, which `+` replaced in draft 0.31 |
 | E0301 | Effect used but not declared |
 | E0302 | Effect declared but not used |
 | E0303 | Unknown effect (also `fs`, split into `read` and `write` in draft 0.29) |
@@ -1833,18 +1844,15 @@ Findings from the interpreter and the WebAssembly build (draft 0.25, section 21)
 - **Porting a website's JavaScript to the `page` effect** (draft 0.26): the Tessera website's 219 lines of `site.js` became 273 lines of `site.tes` (plus two tests of its highlighter) with the same behaviour in headless Chrome (highlighting, copy buttons, theme, menu, reveal on scroll, pointer tilt, confirmations). What was missing at first: a timer (`on_timer`, for "Copied" turning back into "Copy") and a parent of an element; the copy button now carries its text in an attribute instead. A run per event costs 1 to 3 ms, so even pointer moves are handled by running the program again.
 - **Overflow checks without overflowing.** A `Float` operation that overflows is itself a runtime error in Tessera, so the interpreter decides on exactly scaled operands (`float_add`, `float_mul`, `float_div` in `stage1/interp.tes`) and the boundary tests in `tests/interpret/fail/` cross each limit by the smallest step. `Decimal` `*` and `/` are checked by division against the largest value and may differ from the compiled program in the last unit at the boundary; `round` is decided exactly from the digits.
 
-Findings from the review of draft 0.30 (2026-12-28; method and numbers in the paper, sections 3.6 and 4). Fixed in draft 0.31: see section 3. Open, to be decided by measurement or by the maintainer:
+Findings from the review of draft 0.30 (2026-12-28; method and numbers in the paper, sections 3.6 and 4). Fixed in draft 0.31: see section 3, which also took the `==` rule, the scope of `process`, the three failure conventions, `append`/`concat` and the size of the reference from this list. Open, to be decided by measurement or by the maintainer:
 
-- **A literal next to `==` takes the type of the other side.** `p == "data/\(name)"` builds a `Path`, so a comparison in a function without effects can stop with R023, and `page == "<p>\(name)</p>"` compares against escaped text. Candidate: no literal typing from `==`.
 - **A missing annotation changes meaning without an error** where the consumer takes any type: `let head = "<h1>\(name)</h1>"` inserted into an `Html` literal shows its tags as text, and `to_int(0.57 * 100.0)` is 57 as `Decimal` and 56 once one operand is a `Float` binding. Both fail in the safe direction; neither is reported.
 - **Uncatchable stops where a program wants a result.** R023 (an unsafe name in a `Path`) and R016 (outside a scope) end the request with 500; a handler that wants 404 has to check the name first. Candidate: a checked form that returns `Result`.
-- **Old and new forms side by side**: `append`/`concat` next to `+` (still built-in names, so `fn append` is E0211, and stage 1 itself calls `append` about 350 times), `read_file`/`write_file` next to `read_text`/`write_text`, `exit` next to `exit_with`, `lines` next to `split`.
-- **Failure conventions differ among siblings**: `environment_variable` gives `""`, `run_process` gives `-1`, `json.as_list` gives `[]`, where their neighbours give `Option` or `Result`.
+- **Old and new forms side by side**: `read_file`/`write_file` next to `read_text`/`write_text`, `exit` next to `exit_with`, `lines` next to `split`. The first pair is out of the reference since draft 0.31 and stays in the language for the programs shared with stage 0.
 - **No conversion between `Decimal` and `Float`** except through text; `slice` does not take `Text` while `length`, `contains`, `index_of` and `repeat` do; `sort` takes `Float` and not `Decimal`, `sort_by` takes both.
 - **The canonical form keeps two spellings** in places: `Color.Red` and `.Red` in one `match`, a block with one expression next to `= expression`, a final `return x` next to `x`. And it prints a lone `"\(n)"` as `to_text(n)`, while the reference writes `print("\(n)")`.
-- **`process` has no scope**, and an argument that starts with `-` is an option to the program that is started. `env` without a scope reads every variable.
-- **A third of the error sites have no `help:` line** (61 of 184 before draft 0.31), and about half of all syntax mistakes arrive as the general E0110.
-- **The reference is 37,000 characters**, a third more than at the last model run (draft 0.21); about a fifth of it (windows, sound, the game modules, the `page` effect, cryptographic primitives) is not used by a command-line or web task. Candidate: a core reference and addenda per kind of program.
+- **57 of the 191 error sites have no `help:` line** (61 before draft 0.31; the count does not see help that is added after the error is made), and about half of all syntax mistakes arrive as the general E0110. Two mistakes still give a second error that misleads: `"-" * 3` (a fix that converts the `3`) and `slice` on a `Text`.
+- **An argument of `run_process` that starts with `-` is an option** to the program that is started, and `env` without a scope reads every variable.
 - **Nine drafts (0.22 to 0.30) were decided without a model run.** The `security` suite of the harness was written to measure the three types and the changes of draft 0.31.
 
 ## 20. Model First Programming

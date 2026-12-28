@@ -9,7 +9,7 @@ Tessera is not in your training data. Do not guess syntax from Rust, Swift or Py
 
 ## Before writing code
 
-1. Read `reference.md` in this skill directory completely. It is the language reference the measurement harness gives to models, and with it alone they pass every harness task on the first attempt. Read it once per session, before the first `.tes` edit.
+1. Read `reference.md` in this skill directory completely (and `reference-more.md` when the program opens a window, plays sound, runs in a web page, or needs bit operations or cryptographic primitives). It is the language reference the measurement harness gives to models, and with it alone they pass every harness task on the first attempt. Read it once per session, before the first `.tes` edit.
 2. For a detail the reference does not settle (exact error-code meaning, runtime limits, grammar, why a rule exists), read the relevant section of `language-design.md` in this directory, the authoritative specification. Use its heading list (`grep -n '^#'`) to jump; do not read all of it.
 3. For a standard module (`import std/...`), read its source in the Tessera checkout's `std/` directory when you need more than the summary in the reference.
 4. In an existing project, read a few of its `.tes` files first and match their conventions.

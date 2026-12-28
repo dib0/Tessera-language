@@ -1,6 +1,6 @@
 # Tessera language reference
 
-Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.31 and is complete for command-line programs, programs split into modules, web applications and graphical programs. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
+Tessera is a statically typed, expression-oriented language. Programs compile to safe native code. This reference describes language draft 0.31 and is complete for command-line programs, programs split into modules and web applications. Windows, sound, the modules for games, the web page effect `page`, bit operations and the cryptographic primitives are in `tessera-more.md`. The same programs run on Linux and on Windows. The authoritative specification is `language-design.md`.
 
 ## Program structure
 
@@ -87,7 +87,7 @@ let squared = square(x)
 
 Functions without `uses` are pure. A function value with effects is called like any function; the caller declares its effects. Declare exactly the effects a function uses: a missing one is E0301, an unused one E0302, also in `main`. There is no `fs` effect (it is `read` and `write`), and `exit` needs `io`, not `env`.
 
-The entry function (`main` or `handle`, and no other) may limit `read`, `write`, `net` and `env` to a scope, one or more plain text literals: `fn main() -> Unit uses io, read("data"), write("data/out"), net("api.example.org"), env("APP_PORT")`. A directory is relative to the working directory (`"."` is that directory itself); a host is `host` or `host:port`. Other functions write the bare effect (`uses read`). Outside the scope a file function stops with R016, `net_request` returns an error, and `environment_variable` stops with R024. Use scopes when the task names the directories, hosts or variables the program works with; without a scope `main` is not limited.
+The entry function (`main` or `handle`, and no other) may limit `read`, `write`, `net`, `env` and `process` to a scope, one or more plain text literals: `fn main() -> Unit uses io, read("data"), write("data/out"), net("api.example.org"), env("APP_PORT"), process("git")`. A directory is relative to the working directory (`"."` is that directory itself); a host is `host` or `host:port`. Other functions write the bare effect (`uses read`). Outside the scope a file function stops with R016, `net_request` returns an error, `environment_variable` stops with R024, and `run_process` with another program stops with R026. Use scopes when the task names the directories, hosts, variables or programs the program works with; without a scope `main` is not limited.
 
 ## Bindings
 
@@ -289,7 +289,7 @@ match read_text("notes/\(file)") {
 }
 ```
 
-- A text literal is `Html`, `Path` or `Sql` where that type is expected: a parameter (`http.html(200, "<p>\(name)</p>")`, `read_text("data/\(name).txt")`, `db_query(db, "SELECT ...", [])`), a return value, an annotated binding (`var out: Html = ""`), a field, or next to `+`/`==` with such a value. Anywhere else it is `Text`.
+- A text literal is `Html`, `Path` or `Sql` where that type is expected: a parameter (`http.html(200, "<p>\(name)</p>")`, `read_text("data/\(name).txt")`, `db_query(db, "SELECT ...", [])`), a return value, an annotated binding (`var out: Html = ""`), a field, or next to `+` with such a value. `==` does not do this: compare markup or a path as text, `to_text(page) == "..."`. Anywhere else it is `Text`.
 - `\(value)` in an `Html` literal is escaped (`<` becomes `&lt;`), so user input cannot become markup; an `Html` value is inserted as it is. Never call an escape function yourself.
 - `\(value)` in a `Path` literal must be one file name: empty, `.`, `..` or a name with `/` or `\` is runtime error R023. A `Path` value is inserted as it is: `"\(directory)/\(name)"`.
 - Only an `Int` can be inserted into an `Sql` literal (`"... LIMIT \(count)"`); for every other value (E0520) write `?1`, `?2` and pass the values in the list.
@@ -329,13 +329,13 @@ match read_text("notes/\(file)") {
 | `read_line`, `read_input` | `() -> Option[Text] uses io` (`.None` at end of input); `() -> Text uses io` (all of standard input) |
 | `read_text`, `write_text` | `(path: Path) -> Result[Text, FileError] uses read`; `(path: Path, content: Text) -> Result[Unit, FileError] uses write` (`FileError` is `.NotFound`, `.PermissionDenied` or `.Other(message)`) |
 | `list_directory`, `create_directory`, `remove_file` | `(path: Path) -> Result[List[Text], FileError] uses read` (names, sorted); the other two `-> Result[Unit, FileError] uses write` |
-| `read_file`, `write_file`, `file_exists` | `(path: Path) -> Text uses read`; `(path: Path, content: Text) -> Unit uses write`; `(path: Path) -> Bool uses read` (`read_file`/`write_file` stop with a runtime error on failure; prefer `read_text`/`write_text`) |
+| `file_exists` | `(path: Path) -> Bool uses read` |
 | `read_bytes`, `write_bytes` | `(path: Path) -> Result[Bytes, FileError] uses read`; `(path: Path, data: Bytes) -> Result[Unit, FileError] uses write` (binary files) |
 | `now`, `monotonic`, `sleep` | `() -> Int uses time` (milliseconds since 1970 UTC); `() -> Int uses time` (milliseconds, for measuring); `(ms: Int) -> Unit uses time` |
 | `format_time`, `parse_time`, `http_date` | `(ms: Int) -> Text` (`2026-11-08T14:52:38.123Z`); `(text: Text) -> Option[Int]` (RFC 3339); `(ms: Int) -> Text` (`Sun, 08 Nov 2026 14:52:38 GMT`) |
 | `random_int`, `random_bytes` | `(low: Int, high: Int) -> Int uses random` (high exclusive); `(n: Int) -> Bytes uses random` (secure, not repeatable; use `std/rng` for repeatable numbers) |
-| `environment_variable` | `(name: Text) -> Text uses env` (`""` when not set) |
-| `run_process` | `(program: Text, arguments: List[Text]) -> Int uses process` (waits; exit code, `-1` if it could not start) |
+| `environment_variable` | `(name: Text) -> Option[Text] uses env` (`.None` when not set) |
+| `run_process` | `(program: Text, arguments: List[Text]) -> Result[Int, Text] uses process` (waits; `.Ok(exit code)`, `.Error(reason)` if it could not start; the arguments are passed as given, so put `"--"` before one that comes from input) |
 | `log` | `(level: Text, message: Text) -> Unit uses log` (standard error / server error log) |
 | `code_points` | `(text: Text) -> List[Int]` (Unicode code points) |
 | `from_code_point` | `(code: Int) -> Text` |
@@ -345,17 +345,11 @@ match read_text("notes/\(file)") {
 | `exit` | `(code: Int) -> Never uses io` (exit code 0 to 255) |
 | `exit_with` | `(code: Int, message: Text) -> Never uses io` (prints `message` and a newline to standard error, then exits) |
 | `fail` | `(message: Text) -> Never` (stops with a runtime error; for impossible states) |
-| `bit_and`, `bit_or`, `bit_xor` | `(a: Int, b: Int) -> Int` (64-bit two's complement; `bit_and(-1, 255)` is `255`) |
-| `shift_left`, `shift_right` | `(value: Int, amount: Int) -> Int` (amount 0 to 63; `shift_left` is a runtime error when bits would be lost, so sign-extend with `if v >= 32768 { v - 65536 } else { v }`; `shift_right` is arithmetic: `shift_right(-5, 1)` is `-3`) |
 | `bytes`, `byte_values` | `(values: List[Int]) -> Bytes`; `(b: Bytes) -> List[Int]` |
 | `to_bytes`, `from_bytes` | `(text: Text) -> Bytes` (UTF-8); `(b: Bytes) -> Option[Text]` |
-| `sha256`, `hmac_sha256`, `equal_constant_time` | `(data: Bytes) -> Bytes`; `(key: Bytes, message: Bytes) -> Bytes`; `(a: Bytes, b: Bytes) -> Bool` |
-| `sha512`, `hmac_sha512`, `hkdf_sha256` | `(data: Bytes) -> Bytes`; `(key: Bytes, message: Bytes) -> Bytes`; `(secret: Bytes, salt: Bytes, info: Bytes, length: Int) -> Bytes` |
-| `aead_seal`, `aead_open` | ChaCha20-Poly1305: `(key: Bytes, nonce: Bytes, plaintext: Bytes, associated: Bytes) -> Bytes`; `(key, nonce, sealed, associated) -> Option[Bytes]` (32-byte key, 12-byte nonce never reused; prefer `std/crypto`) |
 | `base64_encode`, `hex_encode` / `base64_decode`, `hex_decode` | `(b: Bytes) -> Text` / `(text: Text) -> Option[Bytes]` |
 | `password_hash`, `password_verify` | `(password: Text) -> Text uses random` (PBKDF2); `(password: Text, hash: Text) -> Bool` |
 | `db_open`, `db_query`, `db_execute` | `(path: Path) -> Result[Database, Text]`; `(db: Database, sql: Sql, params: List[Text]) -> Result[List[Map[Text, Text]], Text]`; same arguments `-> Result[Int, Text]` (changed rows); all `uses db`. One statement per call, parameters `?1`, `?2`, never pasted into the SQL; NULL columns are absent from the row |
-| `rgb` | `(red: Int, green: Int, blue: Int) -> Int` (a color, each part 0 to 255) |
 | `assert` | `(condition: Bool) -> Unit` (in tests) |
 | `trusted_html`, `trusted_path` | `(text: Text) -> Html`; `(text: Text) -> Path` (see Html, Path and Sql) |
 
@@ -407,19 +401,10 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 
 `import std/json` (also `std/url`, `std/html`, `std/http`) and use names through the last path segment: `json.parse(text)`. The standard modules with effects need them on the import: `import std/logging uses log`, `import std/config uses env, read`, `import std/crypto uses random`, `import std/sound uses audio`, `import std/client uses net`. All others, `std/http` included, are imported without `uses`.
 
-- `std/json`: `enum Json { Null, Bool(value), Number(value: Decimal), String(value), Array(items), Object(fields: Map[Text, Json]) }`; `parse(text) -> Result[Json, Text]`, `encode(json) -> Text`, `field(json, name) -> Option[Json]`, `as_text`, `as_int`, `as_decimal`, `as_bool` (each `-> Option[...]`), `as_list(json) -> List[Json]`, `text_field(json, name)`, `int_field(json, name)`.
+- `std/json`: `enum Json { Null, Bool(value), Number(value: Decimal), String(value), Array(items), Object(fields: Map[Text, Json]) }`; `parse(text) -> Result[Json, Text]`, `encode(json) -> Text`, `field(json, name) -> Option[Json]`, `as_text`, `as_int`, `as_decimal`, `as_bool` (each `-> Option[...]`), `as_list(json) -> Option[List[Json]]`, `text_field(json, name)`, `int_field(json, name)`.
 - `std/url`: `percent_encode`, `percent_decode -> Option[Text]`, `parse_query(text) -> Map[Text, Text]`, `parse_query_all(text) -> Map[Text, List[Text]]`, `encode_query(map) -> Text`, `path_segments(path) -> List[Text]`.
 - `std/html`: `joined(parts: List[Html], separator: Html) -> Html`; `escape(text) -> Html` is the same as `\(text)` in an `Html` literal.
-- `std/bytes`: `read_u16_le`, `read_i16_le`, `read_u32_le`, `read_i32_le` (`(data: Bytes, at: Int) -> Int`), `read_ascii(data, at, count) -> Text` (stops at a zero byte).
 - `std/math`: `min`, `max`, `clamp(value, low, high)`, `abs`, `isqrt` (integer square root).
-- `std/fixed`: 16.16 fixed point: `one()`, `from_int`, `floor_int`, `mul`, `div`, `abs`, `sine(index, count)`, `cosine(index, count)` (angle `2π · index / count`), `sine_table(count)`, `cosine_table(count)`.
-- `std/palette`: `read(data: Bytes, at: Int) -> List[Int]` (256 colors from 768 RGB bytes, packed like `rgb`), `red`, `green`, `blue`.
-- `std/ppm`: `encode(width, height, pixels: List[Int], palette: List[Int]) -> Bytes` (P6 image of palette indexes; write it with `write_bytes`).
-- `std/raster`: `Image { width, height, pixels }` with `blank`, `from_pixels`, `fill`, `line`, `blit(image, source, x, y, transparent)`, `stretch(image, source, x, y, w, h, transparent)`, `remap(image, table)`, `Font` with `text` and `measure` (use as `set image = raster.fill(image, ...)`).
-- `std/sound`: `Sound { samples, rate }`, `from_wav(bytes)`, `tone(hz, ms, loudness)`, `position(dx, dy, right_x, right_y, range) -> [volume, pan]`, `play(sound, volume, pan)` (`uses audio`; the built-in is `play_sound(samples, rate, volume, pan)`).
-- `std/keys`: `Keys`, `none()`, `update(keys, event)`, `held(keys, name)`, `any_held(keys, names)`, `typed(keys, word)`, `forget_typed`, `release_all` (names compare in lower case).
-- `std/plane`: fixed-point 2D geometry: `intersect`, `crosses`, `orient`, `circle_touches`, `direction`.
-- `std/rng`: repeatable random numbers: `next(seed)`, `byte(seed)` and `roll(seed, low, high)`; the last two return `[value, next seed]`.
 - `std/crypto`: `encrypt(key, plaintext: Bytes, context: Text) -> Bytes` and `encrypt_text(key, text, context) -> Text` (`uses random`; random nonce included), `decrypt(key, sealed, context) -> Option[Bytes]`, `decrypt_text(key, token, context) -> Option[Text]` (`.None` if changed or the context differs), `new_key() -> Bytes uses random`, `derive_key(secret: Bytes, purpose: Text) -> Bytes` (32 bytes). Use it for encrypted cookies and tokens; `http.sign` only protects against changes.
 - `std/logging`: `Logger` is a value, passed to the functions that log: `let logger = logging.with_field(logging.new(.Info), "request", id)`, then `logging.info(logger, "saved", ["item": name])` (also `debug`, `warning`, `error`; the last argument is a `Map[Text, Text]`, `[:]` for none; `uses log`). Writes `[info] saved request=7f3a item=lamp`, values quoted and escaped. `Level` is `.Debug`, `.Info`, `.Warning`, `.Error`; `parse_level(text) -> Option[Level]`, `enabled(logger, level)`, `with_level`; `logger with { format: .Json }` for JSON lines; `render(logger, level, message, fields) -> Text` gives the line without writing it.
 - `std/config`: settings files (`key = value`, `[section]` prefixes keys as `section.key`, comment lines `#` or `;`, `"quoted values"`). `config.load(path: Path) -> Result[Config, Text]` (`uses read`), `parse(text, name)`, `from_map(defaults, "default")`, `merge(base, top)` (top wins), `from_environment(config, "APP") uses env` (`server.port` is read from `APP_SERVER_PORT`; only keys the configuration already has), `section(config, "server")`, `find(config, key) -> Option[Text]`, `has`, `names`, `with_value(config, key, value, origin)`, `encode(config) -> Text`. Typed: `get_text`, `get_int`, `get_decimal`, `get_float`, `get_bool`, `get_list` (comma separated), each `-> Result[T, Text]` whose error names the key and the file line. Usual start: `let settings = config.from_environment(config.merge(config.from_map(defaults, "default"), try config.load(path)), "APP")`. A local cannot be named `config` next to `import std/config`: use `settings`.
@@ -429,9 +414,6 @@ Error messages belong on standard error: `exit_with(1, "error: \(reason)")` repo
 
 Tests: `test "name" { assert(condition) }` at the top level of a file, run with `tessera1 test file.tes` (each test on its own thread; every effect except `ui`). `build` ignores tests.
 
-Windows (`uses ui`, one window; X11 on unix, GDI on Windows, same functions and same key names): `open_window(title, width, height)`, `fill_rectangle(x, y, w, h, color)`, `draw_line(x1, y1, x2, y2, thickness, color)`, `draw_circle(x, y, radius, thickness, color)`, `fill_circle(x, y, radius, color)`, `draw_text(x, y, text, color)`, `text_width(text)`, `draw_pixels(x, y, width, colors, scale)` (a whole image of `rgb` colors), `present()`; `next_event()` waits, `poll_event()` returns `Option[WindowEvent]` at once. `WindowEvent` is `.Click(x, y, button)`, `.Key(name)`, `.KeyUp(name)` or `.Close`. Key names: `"a"`, `"A"`, `"7"`, `" "`, `"Escape"`, `"Enter"`, `"Backspace"`, `"Tab"`, `"Left"`, `"Up"`, `"Right"`, `"Down"`, `"Shift"`, `"Control"`, `"Alt"`, `"F1"` to `"F12"`, `"Delete"`, `"Home"`, `"End"`, `"PageUp"`, `"PageDown"`; `KeyUp` uses the lowercase letter. Drawing is off-screen until `present()`.
-
-Sound (`uses audio`): `play_sound(samples: Bytes, rate: Int, volume: Int, pan: Int)` starts a sound and returns at once: 8-bit unsigned mono samples (128 is silence), rate 1,000 to 96,000, volume 0 to 100, pan -100 (left) to 100 (right); up to 16 at once. The sound goes to the sound card on Windows and to an audio player (`aplay` or `pw-cat`) on unix; without either, nothing is heard and the program continues.
 
 ## Tools
 
@@ -446,7 +428,7 @@ tessera1 ast file.tes / tessera1 render file.json
 tessera1 interpret main.tes [-- args...]
 ```
 
-`interpret` runs `main` without compiling it, with the same output, errors and exit code as the built program, when `main` uses only `io`, `args`, `env`, `time`, `random` and `log` (otherwise E0707); the same interpreter runs programs in a browser through `browser/tessera.js`, where they may also use the effect `page` (the web page: `page_select(selector) -> List[PageElement]`, `element_select`, `element_text`/`set_element_text`, `element_attribute` (`-> Option[Text]`)/`set_element_attribute`/`remove_element_attribute`, `element_has_class`/`add_element_class`/`remove_element_class`, `set_element_style`, `create_element(tag)`, `append_element(parent, child)`, `insert_element_before(parent, child, before)`, `on_event(element, "click", handler)` and `on_timer(element, ms, handler)` with `handler: fn(PageEvent) -> Unit uses page`, `prevent_default()`, `page_confirm`, `copy_to_clipboard`, `media_matches`, `stored_text`/`store_text`). `create_element` refuses tags that run code or load a document (`script`, `style`, `link`, `meta`, `base`, `iframe`, `object`, `embed`, ...) and `set_element_attribute` refuses `on...` names (use `on_event`), `style` (use `set_element_style`), `srcdoc`, and for `href`, `src`, `action` and the like any address that is not `http:`, `https:`, `mailto:`, `tel:` or relative: each is runtime error R025. Each event runs the program again with only its handler, so keep state in the page (classes, attributes). `PageEvent` has `kind`, `element`, `target`, `x`, `y`, `width`, `height` (Float, relative to `element`), `key` and `pointer`. `build` keeps the generated Rust as `program.rs`. Compiler exit codes: 0 ok, 1 compile errors, 2 usage error. `format` writes the one canonical text of a program. `fix` applies every fix the diagnostics carry (see below). `edit` applies typed changes and writes nothing unless the whole program still checks; operations: `add_fn`/`add_item` (`source`, `after`), `replace_fn` (`name`, `source`), `remove_fn` (`name`), `rename_symbol` (`from`, `to`; `Type.variant` or `Type.field`, or a local with `fn`), `set_effect` (`fn`, `uses`), `add_match_arm` (`fn`, `match`, `arm`), `insert_stmt_after`/`insert_stmt_before`/`replace_stmt` (`fn`, `anchor`: the statement's canonical first line, `source`), `remove_stmt`; `"file"` selects a module.
+`interpret` runs `main` without compiling it, with the same output, errors and exit code as the built program, when `main` uses only `io`, `args`, `env`, `time`, `random` and `log` (otherwise E0707). `build` keeps the generated Rust as `program.rs`. Compiler exit codes: 0 ok, 1 compile errors, 2 usage error. `format` writes the one canonical text of a program. `fix` applies every fix the diagnostics carry (see below). `edit` applies typed changes and writes nothing unless the whole program still checks (the operations are in `tessera-more.md`).
 
 Runtime errors (`R001` index out of bounds, `R002` overflow, `R003` division by zero, `R004` argument out of range, `R010` `fail`, `R019` `assert`, `R023` unsafe file name in a `Path`, ...) cannot be caught: the program prints `runtime error R001: ...` with the location to standard error and exits with code 70. Expected failures are `Result` values.
 

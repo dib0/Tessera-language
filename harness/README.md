@@ -40,6 +40,7 @@ harness/.venv/bin/python harness/harness.py report harness/results/<dir> ...
 
 ## Pieces
 
+- `reference/tessera-more.md`: what the tasks do not need (windows, sound, game modules, `page`, bit operations, cryptographic primitives, edit operations); not given to the model.
 - `reference/tessera.md`: the language reference the model gets (the complete basis for writing
   programs, modules, web applications and graphical programs). Every complete program in it
   compiles; the other examples are fragments. The Claude Code skill in `skills/tessera/` points to
