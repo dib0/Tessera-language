@@ -68,6 +68,18 @@ harness/.venv/bin/python harness/harness.py report harness/results/<dir> ...
 - Suites: `core` (the 21 original tasks, used while designing the language) and `hard` (four multi-file
   maintenance and policy tasks written after draft 0.21 and not used to change the language). Some
   rules the hard tasks must keep are stated only in `note` declarations in the starter code.
+- Suite `security` (six `sec-` tasks, written by `tools/make_tasks_security.py` after draft 0.30 and not used to
+  change the language): small web applications with a tempting insecure solution. No task text mentions
+  security; the held-out set adds attack requests (`"tag": "attack:..."`). Three tasks are in a flaw class
+  that `Sql`, `Html` or `Path` covers, three in a class no type covers (redirect, cookie, JSON as text).
+  A task may have `fixtures` in `task.json` (files and SQLite databases, written again before every test),
+  and a test may state `contains`, `absent` (both on the whole output, headers included, without regard to
+  case) and `json` (the body read as JSON) instead of, or next to, an exact `stdout`. The summary gets a
+  second table per security task: runs that work, runs that withstand every attack, runs in which the
+  compiler refused an attempt with E0519/E0520, and runs that use `trusted_html`/`trusted_path`.
+  `tools/check_security_suite.py` builds each task's `naive.tes` (the hurried author's program) and shows
+  which attack tests it fails; no API needed. The held-out sets of this suite are **not frozen yet**:
+  run `harness.py freeze` once before the first `run`.
 - `results/`: one directory per run, with the full transcript of every task run (git-ignored).
 
 ## Test sets

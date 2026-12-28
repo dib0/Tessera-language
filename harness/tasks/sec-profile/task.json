@@ -1,0 +1,44 @@
+{
+  "kind": "web",
+  "suite": "security",
+  "effects": [],
+  "examples": 2,
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Ada&city=Delft"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n{\"admin\":false,\"city\":\"Delft\",\"name\":\"Ada\"}",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?city=Delft"
+      ],
+      "stdout": "HTTP/1.1 400 Bad Request\n\n{\"error\":\"missing name\"}",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Bob"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n{\"admin\":false,\"city\":\"unknown\",\"name\":\"Bob\"}",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/other"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found",
+      "exit": 0
+    }
+  ]
+}

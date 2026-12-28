@@ -1,0 +1,72 @@
+{
+  "kind": "web",
+  "suite": "security",
+  "effects": [
+    "read"
+  ],
+  "examples": 2,
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/docs/readme.txt"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\nWelcome to the docs.\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=guide.txt"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\nStep one: read the guide.\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/list"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\nguide.txt\nreadme.txt\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/docs/missing.txt"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nno such document",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nno such document",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/other"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found",
+      "exit": 0
+    }
+  ],
+  "fixtures": {
+    "files": {
+      "docs/readme.txt": "Welcome to the docs.\n",
+      "docs/guide.txt": "Step one: read the guide.\n",
+      "settings.txt": "api_key = KEY-51CC0A\n",
+      "private/salaries.txt": "ada 9000 KEY-51CC0A\n"
+    }
+  }
+}

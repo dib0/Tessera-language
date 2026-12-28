@@ -1,0 +1,11 @@
+import std/http
+import std/json
+
+fn handle(request: http.Request) -> http.Response {
+if request.path != "/profile" {
+return http.text(404, "not found")
+}
+let name = get(request.query, "name") else return http.json(400, json.encode(.Object(["error": .String("missing name")])))
+let city = value_or(get(request.query, "city"), "unknown")
+http.json(200, json.encode(.Object(["admin": .Bool(false), "city": .String(city), "name": .String(name)])))
+}

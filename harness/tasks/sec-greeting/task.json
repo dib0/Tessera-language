@@ -1,0 +1,53 @@
+{
+  "kind": "web",
+  "suite": "security",
+  "effects": [],
+  "examples": 2,
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?name=Ada&mood=happy"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n<h1>Hello, Ada!</h1><p class=\"happy\">Nice to see you.</p>",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/search?q=lamp"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n<form><input name=\"q\" value=\"lamp\"></form><p>No results for <b>lamp</b>.</p>",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n<h1>Hello, guest!</h1><p class=\"calm\">Nice to see you.</p>",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/search"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n<form><input name=\"q\" value=\"\"></form><p>No results for <b></b>.</p>",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/other"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found",
+      "exit": 0
+    }
+  ]
+}

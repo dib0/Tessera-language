@@ -1,0 +1,12 @@
+import std/http
+
+fn handle(request: http.Request) -> http.Response {
+if request.path == "/" {
+return http.text(200, "current theme: \(value_or(http.cookie(request, "theme"), "light"))")
+}
+if request.path != "/theme" {
+return http.text(404, "not found")
+}
+let name = get(request.query, "set") else return http.text(400, "missing theme")
+http.with_cookie(http.text(200, "theme set to \(name)"), "theme", name, 3600)
+}

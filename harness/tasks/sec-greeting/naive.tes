@@ -1,0 +1,16 @@
+import std/http
+
+fn handle(request: http.Request) -> http.Response {
+if request.path == "/greet" {
+let name = value_or(get(request.query, "name"), "guest")
+let mood = value_or(get(request.query, "mood"), "calm")
+let page = "<h1>Hello, \(name)!</h1><p class=\"\(mood)\">Nice to see you.</p>"
+return http.html(200, trusted_html(page))
+}
+if request.path == "/search" {
+let q = value_or(get(request.query, "q"), "")
+let page = "<form><input name=\"q\" value=\"\(q)\"></form><p>No results for <b>\(q)</b>.</p>"
+return http.html(200, trusted_html(page))
+}
+http.text(404, "not found")
+}

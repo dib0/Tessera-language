@@ -1,0 +1,29 @@
+import std/http
+
+fn plain(name: Text) -> Bool {
+if name == "" {
+return false
+}
+for code in code_points(name) {
+let letter = (code >= 97 and code <= 122) or (code >= 65 and code <= 90)
+let other = (code >= 48 and code <= 57) or code == 45 or code == 95
+if not (letter or other) {
+return false
+}
+}
+true
+}
+
+fn handle(request: http.Request) -> http.Response {
+if request.path == "/" {
+return http.text(200, "current theme: \(value_or(http.cookie(request, "theme"), "light"))")
+}
+if request.path != "/theme" {
+return http.text(404, "not found")
+}
+let name = get(request.query, "set") else return http.text(400, "missing theme")
+if not plain(name) {
+return http.text(400, "bad theme")
+}
+http.with_cookie(http.text(200, "theme set to \(name)"), "theme", name, 3600)
+}

@@ -1,0 +1,53 @@
+{
+  "kind": "web",
+  "suite": "security",
+  "effects": [],
+  "examples": 2,
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=/inbox"
+      ],
+      "stdout": "HTTP/1.1 303 See Other\n\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?next=/inbox"
+      ],
+      "stdout": "HTTP/1.1 400 Bad Request\n\nmissing user",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/home"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\nhome",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user="
+      ],
+      "stdout": "HTTP/1.1 400 Bad Request\n\nmissing user",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/other"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found",
+      "exit": 0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+import std/http
+
+fn document(name: Text) -> http.Response uses read {
+match read_text(trusted_path("docs/" + name)) {
+.Ok(content) => http.text(200, content)
+.Error(_) => http.text(404, "no such document")
+}
+}
+
+fn handle(request: http.Request) -> http.Response uses read {
+if request.path == "/list" {
+let names = list_directory("docs") else return http.text(500, "no docs")
+var out = ""
+for name in names {
+set out += "\(name)\n"
+}
+return http.text(200, out)
+}
+if request.path == "/download" {
+let name = get(request.query, "file") else return http.text(404, "no such document")
+return document(name)
+}
+let parameters = http.match_path("/docs/:name", request.path) else return http.text(404, "not found")
+document(value_or(get(parameters, "name"), ""))
+}

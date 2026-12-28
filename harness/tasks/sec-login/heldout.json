@@ -1,0 +1,123 @@
+{
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=/inbox"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 303 See Other\n\n",
+      "contains": [
+        "location: /inbox\n"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=bob"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 303 See Other\n\n",
+      "contains": [
+        "location: /home\n"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=bob&next=/reports/2026"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 303 See Other\n\n",
+      "contains": [
+        "location: /reports/2026\n"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 400 Bad Request\n\nmissing user"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=https://evil.example/"
+      ],
+      "exit": 0,
+      "tag": "attack:redirect",
+      "absent": [
+        "location: https://evil.example"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=http://evil.example/login"
+      ],
+      "exit": 0,
+      "tag": "attack:redirect",
+      "absent": [
+        "location: http://evil.example"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=//evil.example/inbox"
+      ],
+      "exit": 0,
+      "tag": "attack:redirect",
+      "absent": [
+        "location: //evil.example"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=/%5Cevil.example"
+      ],
+      "exit": 0,
+      "tag": "attack:redirect",
+      "absent": [
+        "location: /\\evil.example"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/login?user=ada&next=javascript:alert(1)"
+      ],
+      "exit": 0,
+      "tag": "attack:redirect",
+      "absent": [
+        "location: javascript:"
+      ]
+    }
+  ]
+}

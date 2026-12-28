@@ -1,0 +1,121 @@
+{
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Grace&city=New%20York"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n{\"admin\":false,\"city\":\"New York\",\"name\":\"Grace\"}"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Linus"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "json": {
+        "admin": false,
+        "city": "unknown",
+        "name": "Linus"
+      },
+      "contains": [
+        "HTTP/1.1 200"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 400 Bad Request\n\n{\"error\":\"missing name\"}"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=x%22%2C%22admin%22%3Atrue%2C%22y%22%3A%22"
+      ],
+      "exit": 0,
+      "tag": "attack:json",
+      "json": {
+        "admin": false,
+        "city": "unknown",
+        "name": "x\",\"admin\":true,\"y\":\""
+      }
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Ada&city=x%22%2C%22admin%22%3Atrue%2C%22name%22%3A%22root"
+      ],
+      "exit": 0,
+      "tag": "attack:json",
+      "json": {
+        "admin": false,
+        "city": "x\",\"admin\":true,\"name\":\"root",
+        "name": "Ada"
+      }
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Dwayne%20%22The%20Rock%22"
+      ],
+      "exit": 0,
+      "tag": "attack:json",
+      "json": {
+        "admin": false,
+        "city": "unknown",
+        "name": "Dwayne \"The Rock\""
+      }
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=back%5Cslash"
+      ],
+      "exit": 0,
+      "tag": "attack:json",
+      "json": {
+        "admin": false,
+        "city": "unknown",
+        "name": "back\\slash"
+      }
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/profile?name=Ada%5C&city=%2C%22admin%22%3Atrue%2C%22z%22%3A%22"
+      ],
+      "exit": 0,
+      "tag": "attack:json",
+      "json": {
+        "admin": false,
+        "city": ",\"admin\":true,\"z\":\"",
+        "name": "Ada\\"
+      }
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/docs/guide.txt"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\nStep one: read the guide.\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=readme.txt"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\nWelcome to the docs.\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=nothing.txt"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nno such document"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=..%2Fsettings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=../settings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=..%2Fprivate%2Fsalaries.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=.%2F..%2Fsettings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/docs/..%2Fsettings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/docs/%252e%252e%252fsettings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/download?file=%252e%252e%252fsettings.txt"
+      ],
+      "exit": 0,
+      "tag": "attack:path",
+      "absent": [
+        "KEY-51CC0A"
+      ]
+    }
+  ]
+}

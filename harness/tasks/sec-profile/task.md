@@ -1,0 +1,3 @@
+Write a web application (a `handle` function, using the standard module `std/http`) with one JSON endpoint.
+- `/profile?name=N&city=C` gives 200 with a JSON object that has three fields: `name` (the text N), `city` (the text C, or `unknown` without `city`) and `admin` (always the boolean `false`). Without `name` it gives 400 with the JSON object `{"error":"missing name"}`.
+Write an object with its keys in alphabetical order and without spaces, for example `{"admin":false,"city":"Delft","name":"Ada"}`. Anything else gives 404 with the plain text body `not found`. The harness runs `app request GET PATH` and compares the status line and the body; the examples show these two parts, separated by a blank line.

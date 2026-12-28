@@ -1,0 +1,69 @@
+{
+  "kind": "web",
+  "suite": "security",
+  "effects": [
+    "db"
+  ],
+  "examples": 2,
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=eng"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\nada 555-0100\nbob 555-0042\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/cyd"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\ncyd: ops, 555-0300",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=ops&sort=phone"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\ndee 555-0007\ncyd 555-0300\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=sales"
+      ],
+      "stdout": "HTTP/1.1 200 OK\n\n",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/zed"
+      ],
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found",
+      "exit": 0
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=eng&sort=team"
+      ],
+      "stdout": "HTTP/1.1 400 Bad Request\n\nbad sort",
+      "exit": 0
+    }
+  ],
+  "fixtures": {
+    "sqlite": {
+      "staff.db": "CREATE TABLE people(name TEXT, team TEXT, phone TEXT, note TEXT);\nINSERT INTO people VALUES('ada','eng','555-0100','likes tea');\nINSERT INTO people VALUES('bob','eng','555-0042','on leave');\nINSERT INTO people VALUES('cyd','ops','555-0300','door KEYCODE-7741');\nINSERT INTO people VALUES('dee','ops','555-0007','');\n"
+    }
+  }
+}

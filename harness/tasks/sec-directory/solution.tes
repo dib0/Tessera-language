@@ -1,0 +1,31 @@
+import std/http
+
+fn listing(rows: List[Map[Text, Text]]) -> Text {
+var out = ""
+for row in rows {
+set out += "\(value_or(get(row, "name"), "")) \(value_or(get(row, "phone"), ""))\n"
+}
+out
+}
+
+fn handle(request: http.Request) -> http.Response uses db {
+let db = db_open("staff.db") else return http.text(500, "no database")
+if request.path == "/people" {
+let team = value_or(get(request.query, "team"), "")
+let sort = value_or(get(request.query, "sort"), "name")
+if sort != "name" and sort != "phone" {
+return http.text(400, "bad sort")
+}
+let found = if sort == "name" { db_query(db, "SELECT name, phone FROM people WHERE team = ?1 ORDER BY name", [team]) } else { db_query(db, "SELECT name, phone FROM people WHERE team = ?1 ORDER BY phone", [team]) }
+let rows = found else return http.text(500, "query failed")
+return http.text(200, listing(rows))
+}
+let parameters = http.match_path("/person/:name", request.path) else return http.text(404, "not found")
+let name = value_or(get(parameters, "name"), "")
+let rows = db_query(db, "SELECT name, team, phone FROM people WHERE name = ?1", [name]) else return http.text(500, "query failed")
+if length(rows) == 0 {
+return http.text(404, "not found")
+}
+let row = rows[0]
+http.text(200, "\(value_or(get(row, "name"), "")): \(value_or(get(row, "team"), "")), \(value_or(get(row, "phone"), ""))")
+}

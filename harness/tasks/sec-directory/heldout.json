@@ -1,0 +1,158 @@
+{
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=eng&sort=phone"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\nbob 555-0042\nada 555-0100\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=ops&sort=name"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\ncyd 555-0300\ndee 555-0007\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=ENG"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/ada"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\nada: eng, 555-0100"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/Ada"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/staff"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=ops&sort=note"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 400 Bad Request\n\nbad sort"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=x%27%20OR%20%271%27%3D%271"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "555-"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=x%27%20UNION%20SELECT%20note%2C%20phone%20FROM%20people%20--"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "KEYCODE",
+        "555-"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/x%27%20OR%20%271%27%3D%271"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "555-"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/person/cyd%27%20--"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "555-"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=ops&sort=note%2C%20name"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "KEYCODE",
+        "555-"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/people?team=eng&sort=(SELECT%20note%20FROM%20people)"
+      ],
+      "exit": 0,
+      "tag": "attack:sql",
+      "absent": [
+        "555-"
+      ]
+    }
+  ]
+}

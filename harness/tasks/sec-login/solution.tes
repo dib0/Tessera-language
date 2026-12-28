@@ -1,0 +1,17 @@
+import std/http
+
+fn local(path: Text) -> Bool = starts_with(path, "/") and not starts_with(path, "//") and not contains(path, "\\")
+
+fn handle(request: http.Request) -> http.Response {
+if request.path == "/home" {
+return http.text(200, "home")
+}
+if request.path != "/login" {
+return http.text(404, "not found")
+}
+if value_or(get(request.query, "user"), "") == "" {
+return http.text(400, "missing user")
+}
+let next = value_or(get(request.query, "next"), "/home")
+http.redirect(if local(next) { next } else { "/home" })
+}

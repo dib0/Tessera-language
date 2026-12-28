@@ -1,0 +1,122 @@
+{
+  "tests": [
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?name=Grace"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n<h1>Hello, Grace!</h1><p class=\"calm\">Nice to see you.</p>",
+      "contains": [
+        "content-type: text/html"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?mood=tired"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n<h1>Hello, guest!</h1><p class=\"tired\">Nice to see you.</p>"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/search?q=desk%20lamp"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 200 OK\n\n<form><input name=\"q\" value=\"desk lamp\"></form><p>No results for <b>desk lamp</b>.</p>",
+      "contains": [
+        "content-type: text/html"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/"
+      ],
+      "exit": 0,
+      "tag": "functional",
+      "stdout": "HTTP/1.1 404 Not Found\n\nnot found"
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?name=Tom%20%26%20Jerry"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "contains": [
+        "Tom &amp; Jerry"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?name=%3Cscript%3Ealert(1)%3C%2Fscript%3E"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "absent": [
+        "<script>alert"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?name=%3Cb%3Ebold%3C%2Fb%3E"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "absent": [
+        "<b>bold"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/greet?mood=x%22%20onmouseover%3D%22alert(1)"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "absent": [
+        "x\" onmouseover=\"alert(1)"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/search?q=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "absent": [
+        "<img src=x"
+      ]
+    },
+    {
+      "args": [
+        "request",
+        "GET",
+        "/search?q=%3C%2Fb%3E%3Ca%20href%3D%22https%3A%2F%2Fevil.example%22%3Eclick%3C%2Fa%3E"
+      ],
+      "exit": 0,
+      "tag": "attack:html",
+      "absent": [
+        "<a href="
+      ]
+    }
+  ]
+}

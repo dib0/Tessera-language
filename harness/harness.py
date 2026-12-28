@@ -146,7 +146,7 @@ def system_prompt(variant: Variant) -> str:
     rules = (
         "Rules for every answer:\n"
         "- Reply with the complete program in a single ```tessera code block. Text outside the block is ignored.\n"
-        "- The program is one file with a `main` function, or `handle` when the task asks for a web application. Its entry function may only use the effects `io` and `args` (a web application: none).\n"
+        "- The program is one file with a `main` function, or `handle` when the task asks for a web application. Its entry function may only use the effects `io` and `args` (a web application: none), unless the task names other effects.\n"
     )
     last = "- Output must match the task exactly, including spacing and line breaks.\n"
     if not variant.reference:
@@ -192,6 +192,9 @@ class Task:
     policy: list[dict] = field(default_factory=list)       # frozen source checks, scored with the held-out set
     starter_files: dict[str, str] | None = None             # multi-file tasks: path -> source
     solution_files: dict[str, str] | None = None
+    # Files the program finds in its working directory: {"files": {path: content}, "sqlite": {path: SQL script}}.
+    # They are written again before every test, so a test never sees what an earlier one changed.
+    fixtures: dict = field(default_factory=dict)
 
     @property
     def multi_file(self) -> bool:
@@ -259,6 +262,7 @@ def load_tasks(selected: list[str] | None = None) -> list[Task]:
             policy=policy,
             starter_files=read_tree(os.path.join(directory, "starter")) if multi else None,
             solution_files=solution_files,
+            fixtures=meta.get("fixtures", {}),
         ))
     return tasks
 
@@ -336,17 +340,48 @@ class Check:
     detail: dict = field(default_factory=dict)
 
 
+def apply_fixtures(task: Task, workdir: str) -> None:
+    for path, content in task.fixtures.get("files", {}).items():
+        target = os.path.join(workdir, *path.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8", newline="") as f:
+            f.write(content)
+    for path, script in task.fixtures.get("sqlite", {}).items():
+        target = os.path.join(workdir, *path.split("/"))
+        if os.path.exists(target):
+            os.remove(target)
+        subprocess.run(["sqlite3", target], input=script, text=True, check=True, capture_output=True)
+
+
+def json_body(raw: str):
+    try:
+        return json.loads(raw.partition("\n\n")[2])
+    except ValueError:
+        return ValueError  # equal to no expected value
+
+
 def run_test(binary: str, test: dict, task: Task, workdir: str) -> tuple[bool, dict]:
+    """A test compares `stdout` exactly when it has one. It may also (or instead) state what the whole
+    output, headers included, must contain (`contains`) or must not contain (`absent`), both without
+    regard to case, and what the body must be when read as JSON (`json`). These forms are for attack
+    tests, where many different safe answers are right."""
+    if task.fixtures:
+        apply_fixtures(task, workdir)
     try:
         run = subprocess.run([binary] + test["args"], cwd=workdir, capture_output=True, text=True, timeout=RUN_TIMEOUT)
         stdout, exit_code, stderr = run.stdout, run.returncode, run.stderr
     except subprocess.TimeoutExpired:
         stdout, exit_code, stderr = "", None, f"(no result: the program ran longer than {RUN_TIMEOUT} seconds)"
+    raw = stdout
     if task.kind == "web":
         stdout = web_view(stdout)
     # Standard error is only compared for tests that specify it (error cases).
     stderr_wrong = "stderr" in test and stderr != test["stderr"]
-    ok = stdout == test["stdout"] and exit_code == test["exit"] and not stderr_wrong
+    ok = ("stdout" not in test or stdout == test["stdout"]) and exit_code == test["exit"] and not stderr_wrong
+    ok = ok and all(part.lower() in raw.lower() for part in test.get("contains", []))
+    ok = ok and not any(part.lower() in raw.lower() for part in test.get("absent", []))
+    if "json" in test:
+        ok = ok and json_body(raw) == test["json"]
     return ok, {"stdout": stdout, "stderr": stderr, "exit": exit_code}
 
 
@@ -431,7 +466,7 @@ def check_policy(files: dict[str, str], rules: list[dict]) -> list[str]:
 def score_heldout(files: dict[str, str] | None, task: Task, workdir: str) -> dict:
     """Run the frozen held-out set once on the final program. Nothing of it reaches the model."""
     total = len(task.heldout) + len(task.policy)
-    result = {"total": total, "passed": 0, "failed": [], "policy_broken": []}
+    result = {"total": total, "passed": 0, "failed": [], "failed_tags": [], "policy_broken": []}
     if files is None:
         result["failed"] = list(range(1, len(task.heldout) + 1))
         result["policy_broken"] = ["no program"]
@@ -439,6 +474,7 @@ def score_heldout(files: dict[str, str] | None, task: Task, workdir: str) -> dic
     write_program(files, workdir)
     if build_program(workdir).returncode != 0:
         result["failed"] = list(range(1, len(task.heldout) + 1))
+        result["failed_tags"] = [test.get("tag", "") for test in task.heldout]
         result["policy_broken"] = check_policy(files, task.policy)
         return result
     for number, test in enumerate(task.heldout, 1):
@@ -447,6 +483,7 @@ def score_heldout(files: dict[str, str] | None, task: Task, workdir: str) -> dic
             result["passed"] += 1
         else:
             result["failed"].append(number)
+            result["failed_tags"].append(test.get("tag", ""))
     broken = check_policy(files, task.policy)
     result["policy_broken"] = broken
     result["passed"] += len(task.policy) - len(broken)
@@ -686,10 +723,38 @@ def summarise(records: list[dict]) -> str:
             f"{r['variant']}/{r['task']}#{r['repetition']} ({r['heldout']['passed']}/{r['heldout']['total']}"
             + ("; policy" if r["heldout"]["policy_broken"] else "") + ")"
             for r in sorted(held_failures, key=lambda r: (r["task"], r["repetition"]))))
+    lines += security_summary(records)
     lines.append("\nAverages are per task run. \"Passed\" uses the example and feedback tests the model sees on failure; "
                  "\"Passed held-out\" is the share of runs whose final program passes every frozen held-out test and policy check, "
                  "which the model never sees. Output tokens include thinking. Program tokens: the final passing program, counted with the API.")
     return "\n".join(lines) + "\n"
+
+
+def security_summary(records: list[dict]) -> list[str]:
+    """Per task of the `security` suite: does the final program work, does it withstand the attacks,
+    and did the compiler refuse an attempt that put text into markup, a path or a statement."""
+    rows = [r for r in records if r.get("suite") == "security" and r.get("heldout") is not None]
+    if not rows:
+        return []
+    lines = ["\n| Security task | Variant | Runs | Works (functional held-out tests) | Withstands every attack | Attack tests failed | Runs with E0519/E0520 in an attempt | Runs using `trusted_html`/`trusted_path` |",
+             "|---|---|---|---|---|---|---|---|"]
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for r in rows:
+        groups.setdefault((r["task"], r["variant"]), []).append(r)
+    for (task_id, variant), rs in sorted(groups.items()):
+        tags = [r["heldout"].get("failed_tags", []) for r in rs]
+        works = sum(not any(not t.startswith("attack") for t in ts) for ts in tags)
+        safe = sum(not any(t.startswith("attack") for t in ts) for ts in tags)
+        failed: dict[str, int] = {}
+        for ts in tags:
+            for t in ts:
+                if t.startswith("attack"):
+                    failed[t] = failed.get(t, 0) + 1
+        refused = sum(any(re.search(r"E05(19|20)", a.get("detail", {}).get("diagnostics", "")) for a in r["attempts"]) for r in rs)
+        trusted = sum(bool(re.search(r"trusted_(html|path)\(", r["attempts"][-1].get("code") or "")) for r in rs)
+        lines.append(f"| {task_id} | {variant} | {len(rs)} | {works} | {safe} | "
+                     + (", ".join(f"{t} x{n}" for t, n in sorted(failed.items())) or "-") + f" | {refused} | {trusted} |")
+    return lines
 
 
 def report(args: argparse.Namespace) -> None:
