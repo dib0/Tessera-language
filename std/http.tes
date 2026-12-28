@@ -5,6 +5,7 @@
 // The same program runs as CGI, as an HTTP server, as a FastCGI server, or inside nginx,
 // Apache and IIS; see hosts/README.md.
 
+import std/json
 import std/url
 
 pub type Header {
@@ -48,7 +49,8 @@ let pair = trim(part)
 let position = index_of(pair, "=") else continue
 let name = slice_text(pair, 0, position)
 if not contains(result, name) {
-set result = put(result, name, slice_text(pair, position + 1, length(pair)))
+let raw = slice_text(pair, position + 1, length(pair))
+set result = put(result, name, value_or(url.percent_decode(raw), raw))
 }
 }
 result
@@ -90,14 +92,36 @@ let base = response(status, "text/html; charset=utf-8", to_text(body))
 base with { headers: base.headers + [Header { name: "content-security-policy", value: "default-src 'self'; frame-ancestors 'none'" }, Header { name: "x-frame-options", value: "DENY" }] }
 }
 
-pub fn json(status: Int, body: Text) -> Response = response(status, "application/json", body)
+note "A JSON response is made from a `json.Json` value, never from text, so a value from a request cannot add a field or end the document. For JSON the program already holds as text: `http.response(status, \"application/json\", text)`."
+pub fn json(status: Int, value: json.Json) -> Response = response(status, "application/json", json.encode(value))
 
 pub fn bytes_response(status: Int, content_type: Text, body: Bytes) -> Response {
 Response { status: status, headers: security_headers() + [Header { name: "content-type", value: content_type }], body: body }
 }
 
 note "303 See Other: after a form post, the browser follows with a GET."
-pub fn redirect(location: Text) -> Response = text(303, "") with { headers: security_headers() + [Header { name: "location", value: location }] }
+note "The redirect of `redirect` stays on this site: `location` is a path that starts with one `/`. Anything else (another site, `//host`, a backslash, a control character) stops the request, so an address taken from a request cannot send a visitor elsewhere."
+pub fn redirect(location: Text) -> Response {
+if not local_path(location) {
+fail("http.redirect goes only to a path on this site, such as `/items`; for another address use http.redirect_external")
+}
+redirect_external(location)
+}
+
+note "A redirect to any address. Never pass an address from a request."
+pub fn redirect_external(address: Text) -> Response = text(303, "") with { headers: security_headers() + [Header { name: "location", value: address }] }
+
+fn local_path(location: Text) -> Bool {
+if not starts_with(location, "/") or starts_with(location, "//") {
+return false
+}
+for code in code_points(location) {
+if code < 32 or code == 92 or code == 127 {
+return false
+}
+}
+true
+}
 
 pub fn not_found() -> Response = text(404, "not found\n")
 
@@ -112,9 +136,25 @@ set kept += [h]
 r with { headers: kept + [Header { name: lower, value: value }] }
 }
 
-note "Adds a cookie with safe defaults: HttpOnly, Secure, SameSite=Lax, path `/`. `max_age` in seconds; 0 deletes the cookie."
+note "Adds a cookie with safe defaults: HttpOnly, Secure, SameSite=Lax, path `/`. `max_age` in seconds; 0 deletes the cookie. The value is percent-encoded (and decoded again by `cookies`), so it cannot add an attribute such as `Domain`; a name that is not letters, digits, `-` or `_` stops the request."
 pub fn with_cookie(r: Response, name: Text, value: Text, max_age: Int) -> Response {
-r with { headers: r.headers + [Header { name: "set-cookie", value: "\(name)=\(value); Max-Age=\(max_age); Path=/; HttpOnly; Secure; SameSite=Lax" }] }
+if not cookie_name(name) {
+fail("http.with_cookie: a cookie name is letters, digits, `-` and `_`")
+}
+r with { headers: r.headers + [Header { name: "set-cookie", value: "\(name)=\(url.percent_encode(value)); Max-Age=\(max_age); Path=/; HttpOnly; Secure; SameSite=Lax" }] }
+}
+
+fn cookie_name(name: Text) -> Bool {
+if name == "" {
+return false
+}
+for code in code_points(name) {
+let letter = (code >= 97 and code <= 122) or (code >= 65 and code <= 90)
+if not (letter or (code >= 48 and code <= 57) or code == 45 or code == 95) {
+return false
+}
+}
+true
 }
 
 // ---------- signed values, sessions and CSRF tokens ----------

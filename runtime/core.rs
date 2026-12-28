@@ -120,10 +120,12 @@ fn t_check_path_for(kind: &str, path: &str, loc: &str) -> std::path::PathBuf {
     let relative = std::path::Path::new(path);
     let plain = relative.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
     if !plain { t_fail("R016", format!("path `{}` is outside the allowed directory", path), loc) }
-    if let Some(directories) = scope {
+    let mut matched: Vec<String> = Vec::new();
+    if let Some(directories) = &scope {
         let names = |p: &std::path::Path| -> Vec<std::ffi::OsString> { p.components().filter_map(|c| match c { std::path::Component::Normal(n) => Some(n.to_os_string()), _ => None }).collect() };
         let wanted = names(relative);
-        let inside = directories.iter().any(|d| wanted.starts_with(&names(std::path::Path::new(d))));
+        matched = directories.iter().filter(|d| wanted.starts_with(&names(std::path::Path::new(d)))).map(|d| d.to_string()).collect();
+        let inside = !matched.is_empty();
         if !inside { t_fail("R016", format!("path `{}` is outside the directories that `{}` in the program's signature allows", path, kind), loc) }
     }
     let full = root.join(relative);
@@ -131,6 +133,12 @@ fn t_check_path_for(kind: &str, path: &str, loc: &str) -> std::path::PathBuf {
         if let Some(existing) = full.ancestors().find(|a| a.exists()) {
             if let Ok(real) = existing.canonicalize() {
                 if !real.starts_with(&canonical_root) { t_fail("R016", format!("path `{}` is outside the allowed directory", path), loc) }
+                // A scope is a place, not a spelling: a link inside an allowed directory that leads out of
+                // it is outside. A directory of the scope that does not exist yet has nothing to lead out.
+                if scope.is_some() {
+                    let inside = matched.iter().any(|d| match root.join(d).canonicalize() { Ok(allowed) => real.starts_with(&allowed), Err(_) => true });
+                    if !inside { t_fail("R016", format!("path `{}` leads outside the directories that `{}` in the program's signature allows", path, kind), loc) }
+                }
             }
         }
     }

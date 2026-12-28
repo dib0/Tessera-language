@@ -1,0 +1,6 @@
+import std/http
+
+fn main() -> Unit uses io, args {
+let name = if length(args()) == 0 { "sid; Domain" } else { "sid" }
+print(to_text(http.with_cookie(http.text(200, "x"), name, "1", 60).status))
+}

@@ -2077,7 +2077,9 @@ pub fn tw_request_command(app: fn(RawRequest) -> RawResponse, args: &[String]) -
     let resp = tw_run_request(app, RawRequest { method, path, query, remote_addr: "127.0.0.1".to_string(), headers, body });
     let mut out = format!("HTTP/1.1 {} {}\n", resp.status, tw_reason(resp.status));
     for (n, v) in &resp.headers {
-        out.push_str(&format!("{}: {}\n", n.replace(['\r', '\n'], " "), v.replace(['\r', '\n'], " ")));
+        // The same check as the server: a header that it would not send is not shown either.
+        if !tw_header_allowed(n, v, false) { continue; }
+        out.push_str(&format!("{}: {}\n", n, v));
     }
     out.push('\n');
     let mut bytes = out.into_bytes();

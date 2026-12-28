@@ -1,0 +1,6 @@
+fn main() -> Unit uses io, args, read("data") {
+match read_text(trusted_path(args()[0])) {
+.Ok(text) => print(trim(text))
+.Error(_) => print("no file")
+}
+}

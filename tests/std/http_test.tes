@@ -32,3 +32,39 @@ let name = "<script>alert(1)</script>"
 let r = http.html(200, "<p>Hello \(name)</p>")
 assert(http.response_text(r) == "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>")
 }
+
+fn header_of(r: http.Response, name: Text) -> Text {
+for h in r.headers {
+if h.name == name {
+return h.value
+}
+}
+""
+}
+
+test "a redirect to a path of this site keeps the path" {
+assert(header_of(http.redirect("/items?done=1"), "location") == "/items?done=1")
+assert(http.redirect("/").status == 303)
+}
+
+test "a redirect to another address is said in the name" {
+assert(header_of(http.redirect_external("https://example.org/"), "location") == "https://example.org/")
+}
+
+test "a cookie value cannot add an attribute" {
+let r = http.with_cookie(http.text(200, "x"), "theme", "dark; Domain=evil.example", 60)
+assert(header_of(r, "set-cookie") == "theme=dark%3B%20Domain%3Devil.example; Max-Age=60; Path=/; HttpOnly; Secure; SameSite=Lax")
+}
+
+test "a cookie value is read back as it was written" {
+let request = http.request("GET", "/", "") with { headers: ["cookie": "a=1; theme=dark%3B%20Domain%3Devil.example; raw=100%"] }
+assert(http.cookie(request, "theme") == .Some("dark; Domain=evil.example"))
+assert(http.cookie(request, "a") == .Some("1"))
+assert(http.cookie(request, "raw") == .Some("100%"))
+}
+
+test "a json response is made from a value, so text in it stays text" {
+let name = "x\", \"admin\": true, \"y\": \""
+let r = http.json(200, .Object(["admin": .Bool(false), "name": .String(name)]))
+assert(http.response_text(r) == "{\"admin\":false,\"name\":\"x\\\", \\\"admin\\\": true, \\\"y\\\": \\\"\"}")
+}

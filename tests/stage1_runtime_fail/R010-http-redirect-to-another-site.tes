@@ -1,0 +1,6 @@
+import std/http
+
+fn main() -> Unit uses io, args {
+let next = if length(args()) == 0 { "https://evil.example/" } else { "/home" }
+print(to_text(http.redirect(next).status))
+}

@@ -473,6 +473,12 @@ fn web_application_runs_in_every_host() {
     let passing = Command::new(stage1()).arg("test").arg(&app).arg("-o").arg(binary(&dir, "web_tests")).output().unwrap();
     assert_eq!(passing.status.code(), Some(0), "{}", text(&passing));
     assert!(text(&passing).contains("2 passed, 0 failed"), "{}", text(&passing));
+    // The test host shows the headers the server would send: one with a line break in it is not sent.
+    let echoed = run(&["request", "GET", "/echo?v=plain"]);
+    assert!(text(&echoed).contains("x-echo: plain"), "{}", text(&echoed));
+    let split = run(&["request", "GET", "/echo?v=a%0d%0aSet-Cookie:%20x=1"]);
+    assert!(text(&split).starts_with("HTTP/1.1 200") && !text(&split).contains("x-echo") && !text(&split).to_lowercase().contains("set-cookie"), "{}", text(&split));
+
     let failing = Command::new(stage1()).arg("test").arg(root().join("tests/web/failing_test.tes")).arg("-o").arg(binary(&dir, "failing_tests")).output().unwrap();
     assert_eq!(failing.status.code(), Some(1), "{}", text(&failing));
     assert!(text(&failing).contains("1 passed, 1 failed") && text(&failing).contains("R019"), "{}", text(&failing));
@@ -625,6 +631,56 @@ fn edit_operations_report_each_problem() {
         assert!(text(&out).contains(&format!("\"code\":\"{}\"", code)), "{}: expected {} in {}", op, code, text(&out));
     }
     assert_eq!(std::fs::read_to_string(dir.join("main.tes")).unwrap(), before, "a refused operation changed a file");
+}
+
+/// A scope names a place: a link inside an allowed directory that leads out of it is outside (R016).
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_lead_out_of_a_scope() {
+    let exe = build_host_program("scope_link");
+    let dir = work_dir().join("scope_link");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("data/sub")).unwrap();
+    std::fs::write(dir.join("data/a.txt"), "inside\n").unwrap();
+    std::fs::write(dir.join("secret.txt"), "outside\n").unwrap();
+    std::os::unix::fs::symlink("../secret.txt", dir.join("data/link.txt")).unwrap();
+    std::os::unix::fs::symlink("a.txt", dir.join("data/same.txt")).unwrap();
+    let run = |path: &str| Command::new(&exe).arg(path).current_dir(&dir).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run("data/a.txt").stdout), "inside\n");
+    assert_eq!(String::from_utf8_lossy(&run("data/same.txt").stdout), "inside\n");
+    assert_eq!(String::from_utf8_lossy(&run("data/sub/none.txt").stdout), "no file\n");
+    let out = run("data/link.txt");
+    assert_eq!(out.status.code(), Some(70));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("runtime error R016") && out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Forms carried over from other languages: the first line of each program names a piece of the
+/// `help:` line the compiler must give (spec section 13).
+#[test]
+fn foreign_forms_get_a_help_line() {
+    let files = tes_files("tests/stage1_help");
+    assert!(files.len() >= 18);
+    for path in files {
+        let source = std::fs::read_to_string(&path).unwrap();
+        let wanted = source.lines().next().unwrap().strip_prefix("// help: ").expect("first line is `// help: ...`").to_string();
+        let out = Command::new(stage1()).arg("check").arg(&path).output().unwrap();
+        let report = String::from_utf8_lossy(&out.stderr).to_string();
+        assert_eq!(out.status.code(), Some(1), "{}", path.display());
+        assert!(report.lines().any(|l| l.trim_start().starts_with("help:") && l.contains(&wanted)), "{}: no help with {:?} in\n{}", path.display(), wanted, report);
+    }
+}
+
+/// `xs.push(2)` has no fix that is certainly right: `append(xs, 2)` as a statement would be made
+/// to compile by the next fix (`let _ = ...`) and would silently add nothing.
+#[test]
+fn fix_does_not_turn_a_push_into_a_discarded_value() {
+    let dir = work_dir().join("fix_push");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(root().join("tests/stage1_help/push-on-a-list.tes"), dir.join("push.tes")).unwrap();
+    let out = run_stage1(&["fix", "push.tes"], &dir);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let fixed = std::fs::read_to_string(dir.join("push.tes")).unwrap();
+    assert!(!fixed.contains("append") && !fixed.contains("let _"), "{}", fixed);
 }
 
 #[test]

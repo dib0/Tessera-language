@@ -20,6 +20,9 @@ let _ = db_execute(db, "INSERT INTO items (name) VALUES (?1)", [name]) else retu
 log("info", "added \(name)")
 return http.redirect("/items")
 }
+if request.path == "/echo" {
+return http.with_header(http.text(200, "echo\n"), "x-echo", value_or(get(request.query, "v"), ""))
+}
 if request.path == "/items" {
 let db = open_database() else return http.text(500, "no database\n")
 let rows = db_query(db, "SELECT id, name FROM items ORDER BY id", []) else return http.text(500, "query failed\n")
@@ -27,7 +30,7 @@ var items: List[json.Json] = []
 for row in rows {
 set items += [json.Json.Object(["id": json.Json.String(value_or(get(row, "id"), "")), "name": json.Json.String(value_or(get(row, "name"), ""))])]
 }
-return http.json(200, json.encode(.Array(items)))
+return http.json(200, .Array(items))
 }
 match route {
 .Some(parameters) => http.text(200, "item \(value_or(get(parameters, "id"), "?")) at \(format_time(now()))\n")
