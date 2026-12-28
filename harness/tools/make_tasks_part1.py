@@ -45,7 +45,7 @@ fn line(n: Int) -> Text {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     let n = parse(args()[0])
     for i in range(1, n + 1) {
         print(line(i))
@@ -86,7 +86,7 @@ fn roman(number: Int) -> Text {
     out
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var failed = false
     for argument in args() {
         let number = value_or(parse(argument), 0)
@@ -140,7 +140,7 @@ fn shift_word(word: Text, shift: Int) -> Text {
     from_code_points(out)
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     let arguments = args()
     let shift = parse_shift(arguments[0])
     var words: List[Text] = []
@@ -179,7 +179,7 @@ fn is_balanced(text: Text) -> Bool {
     length(stack) == 0
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     for argument in args() {
         print(if is_balanced(argument) { "balanced" } else { "unbalanced" })
     }
@@ -223,7 +223,7 @@ fn decode(text: Text) -> Text {
     out
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     let arguments = args()
     let result = if arguments[0] == "encode" { encode(arguments[1]) } else { decode(arguments[1]) }
     print(result)
@@ -241,7 +241,7 @@ fn parse(text: Text) -> Int {
     value
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     let limit = parse(args()[0])
     var composite: List[Bool] = []
     for step in range(0, limit + 1) {
@@ -265,7 +265,7 @@ fn main() -> Unit uses io, env {
 task("word-count", "write", """
 Write a program that counts words. Every command-line argument is one word. Words are compared case-insensitively and reported in lowercase. Print one line per distinct word, in order of first appearance, formatted as `word: count`.
 """, [t(["the", "cat", "The", "hat", "THE", "cat"], "the: 3\ncat: 2\nhat: 1\n"), t(["One"], "one: 1\n")], """
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var words: List[Text] = []
     var counts: List[Int] = []
     for argument in args() {
@@ -329,7 +329,7 @@ fn sort_all(texts: List[Text]) -> Result[List[Int], Text] {
     Result.Ok(sorted)
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     match sort_all(args()) {
         Result.Ok(sorted) => {
             var parts: List[Text] = []

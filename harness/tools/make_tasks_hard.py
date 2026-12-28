@@ -175,6 +175,6 @@ Without `--explain` the output format is unchanged.
     e(["pen:x:retail"], "error: invalid argument 1\n"),
     e(["pen:1:retail", "zz:1:retail"], "error: unknown product zz\n", stdout="pen 1 retail: 2.50\n"),
 ], policy=[
-    {"file": "main.tes", "contains": "import pricing uses nothing"},
+    {"file": "main.tes", "contains": "import pricing\n"},
     {"file": "pricing.tes", "absent": " uses "},
 ])

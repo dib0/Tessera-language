@@ -8,8 +8,8 @@ fn minutes(text: Text) -> Option[Int] {
 if length(text) != 4 {
 return .None
 }
-let hours = parse_int(slice_text(text, 0, 2)) else return .None
-let mins = parse_int(slice_text(text, 2, 4)) else return .None
+let hours = parse_int(slice(text, 0, 2)) else return .None
+let mins = parse_int(slice(text, 2, 4)) else return .None
 if hours < 0 or hours > 23 or mins < 0 or mins > 59 {
 return .None
 }

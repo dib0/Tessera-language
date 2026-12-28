@@ -6,7 +6,7 @@ fn discount_percent(argument: Text) -> Option[Int] {
 if not starts_with(argument, "discount:") {
 return .None
 }
-let percent = parse_int(slice_text(argument, 9, length(argument))) else return .None
+let percent = parse_int(slice(argument, 9, length(argument))) else return .None
 if percent < 0 or percent > 100 {
 return .None
 }

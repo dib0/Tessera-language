@@ -61,7 +61,7 @@ fn parse(text: Text) -> Option[Transaction] {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var balance = 0
     let arguments = args()
     for index in range(0, length(arguments)) {
@@ -145,7 +145,7 @@ fn evaluate(tokens: List[Text]) -> Result[Int, Text] {
     Result.Ok(stack[0])
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     match evaluate(args()) {
         Result.Ok(value) => print(to_text(value))
         Result.Error(message) => {
@@ -211,7 +211,7 @@ fn height(tree: Tree) -> Int {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var tree = Tree.Leaf
     for argument in args() {
         set tree = insert(tree, parse(argument))
@@ -233,7 +233,7 @@ fn parse(text: Text) -> Int {
     value
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     let arguments = args()
     let width = parse(arguments[0])
     var line = ""
@@ -270,7 +270,7 @@ fn cells(row: Text) -> List[Text] {
     out + [from_code_points(current)]
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var rows: List[List[Text]] = []
     for argument in args() {
         set rows += [cells(argument)]
@@ -305,7 +305,7 @@ fn signature(word: Text) -> List[Int] {
     counts
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var keys: List[List[Int]] = []
     var groups: List[List[Text]] = []
     for word in args() {
@@ -351,7 +351,7 @@ fn report(numbers: List[Int]) -> Unit uses io {
     print("average: " + to_text(total / length(numbers)))
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var numbers: List[Int] = []
     for argument in args() {
         set numbers += [parse(argument)]
@@ -379,7 +379,7 @@ fn report(numbers: List[Int]) -> Unit {
     print("average: " + total / length(numbers))
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var numbers = []
     for argument in args() {
         numbers + [parse(argument)]
@@ -407,7 +407,7 @@ fn count_vowels(word: Text) -> Int {
     count
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var total = 0
     for word in args() {
         let count = count_vowels(word)
@@ -433,7 +433,7 @@ fn count_vowels(word: Text) -> Int {
     count
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var total = 0
     for word in args() {
         let count = count_vowels(word)
@@ -478,7 +478,7 @@ fn area(shape: Shape) -> Int {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var total = 0
     for argument in args() {
         let value = area(parse(argument))
@@ -510,7 +510,7 @@ fn area(shape: Shape) -> Int {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     for argument in args() {
         print("\\(area(parse(argument)))")
     }
@@ -561,7 +561,7 @@ fn apply(stock: Stock, command: Text) -> Result[Stock, Text] {
     .Error("unknown command \\(command)")
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var stock = Stock { items: [], quantities: [] }
     for argument in args() {
         match apply(stock, argument) {
@@ -596,7 +596,7 @@ fn apply(stock: Stock, command: Text) -> Stock {
     }
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
     var stock = Stock { items: [], quantities: [] }
     for argument in args() {
         set stock = apply(stock, argument)

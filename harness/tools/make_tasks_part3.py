@@ -13,7 +13,7 @@ word: Text
 count: Int
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 var counts: Map[Text, Int] = [:]
 for word in args() {
 set counts = put(counts, word, value_or(get(counts, word), 0) + 1)
@@ -45,7 +45,7 @@ let fraction = if length(parts) > 1 { parts[1] } else { "" }
 "\\(parts[0]).\\(pad_right(fraction, 2, "0"))"
 }
 
-fn main() -> Unit uses io, env {
+fn main() -> Unit uses io, args {
 let arguments = args()
 if length(arguments) != 1 {
 exit_with(1, "error: invalid JSON")
