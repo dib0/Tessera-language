@@ -1,0 +1,4 @@
+// help: repeat a text with `repeat(text, count)`
+fn main() -> Unit uses io {
+print("-" * 3)
+}

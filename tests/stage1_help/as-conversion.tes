@@ -1,0 +1,5 @@
+// help: Tessera has no `as`: convert with `float(n)`, `to_int(x)` or `to_text(x)`
+fn main() -> Unit uses io {
+let a = 1 as Float
+print("\(a)")
+}

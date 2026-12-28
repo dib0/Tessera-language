@@ -1,0 +1,5 @@
+fn main() -> Unit uses io {
+var names = ["a"]
+set names = append(names, "b")
+print("\(length(concat(names, ["c"])))")
+}

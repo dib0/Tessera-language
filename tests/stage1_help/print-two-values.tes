@@ -1,0 +1,4 @@
+// help: `print` takes one text: put the values in one literal, e.g. `print("\(a) \(b)")`
+fn main() -> Unit uses io {
+print("a", "b")
+}

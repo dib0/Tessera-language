@@ -1,0 +1,5 @@
+// help: Tessera has no `**`: use `pow(base, exponent)` for `Float`, and `x * x` for a square
+fn main() -> Unit uses io {
+let a = 2 ** 3
+print("\(a)")
+}

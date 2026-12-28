@@ -1,0 +1,7 @@
+// help: compare with `option != .None`
+fn main() -> Unit uses io {
+let o = parse_int("1")
+if is_some(o) {
+print("x")
+}
+}

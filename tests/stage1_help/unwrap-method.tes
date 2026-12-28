@@ -1,0 +1,5 @@
+// help: Tessera has no `unwrap`: take the value with `value_or(option, default)`, `let x = option else ...`, `try` or `match`
+fn main() -> Unit uses io {
+let v = parse_int("1").unwrap()
+print("\(v)")
+}

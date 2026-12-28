@@ -74,29 +74,41 @@ fn stage1() -> &'static PathBuf {
     })
 }
 
-/// Three programs shared with the frozen stage 0 use the effects `fs` and `env` as stage 0 knows them. Draft 0.29 split
-/// them (`read`, `write`; `args`, `env`, and `exit` under `io`), so stage 1 gets a copy with the signature of `main` in
-/// its own spelling; everything else in the program, and so its behaviour, is the same text.
-const STAGE1_SPELLING: [(&str, &str, &str); 3] = [
+/// Programs shared with the frozen stage 0 are written in the language stage 0 knows. Draft 0.29 split the effects
+/// `fs` and `env` (`read`, `write`; `args`, `env`, and `exit` under `io`), and draft 0.31 replaced `append` and
+/// `concat` by `+`, which stage 0 does not have for lists. Stage 1 gets a copy with these lines in its own
+/// spelling; everything else in the program, and so its behaviour, is the same text.
+const STAGE1_SPELLING: [(&str, &str, &str); 10] = [
     ("semantics.tes", "fn main() -> Unit uses io, fs {", "fn main() -> Unit uses io, read, write {"),
+    ("semantics.tes", "let joined = concat(numbers, [6, 7])", "let joined = numbers + [6, 7]"),
+    ("semantics.tes", "set built = append(built, \"item\" + to_text(i))", "set built = built + [\"item\" + to_text(i)]"),
     ("R006-missing-file.tes", "fn main() -> Unit uses io, fs {", "fn main() -> Unit uses io, read {"),
     ("calculator.tes", "fn main() -> Unit uses io, env {", "fn main() -> Unit uses io, args {"),
+    ("calculator.tes", "set tokens = append(tokens, Token { kind: TokenKind.Number, value: value, column: start + 1 })", "set tokens = tokens + [Token { kind: TokenKind.Number, value: value, column: start + 1 }]"),
+    ("calculator.tes", "set tokens = append(tokens, Token { kind: single_char_kind(code), value: 0, column: index + 1 })", "set tokens = tokens + [Token { kind: single_char_kind(code), value: 0, column: index + 1 }]"),
+    ("calculator.tes", "append(tokens, Token { kind: TokenKind.End, value: 0, column: length(codes) + 1 })", "tokens + [Token { kind: TokenKind.End, value: 0, column: length(codes) + 1 }]"),
+    ("main.tes", "\"a\" => { set labels = append(labels, \"first\") }", "\"a\" => { set labels = labels + [\"first\"] }"),
+    ("main.tes", "_ => { set labels = append(labels, word) }", "_ => { set labels = labels + [word] }"),
 ];
 
 fn stage1_spelling(path: &Path) -> PathBuf {
     let name = path.file_name().unwrap().to_string_lossy().to_string();
+    let shared = ["tests/run", "tests/runtime_fail", "examples/valid", "tests/multi_file"].iter().any(|d| path.starts_with(root().join(d)));
+    if !shared || !STAGE1_SPELLING.iter().any(|(file, _, _)| *file == name) {
+        return path.to_path_buf();
+    }
+    let mut source = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     for (file, old, new) in STAGE1_SPELLING {
         if name == file {
-            let source = std::fs::read_to_string(path).unwrap();
-            assert!(source.contains(old), "{}: the line to respell is gone", path.display());
-            let dir = work_dir().join("stage1_spelling");
-            std::fs::create_dir_all(&dir).unwrap();
-            let copy = dir.join(&name);
-            std::fs::write(&copy, source.replace(old, new)).unwrap();
-            return copy;
+            assert!(source.contains(old), "{}: the line to respell is gone: {}", path.display(), old);
+            source = source.replace(old, new);
         }
     }
-    path.to_path_buf()
+    let dir = work_dir().join("stage1_spelling");
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join(&name);
+    std::fs::write(&copy, source).unwrap();
+    copy
 }
 
 fn tes_files(dir: &str) -> Vec<PathBuf> {
@@ -659,7 +671,7 @@ fn a_link_does_not_lead_out_of_a_scope() {
 #[test]
 fn foreign_forms_get_a_help_line() {
     let files = tes_files("tests/stage1_help");
-    assert!(files.len() >= 18);
+    assert!(files.len() >= 50);
     for path in files {
         let source = std::fs::read_to_string(&path).unwrap();
         let wanted = source.lines().next().unwrap().strip_prefix("// help: ").expect("first line is `// help: ...`").to_string();
@@ -734,7 +746,7 @@ fn interpreter_matches_compiled_programs() {
     files.push(root().join("tests/modules/run/main.tes"));
     let mut compared = 0;
     for path in files {
-        if path.file_name().unwrap() == "record_moves.tes" || STAGE1_SPELLING.iter().any(|(file, _, _)| path.file_name().unwrap() == *file) {
+        if path.file_name().unwrap() == "record_moves.tes" || stage1_spelling(&path) != path {
             continue;
         }
         let relative = path.strip_prefix(root()).unwrap().to_path_buf();

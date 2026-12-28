@@ -1,0 +1,7 @@
+// help: equality is `==`; Tessera has no `===`
+fn main() -> Unit uses io {
+let a = 1
+if a === 1 {
+print("x")
+}
+}

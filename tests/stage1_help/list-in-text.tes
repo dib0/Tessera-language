@@ -1,0 +1,5 @@
+// help: a list has no text form: turn each item into text and `join` them, or print the items in a `for` loop
+fn main() -> Unit uses io {
+let xs = [1]
+print("\(xs)")
+}

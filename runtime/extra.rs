@@ -145,11 +145,28 @@ fn t_write_bytes(path: Rc<String>, data: Rc<Vec<u8>>, loc: &str) -> Result<(), R
     t_fs_write(&path, data.as_slice(), loc).map_err(t_file_error)
 }
 // `env` with a scope on the entry function names the variables the program may read; any other name is a mistake in the program.
-fn t_environment_variable_at(name: Rc<String>, loc: &str) -> Rc<String> {
+// `.None` for a variable that is not set, so a program can tell that from an empty one.
+fn t_environment_value_at(name: Rc<String>, loc: &str) -> Option<Rc<String>> {
     if let Some(names) = t_scope_of("env") {
         if !names.iter().any(|n| *n == name.as_str()) { t_fail("R024", format!("environment variable `{}` is not among those that `env` in the signature of `main` allows", name), loc) }
     }
-    t_environment_variable(name)
+    #[cfg(target_arch = "wasm32")]
+    return crate::wasm_get(&format!("env/{}", name)).and_then(|v| String::from_utf8(v).ok()).map(Rc::new);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::env::var(name.as_str()).ok().map(Rc::new)
+}
+// `process` with a scope on the entry function names the programs that may be started. The exit code, or why there is none.
+fn t_start_process_at(program: Rc<String>, arguments: Rc<Vec<Rc<String>>>, loc: &str) -> Result<i64, Rc<String>> {
+    if let Some(names) = t_scope_of("process") {
+        if !names.iter().any(|n| *n == program.as_str()) { t_fail("R026", format!("program `{}` is not among those that `process` in the signature of `main` allows", program), loc) }
+    }
+    let _ = std::io::stdout().flush();
+    let mut command = std::process::Command::new(program.as_str());
+    for a in arguments.iter() { command.arg(a.as_str()); }
+    match command.status() {
+        Ok(status) => match status.code() { Some(c) => Ok(c as i64), None => Err(Rc::new(format!("`{}` was stopped before it ended", program))) },
+        Err(_) => Err(Rc::new(format!("`{}` could not be started", program))),
+    }
 }
 fn t_list_directory(path: Rc<String>, loc: &str) -> Result<Rc<Vec<Rc<String>>>, Rc<T_FileError>> {
     let entries = std::fs::read_dir(t_check_path_for("read", &path, loc)).map_err(t_file_error)?;

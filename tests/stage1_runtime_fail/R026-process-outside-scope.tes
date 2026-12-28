@@ -1,0 +1,8 @@
+fn started(program: Text) -> Bool uses process {
+match run_process(program, []) {
+.Ok(_) => true
+.Error(_) => false
+}
+}
+
+fn main() -> Unit uses io, process("tessera-test-no-such-program") = print(to_text(started("tessera-test-another-program")))

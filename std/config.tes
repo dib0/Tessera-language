@@ -167,7 +167,7 @@ pub fn from_environment(config: Config, prefix: Text) -> Config uses env {
 var out = config
 for key in keys(config.values) {
 let name = environment_name(prefix, key)
-let value = environment_variable(name)
+let value = value_or(environment_variable(name), "")
 if value != "" {
 set out = with_value(out, key, value, "environment variable \(name)")
 }

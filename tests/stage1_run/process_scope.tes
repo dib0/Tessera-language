@@ -1,0 +1,7 @@
+// Draft 0.31: `process` with a scope names the programs that may be started, and `run_process` gives a result.
+fn main() -> Unit uses io, process("tessera-test-no-such-program") {
+match run_process("tessera-test-no-such-program", ["--version"]) {
+.Ok(status) => print("ended with \(status)")
+.Error(reason) => print(reason)
+}
+}

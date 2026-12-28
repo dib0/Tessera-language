@@ -54,7 +54,7 @@ pub fn error_help(code: Text, span: Span, message: Text, help: Text) -> Diagnost
 Diagnostic { code: code, message: message, span: span, label: "", help: help, expected: "", actual: "", fixes: [] }
 }
 
-pub fn with_fix(d: Diagnostic, message: Text, edits: List[TextEdit]) -> Diagnostic = d with { fixes: append(d.fixes, Fix { message: message, edits: edits }) }
+pub fn with_fix(d: Diagnostic, message: Text, edits: List[TextEdit]) -> Diagnostic = d with { fixes: d.fixes + [Fix { message: message, edits: edits }] }
 
 pub fn with_types(d: Diagnostic, expected: Text, actual: Text) -> Diagnostic = d with { expected: expected, actual: actual }
 
@@ -79,11 +79,11 @@ var starts = [0]
 var index = 0
 while index < length(codes) {
 if codes[index] == 10 {
-set starts = append(starts, index + 1)
+set starts += [index + 1]
 }
 set index += 1
 }
-append(starts, length(codes))
+starts + [length(codes)]
 }
 
 note "Offset of a line and column, or -1 when it lies outside the text. Line `count + 1` column 1 is the end of the text."
@@ -125,7 +125,7 @@ return .Error("edit outside the text")
 if e.expect != "" and from_code_points(slice(codes, start, finish)) != e.expect {
 return .Error("the text is not `\(e.expect)`")
 }
-set ranges = append(ranges, EditRange { start: start, finish: finish, replacement: e.replacement, expect: e.expect })
+set ranges += [EditRange { start: start, finish: finish, replacement: e.replacement, expect: e.expect }]
 }
 let sorted = sort_ranges(ranges)
 var out: List[Text] = []
@@ -140,10 +140,10 @@ return .Error("overlapping edits")
 }
 set previous_start = r.start
 set replaced = r.finish > r.start
-set out = append(append(out, from_code_points(slice(codes, position, r.start))), r.replacement)
+set out = out + [from_code_points(slice(codes, position, r.start))] + [r.replacement]
 set position = r.finish
 }
-set out = append(out, from_code_points(slice(codes, position, length(codes))))
+set out += [from_code_points(slice(codes, position, length(codes)))]
 .Ok(join(out, ""))
 }
 
@@ -159,14 +159,14 @@ var i = 0
 var j = 0
 while i < length(left) and j < length(right) {
 if left[i].start <= right[j].start {
-set merged = append(merged, left[i])
+set merged += [left[i]]
 set i += 1
 } else {
-set merged = append(merged, right[j])
+set merged += [right[j]]
 set j += 1
 }
 }
-concat(concat(merged, slice(left, i, length(left))), slice(right, j, length(right)))
+merged + slice(left, i, length(left)) + slice(right, j, length(right))
 }
 
 note "Keeps only the fixes that apply cleanly to the source, so every fix a diagnostic carries can be applied as it is."
@@ -176,10 +176,10 @@ for d in diagnostics {
 var kept: List[Fix] = []
 for f in d.fixes {
 if fix_applies(f, files) {
-set kept = append(kept, f)
+set kept += [f]
 }
 }
-set out = append(out, d with { fixes: kept })
+set out += [d with { fixes: kept }]
 }
 out
 }
@@ -328,13 +328,13 @@ var start = 0
 var index = 0
 while index < length(codes) {
 if codes[index] == 10 {
-set lines = append(lines, from_code_points(slice(codes, start, index)))
+set lines += [from_code_points(slice(codes, start, index))]
 set start = index + 1
 }
 set index += 1
 }
 if start < length(codes) {
-set lines = append(lines, from_code_points(slice(codes, start, length(codes))))
+set lines += [from_code_points(slice(codes, start, length(codes)))]
 }
 lines
 }
@@ -346,12 +346,12 @@ var start = 0
 var index = 0
 while index < length(codes) {
 if codes[index] == separator {
-set parts = append(parts, from_code_points(slice(codes, start, index)))
+set parts += [from_code_points(slice(codes, start, index))]
 set start = index + 1
 }
 set index += 1
 }
-append(parts, from_code_points(slice(codes, start, length(codes))))
+parts + [from_code_points(slice(codes, start, length(codes)))]
 }
 
 pub fn split_on_text(text: Text, separator: Text) -> List[Text] {
@@ -363,14 +363,14 @@ var start = 0
 var index = 0
 while index + width <= length(codes) {
 if slice(codes, index, index + width) == sep {
-set parts = append(parts, from_code_points(slice(codes, start, index)))
+set parts += [from_code_points(slice(codes, start, index))]
 set index += width
 set start = index
 } else {
 set index += 1
 }
 }
-append(parts, from_code_points(slice(codes, start, length(codes))))
+parts + [from_code_points(slice(codes, start, length(codes)))]
 }
 
 fn hex_text(value: Int) -> Text {
@@ -381,13 +381,13 @@ let digits = code_points("0123456789abcdef")
 var remaining = value
 var reversed: List[Int] = []
 while remaining > 0 {
-set reversed = append(reversed, digits[remaining % 16])
+set reversed += [digits[remaining % 16]]
 set remaining = remaining / 16
 }
 var out: List[Int] = []
 var index = length(reversed) - 1
 while index >= 0 {
-set out = append(out, reversed[index])
+set out += [reversed[index]]
 set index -= 1
 }
 from_code_points(out)
@@ -410,9 +410,9 @@ let piece = match code {
 9 => "\\t"
 _ => if code >= 32 and code <= 126 { from_code_point(code) } else { "\\u{\(hex_text(code))}" }
 }
-set out = append(out, piece)
+set out += [piece]
 }
-join(append(out, "\""), "")
+join(out + ["\""], "")
 }
 
 pub fn json_string(text: Text) -> Text {
@@ -426,9 +426,9 @@ let piece = match code {
 9 => "\\t"
 _ => if code < 32 { "\\u\(left_padded(hex_text(code), 4, "0"))" } else { from_code_point(code) }
 }
-set out = append(out, piece)
+set out += [piece]
 }
-join(append(out, "\""), "")
+join(out + ["\""], "")
 }
 
 // ---------- rendering ----------
@@ -477,9 +477,9 @@ for f in fixes {
 var edits: List[Text] = []
 for e in f.edits {
 let s = e.span
-set edits = append(edits, "{\"file\":\(json_string(files[s.file].path)),\"line\":\(s.line),\"column\":\(s.col),\"end_line\":\(s.end_line),\"end_column\":\(s.end_col),\"replacement\":\(json_string(e.replacement))}")
+set edits += ["{\"file\":\(json_string(files[s.file].path)),\"line\":\(s.line),\"column\":\(s.col),\"end_line\":\(s.end_line),\"end_column\":\(s.end_col),\"replacement\":\(json_string(e.replacement))}"]
 }
-set parts = append(parts, "{\"message\":\(json_string(f.message)),\"edits\":[\(join(edits, ","))]}")
+set parts += ["{\"message\":\(json_string(f.message)),\"edits\":[\(join(edits, ","))]}"]
 }
 "[\(join(parts, ","))]"
 }
@@ -488,7 +488,7 @@ pub fn render_json(diagnostics: List[Diagnostic], files: List[SourceFile]) -> Te
 var parts: List[Text] = []
 for d in diagnostics {
 let s = d.span
-set parts = append(parts, "{\"severity\":\"error\",\"code\":\(json_string(d.code)),\"message\":\(json_string(d.message)),\"file\":\(json_string(files[s.file].path)),\"line\":\(s.line),\"column\":\(s.col),\"end_line\":\(s.end_line),\"end_column\":\(s.end_col),\"label\":\(json_or_null(d.label)),\"help\":\(json_or_null(d.help)),\"expected\":\(json_or_null(d.expected)),\"actual\":\(json_or_null(d.actual)),\"source_line\":\(json_or_null(source_line(files[s.file].text, s.line))),\"fixes\":\(fixes_json(d.fixes, files))}")
+set parts += ["{\"severity\":\"error\",\"code\":\(json_string(d.code)),\"message\":\(json_string(d.message)),\"file\":\(json_string(files[s.file].path)),\"line\":\(s.line),\"column\":\(s.col),\"end_line\":\(s.end_line),\"end_column\":\(s.end_col),\"label\":\(json_or_null(d.label)),\"help\":\(json_or_null(d.help)),\"expected\":\(json_or_null(d.expected)),\"actual\":\(json_or_null(d.actual)),\"source_line\":\(json_or_null(source_line(files[s.file].text, s.line))),\"fixes\":\(fixes_json(d.fixes, files))}"]
 }
 "{\"diagnostics\":[\(join(parts, ","))]}"
 }
@@ -518,14 +518,14 @@ var i = 0
 var j = 0
 while i < length(left) and j < length(right) {
 if comes_before(left[i], right[j]) {
-set merged = append(merged, left[i])
+set merged += [left[i]]
 set i += 1
 } else {
-set merged = append(merged, right[j])
+set merged += [right[j]]
 set j += 1
 }
 }
-concat(concat(merged, slice(left, i, length(left))), slice(right, j, length(right)))
+merged + slice(left, i, length(left)) + slice(right, j, length(right))
 }
 
 pub fn dedup_diagnostics(items: List[Diagnostic]) -> List[Diagnostic] {
@@ -533,11 +533,11 @@ var out: List[Diagnostic] = []
 for d in items {
 let count = length(out)
 if count == 0 {
-set out = append(out, d)
+set out += [d]
 } else {
 let previous = out[count - 1]
 if not (previous.span == d.span and previous.code == d.code and previous.message == d.message) {
-set out = append(out, d)
+set out += [d]
 }
 }
 }

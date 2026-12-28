@@ -1,5 +1,5 @@
 // Draft 0.29: `env` with a scope names the variables the program may read.
-fn setting(name: Text) -> Text uses env = environment_variable(name)
+fn setting(name: Text) -> Text uses env = value_or(environment_variable(name), "(not set)")
 
 fn main() -> Unit uses io, args, env("TESSERA_TEST_UNSET_VARIABLE", "TESSERA_TEST_OTHER") {
 print("[\(setting("TESSERA_TEST_UNSET_VARIABLE"))] \(length(args()))")

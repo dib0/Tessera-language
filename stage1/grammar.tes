@@ -21,7 +21,7 @@ fn list_schema(items: Text) -> Text = obj([kv("type", q("array")), kv("items", i
 fn enum_schema(values: List[Text]) -> Text {
 var quoted: List[Text] = []
 for v in values {
-set quoted = append(quoted, q(v))
+set quoted += [q(v)]
 }
 obj([kv("type", q("string")), kv("enum", "[\(join(quoted, ","))]")])
 }
@@ -47,9 +47,9 @@ fn object_schema(fields: List[Field]) -> Text {
 var properties: List[Text] = []
 var required: List[Text] = []
 for f in fields {
-set properties = append(properties, kv(f.name, f.schema))
+set properties += [kv(f.name, f.schema)]
 if f.required {
-set required = append(required, q(f.name))
+set required += [q(f.name)]
 }
 }
 obj([kv("type", q("object")), kv("properties", obj(properties)), kv("required", "[\(join(required, ","))]"), kv("additionalProperties", "false")])
@@ -60,10 +60,10 @@ fn node(kind: Text, fields: List[Field]) -> Text {
 var all = [need("kind", const_schema(kind))]
 for f in fields {
 if f.name != "comments" {
-set all = append(all, f)
+set all += [f]
 }
 }
-object_schema(append(all, comments()))
+object_schema(all + [comments()])
 }
 
 fn comments() -> Field = may("comments", list_schema(str_schema()))
@@ -101,7 +101,7 @@ let exprs = list_schema(e)
 let inits = list_schema(object_schema([need("name", str_schema()), need("value", e)]))
 let leaves = slice(leaf_expressions(), 0, 8)
 let compound = [node("interpolation", [need("parts", list_schema(any_of([str_schema(), e])))]), node("list", [need("items", exprs)]), node("map", [need("entries", list_schema(object_schema([need("key", e), need("value", e)])))]), node("call", [need("function", str_schema()), need("args", exprs)]), node("call_value", [need("callee", e), need("args", exprs)]), node("index", [need("target", e), need("index", e)]), node("field", [need("target", e), need("name", str_schema())]), node("with", [need("target", e), need("fields", inits)]), node("unary", [need("op", enum_schema(["-", "not"])), need("operand", e)]), node("try", [need("operand", e)]), node("binary", [need("op", enum_schema(binary_ops())), need("left", e), need("right", e)]), node("if", [need("condition", e), need("then", b), may("else", e)]), node("block", [need("statements", list_schema(s)), end_comments()]), node("match", [need("value", e), need("arms", list_schema(object_schema([comments(), need("pattern", ref("pattern")), need("body", s)]))), end_comments()]), node("record", [need("type", str_schema()), need("fields", inits)]), node("variant", [may("type", str_schema()), need("variant", str_schema()), may("args", exprs)]), node("return", [may("value", e)])]
-any_of(concat(leaves, compound))
+any_of(leaves + compound)
 }
 
 note "A statement is a binding, `set`, a loop, or an expression; at this level its parts are one level deeper."
@@ -137,7 +137,7 @@ let t = if depth == 0 { ref("type") } else { ref("type_0") }
 let strings = list_schema(str_schema())
 let typed_fields = list_schema(object_schema([comments(), need("name", str_schema()), need("type", t)]))
 let common = [comments(), need("name", str_schema()), may("pub", obj([kv("type", q("boolean"))])), may("notes", strings)]
-any_of([node("fn", concat(common, [need("params", list_schema(object_schema([need("name", str_schema()), need("type", t)]))), need("returns", t), may("uses", strings), may("scopes", list_schema(object_schema([need("effect", str_schema()), need("values", strings)]))), need("body", ref("expr\(top)"))])), node("type", concat(common, [need("fields", typed_fields)])), node("enum", concat(common, [need("variants", list_schema(object_schema([comments(), need("name", str_schema()), may("fields", typed_fields)])))])), node("import", [comments(), need("path", str_schema()), may("uses", strings)]), node("test", [comments(), need("name", str_schema()), need("body", ref("block\(top)"))])])
+any_of([node("fn", common + [need("params", list_schema(object_schema([need("name", str_schema()), need("type", t)]))), need("returns", t), may("uses", strings), may("scopes", list_schema(object_schema([need("effect", str_schema()), need("values", strings)]))), need("body", ref("expr\(top)"))]), node("type", common + [need("fields", typed_fields)]), node("enum", common + [need("variants", list_schema(object_schema([comments(), need("name", str_schema()), may("fields", typed_fields)])))]), node("import", [comments(), need("path", str_schema()), may("uses", strings)]), node("test", [comments(), need("name", str_schema()), need("body", ref("block\(top)"))])])
 }
 
 note "The JSON Schema of a file in the form `tessera1 ast` writes. `depth` 0 gives the recursive schema; a positive depth the unrolled one."
@@ -149,19 +149,19 @@ set defs = [kv("expr", expr_schema(l)), kv("stmt", stmt_schema(l)), kv("block", 
 } else {
 for k in range(0, depth + 1) {
 let l = level(depth, k)
-set defs = append(append(append(defs, kv("expr\(l.suffix)", expr_schema(l))), kv("stmt\(l.suffix)", stmt_schema(l))), kv("block\(l.suffix)", block_schema(l)))
+set defs = defs + [kv("expr\(l.suffix)", expr_schema(l))] + [kv("stmt\(l.suffix)", stmt_schema(l))] + [kv("block\(l.suffix)", block_schema(l))]
 }
 for k in range(0, 4) {
-set defs = append(defs, kv("type_\(k)", type_schema(depth, k)))
+set defs += [kv("type_\(k)", type_schema(depth, k))]
 }
 }
-set defs = append(append(defs, kv("pattern", pattern_schema())), kv("item", item_schema(depth)))
+set defs = defs + [kv("pattern", pattern_schema())] + [kv("item", item_schema(depth))]
 let root = object_schema([need("tessera_ast", obj([kv("type", q("integer")), kv("enum", "[1]")])), need("items", list_schema(ref("item"))), end_comments()])
 let body = slice(code_points(root), 1, length(code_points(root)))
 "{\(kv("$schema", q("https://json-schema.org/draft/2020-12/schema"))),\(kv("title", q("Tessera syntax tree (spec section 20.1)"))),\(kv("$defs", obj(defs))),\(from_code_points(body))\n"
 }
 
-fn op_schema(name: Text, fields: List[Field]) -> Text = object_schema(concat([need("op", const_schema(name)), may("file", str_schema())], fields))
+fn op_schema(name: Text, fields: List[Field]) -> Text = object_schema([need("op", const_schema(name)), may("file", str_schema())] + fields)
 
 note "One schema per operation, in the order of `edit.operation_names`; also usable as the input schemas of separate tools."
 pub fn operation_schemas() -> List[Text] {
@@ -177,8 +177,8 @@ let schemas = operation_schemas()
 var defs: List[Text] = []
 var refs: List[Text] = []
 for i in range(0, length(names)) {
-set defs = append(defs, kv(names[i], schemas[i]))
-set refs = append(refs, ref(names[i]))
+set defs += [kv(names[i], schemas[i])]
+set refs += [ref(names[i])]
 }
 let one = any_of(refs)
 "{\(kv("$schema", q("https://json-schema.org/draft/2020-12/schema"))),\(kv("title", q("Tessera edit operations (spec section 20.2)"))),\(kv("$defs", obj(defs))),\(kv("anyOf", "[\(one),\(list_schema(one))]"))}\n"

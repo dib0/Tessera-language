@@ -92,7 +92,7 @@ fn fail_parse(p: Parser, diagnostic: source.Diagnostic) -> Parser {
 if p.failed {
 return p
 }
-p with { diagnostics: append(p.diagnostics, diagnostic), failed: true }
+p with { diagnostics: p.diagnostics + [diagnostic], failed: true }
 }
 
 fn unexpected(p: Parser, expected: Text) -> Parser {
@@ -103,7 +103,7 @@ set d = d with { help: "Tessera has no tuples: use a record (`type Pair { ... }`
 } else if found.kind == .Comma {
 set d = source.with_fix(d with { help: "separate items here with a line break instead of a comma" }, "put a line break in place of the comma", [source.replace_expected(found.span, ",", "\n")])
 } else {
-let help = foreign_help(p, found)
+let help = foreign_help(p, found, expected)
 if help != "" {
 set d = d with { help: help }
 }
@@ -112,8 +112,13 @@ fail_parse(p, d)
 }
 
 note "What to write instead of a form from another language, or `\"\"`."
-fn foreign_help(p: Parser, found: lexer.Token) -> Text {
+fn foreign_help(p: Parser, found: lexer.Token, expected: Text) -> Text {
 let before = if p.pos > 0 { p.tokens[p.pos - 1].kind } else { lexer.TokenKind.Eof }
+let next = if p.pos + 1 < length(p.tokens) { p.tokens[p.pos + 1].kind } else { lexer.TokenKind.Eof }
+let by_place = place_help(found, before, next, expected)
+if by_place != "" {
+return by_place
+}
 if found.kind == .Dot and before == .Dot {
 return "Tessera has no `..`: a range is `range(start, end)`, and part of a list is `slice(list, start, end)`"
 }
@@ -131,8 +136,80 @@ match found.text {
 "elsif" => "write `else if`"
 "elseif" => "write `else if`"
 "mut" => "a binding that changes is declared with `var`, and changed with `set`"
+"struct" => "a record type is declared with `type Name { field: Type }`"
+"class" => "a record type is declared with `type Name { field: Type }`; functions take the record as a parameter"
+"def" => "a function is declared with `fn name(parameter: Type) -> Type { ... }`"
+"func" => "a function is declared with `fn name(parameter: Type) -> Type { ... }`"
+"function" => "a function is declared with `fn name(parameter: Type) -> Type { ... }`"
+"as" => "Tessera has no `as`: convert with `float(n)`, `to_int(x)` or `to_text(x)`"
 _ => ""
 }
+}
+
+note "Help that follows from the token found and what the parser wanted there."
+fn place_help(found: lexer.Token, before: lexer.TokenKind, next: lexer.TokenKind, expected: Text) -> Text {
+let kind = found.kind
+if expected == "an expression" {
+if kind == .Assign and before == .EqEq {
+return "equality is `==`; Tessera has no `===`"
+}
+if kind == .Gt and before == .Lt {
+return "not equal is written `!=`"
+}
+if kind == .Star and before == .Star {
+return "Tessera has no `**`: use `pow(base, exponent)` for `Float`, and `x * x` for a square"
+}
+if kind == .Slash and next == .Star {
+return "comments start with `//` and end at the end of the line; there are no block comments"
+}
+if kind == .Fn {
+return "Tessera has no anonymous functions: declare the function with a name and pass the name, e.g. `map(items, add_one)`"
+}
+return ""
+}
+if starts_with(expected, "`=`, `+=`") {
+if kind == .Plus and next == .Plus {
+return "write `set i += 1`"
+}
+if kind == .Star or kind == .Slash or kind == .Percent {
+return "only `+=` and `-=` exist: write the operation out, e.g. `set x = x * 2`"
+}
+return ""
+}
+if expected == "a binding name or `_`" and kind == .Dot {
+return "a pattern goes one level deep: bind the inner value to a name here and `match` on that name inside the arm"
+}
+if expected == "a loop variable name or `_`" and kind == .LParen {
+return "Tessera has no tuples: loop with `for i in range(0, length(items))` and read `items[i]`"
+}
+if starts_with(expected, "a pattern") and kind == .Else {
+return "the arm for every other value is `_ => ...`"
+}
+if expected == "a type" and kind == .LBracket {
+return "a list type is written `List[Int]`"
+}
+if expected == "`]`" and kind == .Colon {
+return "part of a list is `slice(list, start, end)`, part of a text `slice_text(text, start, end)`"
+}
+if expected == "`{`" and kind == .In {
+return "Tessera has no `in` operator: write `contains(list, item)`"
+}
+if expected == "`{`" and before == .RParen {
+return "the body of `if`, `while` and `for` is always a block: `if condition { ... }`"
+}
+if expected == "`(`" and kind == .Lt {
+return "a function cannot have type parameters of its own: write it for the type it is used with, e.g. `List[Int]`"
+}
+if expected == "`=`" and kind == .Lt {
+return "type arguments are written in square brackets: `List[Int]`, `Map[Text, Int]`"
+}
+if expected == "`=`" and kind == .Newline {
+return "a binding always starts with a value: `var count: Int = 0`"
+}
+if starts_with(expected, "end of line after a statement") and kind == .Colon {
+return "a record is written `TypeName { field: value }` and a map `[\"key\": value]`; braces alone are a block"
+}
+""
 }
 
 note "What to write for a constant that other languages spell with a capital."
@@ -232,7 +309,7 @@ set p = advance(p)
 }
 } else {
 set p = result.parser
-set items = append(items, result.item)
+set items += [result.item]
 }
 }
 ParsedFile { items: items, diagnostics: p.diagnostics }
@@ -274,7 +351,7 @@ let text_token = current(p)
 if text_token.kind != .Text {
 return dummy_item(unexpected(p, "a text literal after `note`"))
 }
-set notes = append(notes, ast.Note { text: text_token.text, span: source.span_to(note_start, text_token.span) })
+set notes += [ast.Note { text: text_token.text, span: source.span_to(note_start, text_token.span) }]
 set p = end_of_line(advance(p), "a note")
 if p.failed {
 return dummy_item(p)
@@ -342,7 +419,7 @@ let segment = identifier(advance(p), "a module name after `/`")
 if segment.parser.failed {
 return dummy_item(segment.parser)
 }
-set segments = append(segments, segment.name)
+set segments += [segment.name]
 set last_span = segment.span
 set p = segment.parser
 }
@@ -359,7 +436,7 @@ let effect = identifier(p, "an effect name or `nothing`")
 if effect.parser.failed {
 return dummy_item(effect.parser)
 }
-set allowed = append(allowed, effect.name)
+set allowed += [effect.name]
 set last_span = effect.span
 set p = effect.parser
 if at(p, .Comma) {
@@ -388,7 +465,7 @@ let param_type = parse_type(expect(param_name.parser, .Colon))
 if param_type.parser.failed {
 return dummy_item(param_type.parser)
 }
-set params = append(params, ast.Param { name: param_name.name, span: param_name.span, type_expr: param_type.type_expr })
+set params += [ast.Param { name: param_name.name, span: param_name.span, type_expr: param_type.type_expr }]
 set p = param_type.parser
 if at(p, .Comma) {
 set p = advance(p)
@@ -424,7 +501,7 @@ while more_scopes {
 if not at(p, .Text) {
 return dummy_item(fail_parse(p, source.error_help("E0110", current_span(p), "the scope of `\(effect.name)` must be a text literal", "write it as plain text, e.g. `net(\"api.example.org\")`; a scope cannot be computed")))
 }
-set scopes = append(scopes, current(p).text)
+set scopes += [current(p).text]
 set p = advance(p)
 if at(p, .Comma) {
 set p = advance(p)
@@ -438,7 +515,7 @@ return dummy_item(fail_parse(p, source.error_help("E0110", current_span(p), "exp
 set effect_span = source.span_to(effect.span, current_span(p))
 set p = advance(p)
 }
-set effects = append(effects, ast.EffectName { name: effect.name, span: effect_span, scopes: scopes })
+set effects += [ast.EffectName { name: effect.name, span: effect_span, scopes: scopes }]
 if at(p, .Comma) {
 set p = advance(p)
 } else {
@@ -470,7 +547,7 @@ let param = parse_type(p)
 if param.parser.failed {
 return param
 }
-set args = append(args, param.type_expr)
+set args += [param.type_expr]
 set p = param.parser
 if at(p, .Comma) {
 set p = advance(p)
@@ -493,7 +570,7 @@ let effect = identifier(p, "an effect name")
 if effect.parser.failed {
 return TypeResult { parser: effect.parser, type_expr: dummy_type(effect.parser) }
 }
-set effects = append(effects, ast.TypeExpr { name: effect.name, args: [], span: effect.span })
+set effects += [ast.TypeExpr { name: effect.name, args: [], span: effect.span }]
 set p = effect.parser
 if at(p, .Comma) and peek_at(p, 1) == .Ident {
 set p = advance(p)
@@ -502,8 +579,8 @@ set more = false
 }
 }
 }
-set args = append(args, result.type_expr)
-set args = append(args, ast.TypeExpr { name: "uses", args: effects, span: uses_span })
+set args += [result.type_expr]
+set args += [ast.TypeExpr { name: "uses", args: effects, span: uses_span }]
 TypeResult { parser: p, type_expr: ast.TypeExpr { name: "fn", args: args, span: source.span_to(current_span(start), previous_span(p)) } }
 }
 
@@ -538,7 +615,7 @@ let arg = parse_type(p)
 if arg.parser.failed {
 return arg
 }
-set args = append(args, arg.type_expr)
+set args += [arg.type_expr]
 set p = arg.parser
 if at(p, .Comma) {
 set p = advance(p)
@@ -565,7 +642,7 @@ let field_type = parse_type(expect(field_name.parser, .Colon))
 if field_type.parser.failed {
 return FieldsResult { parser: field_type.parser, fields: fields }
 }
-set fields = append(fields, ast.Field { name: field_name.name, span: field_name.span, type_expr: field_type.type_expr })
+set fields += [ast.Field { name: field_name.name, span: field_name.span, type_expr: field_type.type_expr }]
 set p = end_of_line(field_type.parser, "a field")
 }
 FieldsResult { parser: p, fields: fields }
@@ -608,7 +685,7 @@ let field_type = parse_type(expect(field_name.parser, .Colon))
 if field_type.parser.failed {
 return dummy_item(field_type.parser)
 }
-set fields = append(fields, ast.Field { name: field_name.name, span: field_name.span, type_expr: field_type.type_expr })
+set fields += [ast.Field { name: field_name.name, span: field_name.span, type_expr: field_type.type_expr }]
 set p = field_type.parser
 if at(p, .Comma) {
 set p = advance(p)
@@ -618,7 +695,7 @@ return dummy_item(unexpected(p, "`,` or `)`"))
 }
 set p = advance(p)
 }
-set variants = append(variants, ast.VariantDecl { name: variant.name, span: variant.span, fields: fields })
+set variants += [ast.VariantDecl { name: variant.name, span: variant.span, fields: fields }]
 set p = end_of_line(p, "a variant")
 }
 dummy_item(p)
@@ -640,7 +717,7 @@ set p = unexpected(p, "`}`")
 break
 }
 let statement = parse_statement(p)
-set statements = append(statements, statement.statement)
+set statements += [statement.statement]
 set p = end_of_line(statement.parser, "a statement")
 }
 if p.failed {
@@ -1003,6 +1080,10 @@ let no_args = peek_at(field.parser, 1) == .RParen
 let joint = source.Span { file: dot_span.file, line: dot_span.line, col: dot_span.col, end_line: paren.end_line, end_col: paren.end_col }
 let edits = [source.replace_span(source.start_of(result.expr.span), "\(field.name)("), source.replace_span(joint, if no_args { "" } else { ", " })]
 let d = source.error_help("E0110", paren, "Tessera has no method calls", "call the function with the value as first argument, e.g. `\(field.name)(value, ...)`")
+if field.name == "unwrap" or field.name == "expect" {
+// No function of that name exists, so moving the value would only give the next error.
+return failed_expr(fail_parse(field.parser, d with { help: "Tessera has no `\(field.name)`: take the value with `value_or(option, default)`, `let x = option else ...`, `try` or `match`" }))
+}
 return failed_expr(fail_parse(field.parser, source.with_fix(d, "call `\(field.name)` with the value as first argument", edits)))
 }
 set result = expr_result(field.parser, .FieldAccess(result.expr, field.name, field.span), source.span_to(result.expr.span, field.span))
@@ -1039,7 +1120,7 @@ let rest = parse_args(expect(first.parser, .Comma), .RBracket)
 if rest.parser.failed {
 return failed_expr(rest.parser)
 }
-return expr_result(rest.parser, .ListLiteral(concat([first.expr], rest.args)), source.span_to(start, rest.end))
+return expr_result(rest.parser, .ListLiteral([first.expr] + rest.args), source.span_to(start, rest.end))
 }
 var keys = [first.expr]
 var values: List[ast.Expr] = []
@@ -1050,14 +1131,14 @@ let value = parse_expr(q, true)
 if value.parser.failed {
 return failed_expr(value.parser)
 }
-set values = append(values, value.expr)
+set values += [value.expr]
 set q = value.parser
 if at(q, .Comma) and peek_at(q, 1) != .RBracket {
 let key = parse_expr(advance(q), true)
 if key.parser.failed {
 return failed_expr(key.parser)
 }
-set keys = append(keys, key.expr)
+set keys += [key.expr]
 set q = expect(key.parser, .Colon)
 } else {
 if at(q, .Comma) {
@@ -1082,7 +1163,7 @@ let arg = parse_expr(p, true)
 if arg.parser.failed {
 return ArgsResult { parser: arg.parser, args: args, end: current_span(arg.parser) }
 }
-set args = append(args, arg.expr)
+set args += [arg.expr]
 set p = arg.parser
 if at(p, .Comma) {
 set p = advance(p)
@@ -1214,7 +1295,8 @@ if at(after, .LBrace) and allow_record {
 return parse_record_literal(after, t.text, start)
 }
 if at(after, .LBrace) {
-let d = source.error_help("E0110", start, "a record literal cannot appear here without parentheses", "in `if`, `while`, `for` and `match` headers `{` starts the body; write `(\(t.text) { ... })`")
+let known = capital_help(t.text)
+let d = source.error_help("E0110", start, "a record literal cannot appear here without parentheses", if known != "" { known } else { "in `if`, `while`, `for` and `match` headers `{` starts the body; write `(\(t.text) { ... })`" })
 return failed_expr(fail_parse(after, d))
 }
 let capital = capital_help(t.text)
@@ -1251,7 +1333,7 @@ let value = parse_expr(expect(field.parser, .Colon), true)
 if value.parser.failed {
 return FieldInitsResult { parser: value.parser, fields: fields, close: current_span(value.parser) }
 }
-set fields = append(fields, ast.FieldInit { name: field.name, span: field.span, value: value.expr })
+set fields += [ast.FieldInit { name: field.name, span: field.span, value: value.expr }]
 set p = skip_newlines(value.parser)
 if at(p, .Comma) {
 set p = advance(p)
@@ -1295,7 +1377,7 @@ let value = parse_expr(expect(field.parser, .Colon), true)
 if value.parser.failed {
 return value
 }
-set fields = append(fields, ast.FieldInit { name: field.name, span: field.span, value: value.expr })
+set fields += [ast.FieldInit { name: field.name, span: field.span, value: value.expr }]
 set p = skip_newlines(value.parser)
 if at(p, .Comma) {
 set p = advance(p)
@@ -1360,7 +1442,7 @@ let body = parse_arm_body(expect(pattern.parser, .FatArrow))
 if body.parser.failed {
 return body
 }
-set arms = append(arms, ast.Arm { pattern: pattern.pattern, body: body.expr })
+set arms += [ast.Arm { pattern: pattern.pattern, body: body.expr }]
 set q = end_of_line(body.parser, "a match arm")
 }
 if q.failed {
@@ -1449,9 +1531,9 @@ set q = advance(q)
 while not at(q, .RParen) {
 let b = current(q)
 if b.kind == .Underscore {
-set bindings = append(bindings, ast.Binding { name: "_", span: b.span })
+set bindings += [ast.Binding { name: "_", span: b.span }]
 } else if b.kind == .Ident {
-set bindings = append(bindings, ast.Binding { name: b.text, span: b.span })
+set bindings += [ast.Binding { name: b.text, span: b.span }]
 } else {
 return failed_pattern(unexpected(q, "a binding name or `_`"))
 }

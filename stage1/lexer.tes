@@ -256,9 +256,9 @@ while index < length(codes) and (source.is_alphanumeric(codes[index]) or codes[i
 let code = codes[index]
 if code >= 128 {
 let here = col + index - start
-set diagnostics = append(diagnostics, non_ascii_letter(code, source.span_of(file, line, here, here + 1)))
+set diagnostics += [non_ascii_letter(code, source.span_of(file, line, here, here + 1))]
 } else {
-set name = append(name, code)
+set name += [code]
 }
 set index += 1
 }
@@ -266,7 +266,7 @@ let word = from_code_points(name)
 let span = source.span_of(file, line, col, col + index - start)
 let kind = keyword_kind(word)
 if kind == .Ident and source.contains_text(reserved_words(), word) {
-set diagnostics = append(diagnostics, source.error_help("E0108", span, "`\(word)` is a reserved word", if word == "const" { "a value that does not change is declared with `let`" } else if word == "loop" { "write `while true { ... }` and leave it with `break`" } else { "choose a different name" }))
+set diagnostics += [source.error_help("E0108", span, "`\(word)` is a reserved word", if word == "const" { "a value that does not change is declared with `let`" } else if word == "loop" { "write `while true { ... }` and leave it with `break`" } else { "choose a different name" })]
 }
 Scan { token: token(kind, word, span), end: index, diagnostics: diagnostics, emit: true, expansion: [] }
 }
@@ -289,7 +289,7 @@ var index = start
 var digits: List[Int] = []
 while index < length(codes) and (source.is_digit(codes[index]) or codes[index] == 95) {
 if codes[index] != 95 {
-set digits = append(digits, codes[index])
+set digits += [codes[index]]
 }
 set index += 1
 }
@@ -298,7 +298,7 @@ let is_decimal = index + 1 < length(codes) and codes[index] == 46 and source.is_
 if is_decimal {
 set index += 1
 while index < length(codes) and source.is_digit(codes[index]) {
-set fraction = append(fraction, codes[index])
+set fraction += [codes[index]]
 set index += 1
 }
 }
@@ -341,14 +341,14 @@ set double_underscore = true
 }
 }
 if raw_codes[raw_count - 1] == 95 or double_underscore {
-set diagnostics = append(diagnostics, source.error_help("E0106", span, "invalid number `\(raw)`", "`_` may only appear between digits, e.g. `1_000_000`"))
+set diagnostics += [source.error_help("E0106", span, "invalid number `\(raw)`", "`_` may only appear between digits, e.g. `1_000_000`")]
 }
 if length(digits) > 1 and digits[0] == 48 {
-set diagnostics = append(diagnostics, source.error_help("E0106", span, "number `\(raw)` has a leading zero", "leading zeros are not allowed; write the number without them"))
+set diagnostics += [source.error_help("E0106", span, "number `\(raw)` has a leading zero", "leading zeros are not allowed; write the number without them")]
 }
 var text = from_code_points(digits)
 if digits_greater(digits, code_points("9223372036854775808")) {
-set diagnostics = append(diagnostics, source.error_help("E0106", span, "number `\(raw)` does not fit in `Int`", "`Int` is a signed 64-bit integer: -9223372036854775808 to 9223372036854775807"))
+set diagnostics += [source.error_help("E0106", span, "number `\(raw)` does not fit in `Int`", "`Int` is a signed 64-bit integer: -9223372036854775808 to 9223372036854775807")]
 set text = "0"
 }
 if is_decimal or length(exponent) > 0 {
@@ -426,7 +426,7 @@ var segment_col = col
 while not closed {
 if index >= length(codes) or codes[index] == 10 {
 let open_span = source.span_of(file, line, col, col + index - start)
-set diagnostics = append(diagnostics, source.error_help("E0109", open_span, "text literal is not closed", "add a closing `\"` on the same line; use `\\n` for line breaks"))
+set diagnostics += [source.error_help("E0109", open_span, "text literal is not closed", "add a closing `\"` on the same line; use `\\n` for line breaks")]
 break
 }
 let code = codes[index]
@@ -438,21 +438,21 @@ set closed = true
 let here_span = source.span_of(file, line, here, here + 2)
 let close = interpolation_end(codes, index + 2)
 if close < 0 {
-set diagnostics = append(diagnostics, source.error_help("E0109", here_span, "`\\(` is not closed on this line", "write `\\(expression)`; the expression ends at the matching `)`"))
+set diagnostics += [source.error_help("E0109", here_span, "`\\(` is not closed on this line", "write `\\(expression)`; the expression ends at the matching `)`")]
 set index = length(codes)
 break
 }
 if close == index + 2 {
-set diagnostics = append(diagnostics, source.error_help("E0109", here_span, "empty interpolation `\\()`", "put an expression between the parentheses, e.g. `\\(count)`"))
+set diagnostics += [source.error_help("E0109", here_span, "empty interpolation `\\()`", "put an expression between the parentheses, e.g. `\\(count)`")]
 } else {
 let inner = tokenize_range(codes, index + 2, close, file, line, here + 2, true)
-set diagnostics = concat(diagnostics, inner.diagnostics)
+set diagnostics += inner.diagnostics
 if length(pieces) > 0 or length(value) > 0 {
 set pieces = add_piece(pieces, token(.Text, from_code_points(value), source.span_of(file, line, segment_col, here)))
 }
 set pieces = add_plus(pieces, here_span)
-set pieces = concat(pieces, [token(.Ident, "to_text", here_span), token(.LParen, "", here_span)])
-set pieces = append(concat(pieces, inner.tokens), token(.RParen, "", here_span))
+set pieces += [token(.Ident, "to_text", here_span), token(.LParen, "", here_span)]
+set pieces = pieces + inner.tokens + [token(.RParen, "", here_span)]
 }
 set interpolated = true
 set value = []
@@ -463,22 +463,22 @@ let escape_span = source.span_of(file, line, here, here + 1)
 let next = if index + 1 < length(codes) { codes[index + 1] } else { -1 }
 set index += 2
 if next == 110 {
-set value = append(value, 10)
+set value += [10]
 } else if next == 116 {
-set value = append(value, 9)
+set value += [9]
 } else if next == 92 {
-set value = append(value, 92)
+set value += [92]
 } else if next == 34 {
-set value = append(value, 34)
+set value += [34]
 } else if next == 117 {
 if index >= length(codes) or codes[index] != 123 {
-set diagnostics = append(diagnostics, source.error_help("E0109", escape_span, "invalid unicode escape", "write unicode escapes as `\\u{1F600}`"))
+set diagnostics += [source.error_help("E0109", escape_span, "invalid unicode escape", "write unicode escapes as `\\u{1F600}`")]
 continue
 }
 set index += 1
 var hex: List[Int] = []
 while index < length(codes) and codes[index] != 125 and codes[index] != 34 and codes[index] != 10 {
-set hex = append(hex, codes[index])
+set hex += [codes[index]]
 set index += 1
 }
 if index < length(codes) and codes[index] == 125 {
@@ -497,22 +497,22 @@ if valid and (scalar > 1114111 or (scalar >= 55296 and scalar <= 57343)) {
 set valid = false
 }
 if valid {
-set value = append(value, scalar)
+set value += [scalar]
 } else {
-set diagnostics = append(diagnostics, source.error("E0109", escape_span, "`\\u{\(from_code_points(hex))}` is not a valid unicode scalar value"))
+set diagnostics += [source.error("E0109", escape_span, "`\\u{\(from_code_points(hex))}` is not a valid unicode scalar value")]
 }
 } else {
 let shown = if next < 0 or next == 10 { "" } else { from_code_point(next) }
 if next == 10 {
 set index -= 1
 }
-set diagnostics = append(diagnostics, source.error_help("E0109", escape_span, "unknown escape `\\\(shown)`", "valid escapes are `\\n`, `\\t`, `\\\\`, `\\\"` and `\\u{...}`"))
+set diagnostics += [source.error_help("E0109", escape_span, "unknown escape `\\\(shown)`", "valid escapes are `\\n`, `\\t`, `\\\\`, `\\\"` and `\\u{...}`")]
 }
 } else if source.is_control(code) {
-set diagnostics = append(diagnostics, source.error_help("E0109", source.span_of(file, line, here, here + 1), "control character inside a text literal", "use an escape such as `\\t` or `\\u{...}`"))
+set diagnostics += [source.error_help("E0109", source.span_of(file, line, here, here + 1), "control character inside a text literal", "use an escape such as `\\t` or `\\u{...}`")]
 set index += 1
 } else {
-set value = append(value, code)
+set value += [code]
 set index += 1
 }
 }
@@ -526,15 +526,15 @@ set pieces = add_piece(pieces, token(.Text, from_code_points(value), source.span
 if length(pieces) == 0 {
 set pieces = [token(.Text, "", span)]
 }
-let expansion = append(concat([token(.LParen, "", span)], pieces), token(.RParen, "", span))
+let expansion = [token(.LParen, "", span)] + pieces + [token(.RParen, "", span)]
 Scan { token: token(.Text, "", span), end: index, diagnostics: diagnostics, emit: true, expansion: expansion }
 }
 
 fn add_plus(pieces: List[Token], span: source.Span) -> List[Token] {
-if length(pieces) == 0 { pieces } else { append(pieces, token(.Plus, "", span)) }
+if length(pieces) == 0 { pieces } else { pieces + [token(.Plus, "", span)] }
 }
 
-fn add_piece(pieces: List[Token], piece: Token) -> List[Token] = append(add_plus(pieces, piece.span), piece)
+fn add_piece(pieces: List[Token], piece: Token) -> List[Token] = add_plus(pieces, piece.span) + [piece]
 
 fn two_char_kind(first: Int, second: Int) -> TokenKind {
 if first == 45 and second == 62 { .Arrow } else if first == 61 and second == 62 { .FatArrow } else if first == 61 and second == 61 { .EqEq } else if first == 33 and second == 61 { .NotEq } else if first == 60 and second == 61 { .LtEq } else if first == 62 and second == 61 { .GtEq } else if first == 43 and second == 61 { .PlusAssign } else if first == 45 and second == 61 { .MinusAssign } else { .Eof }
@@ -628,7 +628,7 @@ var index = start
 var line = first_line
 var col = first_col
 if not nested and count > 0 and codes[0] == 65279 {
-set diagnostics = append(diagnostics, source.error_help("E0101", source.span_of(file, 1, 1, 2), "file starts with a byte order mark", "save the file as UTF-8 without BOM"))
+set diagnostics += [source.error_help("E0101", source.span_of(file, 1, 1, 2), "file starts with a byte order mark", "save the file as UTF-8 without BOM")]
 set index = 1
 set col = 2
 }
@@ -637,7 +637,7 @@ let code = codes[index]
 let here = source.span_of(file, line, col, col + 1)
 if code == 10 {
 if newline_allowed(tokens, open_kinds) {
-set tokens = append(tokens, token(.Newline, "", here))
+set tokens += [token(.Newline, "", here)]
 }
 set index += 1
 set line += 1
@@ -650,13 +650,13 @@ set col += 1
 continue
 }
 if code == 9 {
-set diagnostics = append(diagnostics, source.with_fix(source.error_help("E0101", here, "tab characters are not allowed", "write a space instead (the canonical form has no indentation); write `\\t` inside text literals"), "replace the tab with a space", [source.replace_expected(here, "\t", " ")]))
+set diagnostics += [source.with_fix(source.error_help("E0101", here, "tab characters are not allowed", "write a space instead (the canonical form has no indentation); write `\\t` inside text literals"), "replace the tab with a space", [source.replace_expected(here, "\t", " ")])]
 set index += 1
 set col += 1
 continue
 }
 if code == 13 {
-set diagnostics = append(diagnostics, source.with_fix(source.error_help("E0101", here, "carriage return characters are not allowed", "use Unix line endings (LF)"), "remove the carriage return", [source.replace_expected(here, "\u{d}", "")]))
+set diagnostics += [source.with_fix(source.error_help("E0101", here, "carriage return characters are not allowed", "use Unix line endings (LF)"), "remove the carriage return", [source.replace_expected(here, "\u{d}", "")])]
 set index += 1
 set col += 1
 continue
@@ -665,7 +665,7 @@ if code == 47 and index + 1 < count and codes[index + 1] == 47 {
 let comment_start = index
 while index < count and codes[index] != 10 {
 if codes[index] == 13 or codes[index] == 9 {
-set diagnostics = append(diagnostics, source.error("E0101", source.span_of(file, line, col, col + 1), "tab or carriage return characters are not allowed"))
+set diagnostics += [source.error("E0101", source.span_of(file, line, col, col + 1), "tab or carriage return characters are not allowed")]
 }
 set index += 1
 set col += 1
@@ -674,11 +674,11 @@ var comment_end = index
 while comment_end > comment_start and codes[comment_end - 1] == 32 {
 set comment_end -= 1
 }
-set comments = append(comments, Comment { text: from_code_points(slice(codes, comment_start, comment_end)), line: line })
+set comments += [Comment { text: from_code_points(slice(codes, comment_start, comment_end)), line: line }]
 continue
 }
 if code == 95 and not (index + 1 < count and (source.is_alphanumeric(codes[index + 1]) or codes[index + 1] == 95)) {
-set tokens = append(tokens, token(.Underscore, "", here))
+set tokens += [token(.Underscore, "", here)]
 set index += 1
 set col += 1
 continue
@@ -697,7 +697,7 @@ if name_end > index + underscores and source.is_letter(codes[index + underscores
 let bare = from_code_points(slice(codes, index + underscores, name_end))
 set d = source.with_fix(d, "drop the leading `_`: `\(bare)`", [source.replace_expected(source.span_of(file, line, col, col + underscores), source.repeat_text("_", underscores), "")])
 }
-set diagnostics = append(diagnostics, d)
+set diagnostics += [d]
 set index += 1
 set col += 1
 while index < count and (source.is_alphanumeric(codes[index]) or codes[index] == 95) {
@@ -707,44 +707,44 @@ set col += 1
 continue
 }
 if code >= 128 {
-set diagnostics = append(diagnostics, source.error_help("E0103", here, "unexpected character `\(from_code_point(code))`", "names use ASCII letters, digits and `_` only; text belongs inside double quotes"))
+set diagnostics += [source.error_help("E0103", here, "unexpected character `\(from_code_point(code))`", "names use ASCII letters, digits and `_` only; text belongs inside double quotes")]
 set index += 1
 set col += 1
 continue
 }
 let scan = if code == 34 { scan_text(codes, index, file, line, col) } else if source.is_digit(code) { scan_number(codes, index, file, line, col) } else if source.is_letter(code) { scan_word(codes, index, file, line, col) } else { scan_symbol(codes, index, file, line, col) }
-set diagnostics = concat(diagnostics, scan.diagnostics)
+set diagnostics += scan.diagnostics
 set col = col + scan.end - index
 set index = scan.end
 if not scan.emit {
 continue
 }
 if length(scan.expansion) > 0 {
-set tokens = concat(tokens, scan.expansion)
+set tokens += scan.expansion
 continue
 }
 let kind = scan.token.kind
 let span = scan.token.span
 if is_opening(kind) {
-set open_kinds = append(open_kinds, bracket_code(kind))
-set open_spans = append(open_spans, span)
+set open_kinds += [bracket_code(kind)]
+set open_spans += [span]
 } else if is_closing(kind) {
 let expected = bracket_code(kind)
 let depth = length(open_kinds)
 let shown = symbol_text(kind)
 if depth == 0 {
-set diagnostics = append(diagnostics, source.error("E0102", span, "`\(shown)` has no matching opening bracket"))
+set diagnostics += [source.error("E0102", span, "`\(shown)` has no matching opening bracket")]
 } else {
 let top = open_kinds[depth - 1]
 if top != expected {
 let open_text = from_code_point(top)
-set diagnostics = append(diagnostics, source.error_help("E0102", span, "`\(shown)` does not match the open `\(open_text)`", "the `\(open_text)` was opened on line \(open_spans[depth - 1].line)"))
+set diagnostics += [source.error_help("E0102", span, "`\(shown)` does not match the open `\(open_text)`", "the `\(open_text)` was opened on line \(open_spans[depth - 1].line)")]
 }
 set open_kinds = slice(open_kinds, 0, depth - 1)
 set open_spans = slice(open_spans, 0, depth - 1)
 }
 }
-set tokens = append(tokens, scan.token)
+set tokens += [scan.token]
 }
 let end_span = source.span_of(file, line, col, col + 1)
 if nested {
@@ -753,16 +753,16 @@ return LexResult { tokens: tokens, diagnostics: diagnostics, comments: comments 
 var remaining = length(open_kinds) - 1
 while remaining >= 0 {
 let d = source.error("E0102", open_spans[remaining], "`\(from_code_point(open_kinds[remaining]))` is never closed")
-set diagnostics = append(diagnostics, d with { label: "opened here" })
+set diagnostics += [d with { label: "opened here" }]
 set remaining -= 1
 }
 if newline_allowed(tokens, []) {
-set tokens = append(tokens, token(.Newline, "", end_span))
+set tokens += [token(.Newline, "", end_span)]
 }
 let token_count = length(tokens)
 if token_count > 0 and tokens[token_count - 1].kind != .Newline {
-set tokens = append(tokens, token(.Newline, "", end_span))
+set tokens += [token(.Newline, "", end_span)]
 }
-set tokens = append(tokens, token(.Eof, "", end_span))
+set tokens += [token(.Eof, "", end_span)]
 LexResult { tokens: tokens, diagnostics: diagnostics, comments: comments }
 }

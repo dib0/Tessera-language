@@ -21,7 +21,7 @@ fn str(text: Text) -> Text = source.json_string(text)
 fn texts(items: List[Text]) -> Text {
 var parts: List[Text] = []
 for item in items {
-set parts = append(parts, str(item))
+set parts += [str(item)]
 }
 "[\(join(parts, ","))]"
 }
@@ -40,15 +40,15 @@ if te.name == "fn" and length(te.args) >= 2 {
 let count = length(te.args)
 var params: List[Text] = []
 for a in slice(te.args, 0, count - 2) {
-set params = append(params, type_json(a))
+set params += [type_json(a)]
 }
 var effects: List[Text] = []
 for e in te.args[count - 1].args {
-set effects = append(effects, e.name)
+set effects += [e.name]
 }
 var fields = [key("name", str("fn")), key("params", array(params)), key("returns", type_json(te.args[count - 2]))]
 if length(effects) > 0 {
-set fields = append(fields, key("uses", texts(effects)))
+set fields += [key("uses", texts(effects))]
 }
 return object("", fields)
 }
@@ -57,7 +57,7 @@ return str(te.name)
 }
 var args: List[Text] = []
 for a in te.args {
-set args = append(args, type_json(a))
+set args += [type_json(a)]
 }
 object("", [key("name", str(te.name)), key("args", array(args))])
 }
@@ -65,7 +65,7 @@ object("", [key("name", str(te.name)), key("args", array(args))])
 fn exprs_json(p: printer.Printer, items: List[ast.Expr]) -> Text {
 var parts: List[Text] = []
 for e in items {
-set parts = append(parts, expr_json(p, e, ""))
+set parts += [expr_json(p, e, "")]
 }
 array(parts)
 }
@@ -73,7 +73,7 @@ array(parts)
 fn field_inits_json(p: printer.Printer, fields: List[ast.FieldInit]) -> Text {
 var parts: List[Text] = []
 for f in fields {
-set parts = append(parts, object("", [key("name", str(f.name)), key("value", expr_json(p, f.value, ""))]))
+set parts += [object("", [key("name", str(f.name)), key("value", expr_json(p, f.value, ""))])]
 }
 array(parts)
 }
@@ -95,7 +95,7 @@ match e.kind {
 .MapLiteral(keys, values) => {
 var entries: List[Text] = []
 for i in range(0, length(keys)) {
-set entries = append(entries, object("", [key("key", expr_json(p, keys[i], "")), key("value", expr_json(p, values[i], ""))]))
+set entries += [object("", [key("key", expr_json(p, keys[i], "")), key("value", expr_json(p, values[i], ""))])]
 }
 object(m, [key("kind", str("map")), key("entries", array(entries))])
 }
@@ -118,7 +118,7 @@ let part = match piece.kind {
 .Call(_, _, args) => expr_json(p, args[0], "")
 _ => expr_json(p, piece, "")
 }
-set parts = append(parts, part)
+set parts += [part]
 }
 return object(m, [key("kind", str("interpolation")), key("parts", array(parts))])
 }
@@ -127,7 +127,7 @@ object(m, [key("kind", str("binary")), key("op", str(ast.binary_symbol(op))), ke
 .If(condition, then_block, else_branch) => {
 var fields = [key("kind", str("if")), key("condition", expr_json(p, condition, "")), key("then", block_json(p, then_block))]
 match else_branch {
-.Some(other) => set fields = append(fields, key("else", expr_json(p, other, "")))
+.Some(other) => set fields += [key("else", expr_json(p, other, ""))]
 .None => {}
 }
 object(m, fields)
@@ -136,7 +136,7 @@ object(m, fields)
 .Match(scrutinee, arms) => {
 var parts: List[Text] = []
 for arm in arms {
-set parts = append(parts, arm_json(p, arm))
+set parts += [arm_json(p, arm)]
 }
 "{\(m)\(key("kind", str("match"))),\(key("value", expr_json(p, scrutinee, ""))),\(key("arms", array(parts)))\(end_marker(p, e.span))}"
 }
@@ -144,11 +144,11 @@ set parts = append(parts, arm_json(p, arm))
 .VariantLiteral(type_name, variant, _, args) => {
 var fields = [key("kind", str("variant"))]
 if type_name != "" {
-set fields = append(fields, key("type", str(type_name)))
+set fields += [key("type", str(type_name))]
 }
-set fields = append(fields, key("variant", str(variant)))
+set fields += [key("variant", str(variant))]
 if length(args) > 0 {
-set fields = append(fields, key("args", exprs_json(p, args)))
+set fields += [key("args", exprs_json(p, args))]
 }
 object(m, fields)
 }
@@ -165,10 +165,10 @@ fn block_json(p: printer.Printer, block: ast.Block) -> Text = block_json_marked(
 fn block_json_marked(p: printer.Printer, block: ast.Block, m: Text) -> Text {
 var parts: List[Text] = []
 for s in block.statements {
-set parts = append(parts, statement_json(p, s))
+set parts += [statement_json(p, s)]
 }
 match block.tail {
-.Some(tail) => set parts = append(parts, expr_json(p, tail, start_marker(p, tail.span)))
+.Some(tail) => set parts += [expr_json(p, tail, start_marker(p, tail.span))]
 .None => {}
 }
 "{\(m)\(key("kind", str("block"))),\(key("statements", array(parts)))\(end_marker(p, block.span))}"
@@ -191,15 +191,15 @@ match pattern.kind {
 .VariantPattern(type_name, variant, bindings) => {
 var fields = [key("kind", str("variant"))]
 if type_name != "" {
-set fields = append(fields, key("type", str(type_name)))
+set fields += [key("type", str(type_name))]
 }
-set fields = append(fields, key("variant", str(variant)))
+set fields += [key("variant", str(variant))]
 if length(bindings) > 0 {
 var names: List[Text] = []
 for b in bindings {
-set names = append(names, b.name)
+set names += [b.name]
 }
-set fields = append(fields, key("bindings", texts(names)))
+set fields += [key("bindings", texts(names))]
 }
 object("", fields)
 }
@@ -222,15 +222,15 @@ match s {
 .Let(name, _, declared, value, mutable) => {
 var fields = [key("kind", str(if mutable { "var" } else { "let" })), key("name", str(name))]
 match declared {
-.Some(te) => set fields = append(fields, key("type", type_json(te)))
+.Some(te) => set fields += [key("type", type_json(te))]
 .None => {}
 }
 match value.kind {
 .OrElse(inner, otherwise) => {
-set fields = append(fields, key("value", expr_json(p, inner, "")))
-set fields = append(fields, key("else", expr_json(p, otherwise, "")))
+set fields += [key("value", expr_json(p, inner, ""))]
+set fields += [key("else", expr_json(p, otherwise, ""))]
 }
-_ => set fields = append(fields, key("value", expr_json(p, value, "")))
+_ => set fields += [key("value", expr_json(p, value, ""))]
 }
 object(m, fields)
 }
@@ -245,14 +245,14 @@ object(m, fields)
 fn notes_and_pub(notes: List[ast.Note], public: Bool) -> List[Text] {
 var fields: List[Text] = []
 if public {
-set fields = append(fields, key("pub", "true"))
+set fields += [key("pub", "true")]
 }
 if length(notes) > 0 {
 var texts_list: List[Text] = []
 for n in notes {
-set texts_list = append(texts_list, n.text)
+set texts_list += [n.text]
 }
-set fields = append(fields, key("notes", texts(texts_list)))
+set fields += [key("notes", texts(texts_list))]
 }
 fields
 }
@@ -261,7 +261,7 @@ fn fields_json(p: printer.Printer, fields: List[ast.Field], marked: Bool) -> Tex
 var parts: List[Text] = []
 for f in fields {
 let m = if marked { start_marker(p, f.span) } else { "" }
-set parts = append(parts, object(m, [key("name", str(f.name)), key("type", type_json(f.type_expr))]))
+set parts += [object(m, [key("name", str(f.name)), key("type", type_json(f.type_expr))])]
 }
 array(parts)
 }
@@ -276,32 +276,32 @@ match item {
 .FunctionItem(f) => {
 var params: List[Text] = []
 for param in f.params {
-set params = append(params, object("", [key("name", str(param.name)), key("type", type_json(param.type_expr))]))
+set params += [object("", [key("name", str(param.name)), key("type", type_json(param.type_expr))])]
 }
-var fields = concat([key("kind", str("fn")), key("name", str(f.name))], notes_and_pub(f.notes, f.public))
-set fields = append(fields, key("params", array(params)))
-set fields = append(fields, key("returns", type_json(f.return_type)))
+var fields = [key("kind", str("fn")), key("name", str(f.name))] + notes_and_pub(f.notes, f.public)
+set fields += [key("params", array(params))]
+set fields += [key("returns", type_json(f.return_type))]
 if length(f.effects) > 0 {
 var effects: List[Text] = []
 for e in f.effects {
-set effects = append(effects, e.name)
+set effects += [e.name]
 }
-set fields = append(fields, key("uses", texts(effects)))
+set fields += [key("uses", texts(effects))]
 var scopes: List[Text] = []
 for e in f.effects {
 if length(e.scopes) > 0 {
-set scopes = append(scopes, object("", [key("effect", str(e.name)), key("values", texts(e.scopes))]))
+set scopes += [object("", [key("effect", str(e.name)), key("values", texts(e.scopes))])]
 }
 }
 if length(scopes) > 0 {
-set fields = append(fields, key("scopes", array(scopes)))
+set fields += [key("scopes", array(scopes))]
 }
 }
-set fields = append(fields, key("body", expr_json(p, f.body, "")))
+set fields += [key("body", expr_json(p, f.body, ""))]
 object(item_marker(p, f.notes, f.name_span), fields)
 }
 .RecordItem(r) => {
-let fields = concat(concat([key("kind", str("type")), key("name", str(r.name))], notes_and_pub(r.notes, r.public)), [key("fields", fields_json(p, r.fields, true))])
+let fields = [key("kind", str("type")), key("name", str(r.name))] + notes_and_pub(r.notes, r.public) + [key("fields", fields_json(p, r.fields, true))]
 object(item_marker(p, r.notes, r.name_span), fields)
 }
 .EnumItem(e) => {
@@ -309,17 +309,17 @@ var variants: List[Text] = []
 for v in e.variants {
 var fields = [key("name", str(v.name))]
 if length(v.fields) > 0 {
-set fields = append(fields, key("fields", fields_json(p, v.fields, false)))
+set fields += [key("fields", fields_json(p, v.fields, false))]
 }
-set variants = append(variants, object(start_marker(p, v.span), fields))
+set variants += [object(start_marker(p, v.span), fields)]
 }
-let fields = concat(concat([key("kind", str("enum")), key("name", str(e.name))], notes_and_pub(e.notes, e.public)), [key("variants", array(variants))])
+let fields = [key("kind", str("enum")), key("name", str(e.name))] + notes_and_pub(e.notes, e.public) + [key("variants", array(variants))]
 object(item_marker(p, e.notes, e.name_span), fields)
 }
 .ImportItem(i) => {
 var fields = [key("kind", str("import")), key("path", str(i.path))]
 if length(i.allowed) > 0 {
-set fields = append(fields, key("uses", texts(i.allowed)))
+set fields += [key("uses", texts(i.allowed))]
 }
 object(item_marker(p, [], i.span), fields)
 }
@@ -337,13 +337,13 @@ var out: List[Text] = []
 var previous = -1
 for c in group {
 if keep_blanks and previous >= 0 and c.line > previous + 1 {
-set out = append(out, "")
+set out += [""]
 }
-set out = append(out, c.text)
+set out += [c.text]
 set previous = c.line
 }
 if keep_blanks and before > 0 and length(group) > 0 and before > group[length(group) - 1].line + 1 {
-set out = append(out, "")
+set out += [""]
 }
 out
 }
@@ -360,9 +360,9 @@ var lines: List[printer.Line] = []
 var index = 1
 while index < length(parts) {
 if not source.starts_with_text(parts[index], "F") {
-set lines = append(lines, printer.Line { text: "", anchor: marker_line(parts[index]), top: false })
+set lines += [printer.Line { text: "", anchor: marker_line(parts[index]), top: false }]
 }
-set index = index + 2
+set index += 2
 }
 var owners = printer.comment_owners(printer.anchor_lines(lines), comments)
 var out: List[Text] = []
@@ -370,7 +370,7 @@ set index = 0
 while index < length(parts) {
 let part = parts[index]
 if index % 2 == 0 {
-set out = append(out, part)
+set out += [part]
 } else {
 let kind = from_code_point(code_points(part)[0])
 let line = if kind == "F" { 0 } else { marker_line(part) }
@@ -379,15 +379,15 @@ match get(owners, line) {
 set owners = remove(owners, line)
 let entries = comment_entries(group, kind == "T" or kind == "F", line)
 if kind == "E" or kind == "F" {
-set out = append(out, ",\(key("end_comments", texts(entries)))")
+set out += [",\(key("end_comments", texts(entries)))"]
 } else {
-set out = append(out, "\(key("comments", texts(entries))),")
+set out += ["\(key("comments", texts(entries))),"]
 }
 }
 .None => {}
 }
 }
-set index = index + 1
+set index += 1
 }
 join(out, "")
 }
@@ -397,7 +397,7 @@ pub fn file_json(items: List[ast.Item], comments: List[lexer.Comment], file: Int
 let p = printer.Printer { file: file }
 var parts: List[Text] = []
 for item in items {
-set parts = append(parts, item_json(p, item))
+set parts += [item_json(p, item)]
 }
 let body = if length(parts) == 0 { "[]" } else { "[\n\(join(parts, ",\n"))\n]" }
 let text = "{\(key("tessera_ast", "1")),\(key("items", body))\(marker("F", 0))}\n"
@@ -495,9 +495,17 @@ match get_field(j, name) {
 }
 }
 
+note "The items of an array; an empty list for anything else."
+pub fn items_of(value: json.Json) -> List[json.Json] {
+match value {
+.Array(items) => items
+_ => []
+}
+}
+
 fn list_of(j: json.Json, name: Text) -> List[json.Json] {
 match get_field(j, name) {
-.Some(value) => json.as_list(value)
+.Some(value) => items_of(value)
 .None => []
 }
 }
@@ -505,7 +513,7 @@ match get_field(j, name) {
 fn texts_of(j: json.Json, name: Text) -> List[Text] {
 var out: List[Text] = []
 for item in list_of(j, name) {
-set out = append(out, value_or(json.as_text(item), ""))
+set out += [value_or(json.as_text(item), "")]
 }
 out
 }
@@ -526,7 +534,7 @@ for entry in list_of(j, name) {
 let text = value_or(json.as_text(entry), "")
 if text != "" {
 let line_text = if source.starts_with_text(text, "//") { text } else { "// \(text)" }
-set r = r with { comments: append(r.comments, lexer.Comment { text: line_text, line: r.line }) }
+set r = r with { comments: r.comments + [lexer.Comment { text: line_text, line: r.line }] }
 }
 set r = next_line(r)
 }
@@ -547,8 +555,8 @@ var index = 0
 for item in list_of(j, "params") {
 let read = read_type(r, item, "\(path).params[\(index)]")
 set r = read.r
-set args = append(args, read.type_expr)
-set index = index + 1
+set args += [read.type_expr]
+set index += 1
 }
 let result = match get_field(j, "returns") {
 .Some(value) => read_type(r, value, "\(path).returns")
@@ -556,9 +564,9 @@ let result = match get_field(j, "returns") {
 }
 var effects: List[ast.TypeExpr] = []
 for effect in texts_of(j, "uses") {
-set effects = append(effects, ast.TypeExpr { name: effect, args: [], span: span })
+set effects += [ast.TypeExpr { name: effect, args: [], span: span }]
 }
-set args = append(append(args, result.type_expr), ast.TypeExpr { name: "uses", args: effects, span: span })
+set args = args + [result.type_expr] + [ast.TypeExpr { name: "uses", args: effects, span: span }]
 return TypeRead { r: result.r, type_expr: ast.TypeExpr { name: "fn", args: args, span: span } }
 }
 var args: List[ast.TypeExpr] = []
@@ -566,8 +574,8 @@ var index = 0
 for item in list_of(j, "args") {
 let read = read_type(r, item, "\(path).args[\(index)]")
 set r = read.r
-set args = append(args, read.type_expr)
-set index = index + 1
+set args += [read.type_expr]
+set index += 1
 }
 TypeRead { r: r, type_expr: ast.TypeExpr { name: name, args: args, span: span } }
 }
@@ -586,8 +594,8 @@ var index = 0
 for item in items {
 let read = read_expr(r, item, "\(path)[\(index)]")
 set r = read.r
-set out = append(out, read.expr)
-set index = index + 1
+set out += [read.expr]
+set index += 1
 }
 ExprsRead { r: r, exprs: out }
 }
@@ -609,8 +617,8 @@ let name = text_of(r, item, "name", item_path)
 set r = require_text(r, item, "name", item_path)
 let value = required_expr(r, item, "value", item_path)
 set r = value.r
-set out = append(out, ast.FieldInit { name: name, span: here(r), value: value.expr })
-set index = index + 1
+set out += [ast.FieldInit { name: name, span: here(r), value: value.expr }]
+set index += 1
 }
 InitsRead { r: r, inits: out }
 }
@@ -666,25 +674,25 @@ var pending = ""
 var index = 0
 for part in list_of(j, "parts") {
 match part {
-.String(value) => set pending = pending + value
+.String(value) => set pending += value
 _ => {
 if pending != "" {
-set pieces = append(pieces, ast.make_expr(.TextLiteral(pending), span))
+set pieces += [ast.make_expr(.TextLiteral(pending), span)]
 set pending = ""
 }
 let read = read_expr(r, part, "\(path).parts[\(index)]")
 set r = read.r
 let count = length(pieces)
 if count > 0 and not is_text(pieces[count - 1]) {
-set pieces = append(pieces, ast.make_expr(.TextLiteral(""), span))
+set pieces += [ast.make_expr(.TextLiteral(""), span)]
 }
-set pieces = append(pieces, ast.make_expr(.Call("to_text", span, [read.expr]), span))
+set pieces += [ast.make_expr(.Call("to_text", span, [read.expr]), span)]
 }
 }
-set index = index + 1
+set index += 1
 }
 if pending != "" {
-set pieces = append(pieces, ast.make_expr(.TextLiteral(pending), span))
+set pieces += [ast.make_expr(.TextLiteral(pending), span)]
 }
 if length(pieces) == 0 {
 return ExprRead { r: r, expr: ast.make_expr(.TextLiteral(""), span) }
@@ -732,9 +740,9 @@ for entry in list_of(j, "entries") {
 let k = required_expr(q, entry, "key", "\(path).entries[\(index)]")
 let v = required_expr(k.r, entry, "value", "\(path).entries[\(index)]")
 set q = v.r
-set keys = append(keys, k.expr)
-set values = append(values, v.expr)
-set index = index + 1
+set keys += [k.expr]
+set values += [v.expr]
+set index += 1
 }
 ExprRead { r: q, expr: ast.make_expr(.MapLiteral(keys, values), span) }
 }
@@ -806,8 +814,8 @@ var index = 0
 for arm in list_of(j, "arms") {
 let read = read_arm(q, arm, "\(path).arms[\(index)]")
 set q = read.r
-set arms = append(arms, read.arm)
-set index = index + 1
+set arms += [read.arm]
+set index += 1
 }
 let closing = read_comments(q, j, "end_comments")
 let close = here(closing)
@@ -872,8 +880,8 @@ var index = 0
 for item in list_of(j, "statements") {
 let read = read_statement(r, item, "\(path).statements[\(index)]")
 set r = read.r
-set statements = append(statements, read.statement)
-set index = index + 1
+set statements += [read.statement]
+set index += 1
 }
 let closing = read_comments(r, j, "end_comments")
 let close = here(closing)
@@ -916,7 +924,7 @@ let pattern_kind = match kind {
 "variant" => {
 var bindings: List[ast.Binding] = []
 for name in texts_of(j, "bindings") {
-set bindings = append(bindings, ast.Binding { name: name, span: span })
+set bindings += [ast.Binding { name: name, span: span }]
 }
 ast.PatternKind.VariantPattern(text_of(r, j, "type", path), text_of(r, j, "variant", path), bindings)
 }
@@ -1017,8 +1025,8 @@ let name = text_of(r, item, "name", item_path)
 set r = require_text(r, item, "name", item_path)
 let te = required_type(r, item, "type", item_path)
 set r = te.r
-set out = append(out, ast.Field { name: name, span: span, type_expr: te.type_expr })
-set index = index + 1
+set out += [ast.Field { name: name, span: span, type_expr: te.type_expr }]
+set index += 1
 }
 FieldsRead { r: r, fields: out }
 }
@@ -1026,7 +1034,7 @@ FieldsRead { r: r, fields: out }
 fn read_notes(j: json.Json, span: source.Span) -> List[ast.Note] {
 var out: List[ast.Note] = []
 for text in texts_of(j, "notes") {
-set out = append(out, ast.Note { text: text, span: span })
+set out += [ast.Note { text: text, span: span }]
 }
 out
 }
@@ -1049,8 +1057,8 @@ for item in list_of(j, "params") {
 let param_path = "\(path).params[\(index)]"
 let te = required_type(require_text(q, item, "name", param_path), item, "type", param_path)
 set q = te.r
-set params = append(params, ast.Param { name: text_of(q, item, "name", param_path), span: span, type_expr: te.type_expr })
-set index = index + 1
+set params += [ast.Param { name: text_of(q, item, "name", param_path), span: span, type_expr: te.type_expr }]
+set index += 1
 }
 let returns = required_type(q, j, "returns", path)
 var effects: List[ast.EffectName] = []
@@ -1061,7 +1069,7 @@ if text_of(returns.r, scope, "effect", path) == effect {
 set scopes = texts_of(scope, "values")
 }
 }
-set effects = append(effects, ast.EffectName { name: effect, span: span, scopes: scopes })
+set effects += [ast.EffectName { name: effect, span: span, scopes: scopes }]
 }
 let body = required_expr(returns.r, j, "body", path)
 let f = ast.Function { notes: notes, public: public, name: name, name_span: span, params: params, return_type: returns.type_expr, effects: effects, body: body.expr }
@@ -1081,8 +1089,8 @@ set q = read_comments(q, item, "comments")
 let variant_span = here(q)
 let fields = read_fields(next_line(require_text(q, item, "name", variant_path)), list_of(item, "fields"), "\(variant_path).fields", false)
 set q = fields.r
-set variants = append(variants, ast.VariantDecl { name: text_of(q, item, "name", variant_path), span: variant_span, fields: fields.fields })
-set index = index + 1
+set variants += [ast.VariantDecl { name: text_of(q, item, "name", variant_path), span: variant_span, fields: fields.fields }]
+set index += 1
 }
 ItemRead { r: q, item: .EnumItem(ast.EnumDecl { notes: notes, public: public, name: name, name_span: span, variants: variants }) }
 }
@@ -1117,8 +1125,8 @@ var index = 0
 for item in list_of(parsed, "items") {
 let read = read_item(r, item, "items[\(index)]")
 set r = read.r
-set items = append(items, read.item)
-set index = index + 1
+set items += [read.item]
+set index += 1
 }
 let closing = read_comments(r, parsed, "end_comments")
 ReadFile { items: items, comments: closing.comments, error: closing.error }

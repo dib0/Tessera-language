@@ -1,0 +1,5 @@
+// help: this value may be missing: take it with `value_or(option, default)`, with `let x = option else ...`, or with `match`
+fn main() -> Unit uses io {
+let o = parse_int("1")
+print("\(o + 1)")
+}

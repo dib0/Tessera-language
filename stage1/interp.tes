@@ -131,10 +131,10 @@ _ => 0
 
 note "The event a handler is called with: the browser host describes it in environment variables."
 fn event_from_host() -> Value uses env {
-Value.RecordV("PageEvent", [Value.TextV(environment_variable("TESSERA_EVENT_KIND")), element_value(PageElement { id: value_or(parse_int(environment_variable("TESSERA_EVENT_ELEMENT")), 0) }), element_value(PageElement { id: value_or(parse_int(environment_variable("TESSERA_EVENT_TARGET")), 0) }), Value.FloatV(float_env("TESSERA_EVENT_X")), Value.FloatV(float_env("TESSERA_EVENT_Y")), Value.FloatV(float_env("TESSERA_EVENT_WIDTH")), Value.FloatV(float_env("TESSERA_EVENT_HEIGHT")), Value.TextV(environment_variable("TESSERA_EVENT_KEY")), Value.TextV(environment_variable("TESSERA_EVENT_POINTER"))])
+Value.RecordV("PageEvent", [Value.TextV(value_or(environment_variable("TESSERA_EVENT_KIND"), "")), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_ELEMENT"), "")), 0) }), element_value(PageElement { id: value_or(parse_int(value_or(environment_variable("TESSERA_EVENT_TARGET"), "")), 0) }), Value.FloatV(float_env("TESSERA_EVENT_X")), Value.FloatV(float_env("TESSERA_EVENT_Y")), Value.FloatV(float_env("TESSERA_EVENT_WIDTH")), Value.FloatV(float_env("TESSERA_EVENT_HEIGHT")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_KEY"), "")), Value.TextV(value_or(environment_variable("TESSERA_EVENT_POINTER"), ""))])
 }
 
-fn float_env(name: Text) -> Float uses env = value_or(parse_float(environment_variable(name)), 0.0)
+fn float_env(name: Text) -> Float uses env = value_or(parse_float(value_or(environment_variable(name), "")), 0.0)
 
 fn element_of(v: Value) -> PageElement {
 match v {
@@ -1702,7 +1702,7 @@ let variable = text_of(a)
 if p.env_scoped and not contains(p.env_names, variable) {
 return .Error(problem("R024", "environment variable `\(variable)` is not among those that `env` in the signature of `main` allows"))
 }
-.Ok(.TextV(environment_variable(variable)))
+.Ok(option_text(environment_variable(variable)))
 }
 "now" => .Ok(.IntV(now()))
 "monotonic" => .Ok(.IntV(monotonic()))
@@ -1744,8 +1744,6 @@ return .Error(problem("R023", "\(debug_quoted(segment)) is not one file name, so
 .Ok(a)
 }
 "length" => .Ok(.IntV(length_of(a)))
-"append" => .Ok(.ListV(list_of(a) + [b]))
-"concat" => .Ok(.ListV(list_of(a) + list_of(b)))
 "slice" => slice_value(a, int_of(b), int_of(c))
 "replace_at" => {
 let items = list_of(a)

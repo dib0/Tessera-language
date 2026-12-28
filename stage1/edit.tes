@@ -84,7 +84,7 @@ snippet
 
 fn block_statements(block: ast.Block) -> List[ast.Statement] {
 match block.tail {
-.Some(tail) => append(block.statements, .ExprStatement(tail))
+.Some(tail) => block.statements + [.ExprStatement(tail)]
 .None => block.statements
 }
 }
@@ -110,10 +110,8 @@ fn op_text(op: json.Json, name: Text) -> Text = value_or(json.text_field(op, nam
 fn op_texts(op: json.Json, name: Text) -> List[Text] {
 var out: List[Text] = []
 match json.field(op, name) {
-.Some(value) => {
-for item in json.as_list(value) {
-set out = append(out, value_or(json.as_text(item), ""))
-}
+.Some(value) => for item in astjson.items_of(value) {
+set out += [value_or(json.as_text(item), "")]
 }
 .None => {}
 }
@@ -134,7 +132,7 @@ return i
 fn paths(files: List[EditFile]) -> List[Text] {
 var out: List[Text] = []
 for f in files {
-set out = append(out, f.path)
+set out += [f.path]
 }
 out
 }
@@ -174,7 +172,7 @@ if position < 0 {
 return not_found_item(files, target, op_text(op, "name"))
 }
 let removed_range = item_range(target.items, position)
-return done(with_file(files, index, concat(slice(target.items, 0, position), slice(target.items, position + 1, length(target.items))), drop_comments(target.comments, removed_range)))
+return done(with_file(files, index, slice(target.items, 0, position) + slice(target.items, position + 1, length(target.items)), drop_comments(target.comments, removed_range)))
 }
 if name == "set_effect" {
 return set_effect(files, index, op)
@@ -210,7 +208,7 @@ fn item_names(items: List[ast.Item]) -> List[Text] {
 var out: List[Text] = []
 for item in items {
 if not printer.is_import(item) {
-set out = append(out, item_name(item))
+set out += [item_name(item)]
 }
 }
 out
@@ -255,7 +253,7 @@ fn drop_comments(comments: List[lexer.Comment], range: LineRange) -> List[lexer.
 var out: List[lexer.Comment] = []
 for c in comments {
 if c.line <= range.first or c.line > range.last {
-set out = append(out, c)
+set out += [c]
 }
 }
 out
@@ -275,7 +273,7 @@ match item {
 fn relocate_notes(notes: List[ast.Note], span: source.Span) -> List[ast.Note] {
 var out: List[ast.Note] = []
 for n in notes {
-set out = append(out, n with { span: span })
+set out += [n with { span: span }]
 }
 out
 }
@@ -335,7 +333,7 @@ var position = length(items)
 if printer.is_import(item) {
 set position = 0
 while position < length(items) and printer.is_import(items[position]) {
-set position = position + 1
+set position += 1
 }
 } else if has_field(op, "after") {
 let after = item_position(items, op_text(op, "after"))
@@ -350,9 +348,9 @@ return not_found_item(files, target, op_text(op, "before"))
 }
 set position = before
 }
-set items = concat(append(slice(items, 0, position), item), slice(items, position, length(items)))
+set items = slice(items, 0, position) + [item] + slice(items, position, length(items))
 }
-done(with_file(files, index, items, concat(target.comments, snippet.comments)))
+done(with_file(files, index, items, target.comments + snippet.comments))
 }
 
 fn replace_item(files: List[EditFile], index: Int, op: json.Json, name: Text, first_line: Int) -> Outcome {
@@ -381,7 +379,7 @@ let old = target.items[position]
 let replacement = relocate_item(keep_notes(snippet.items[0], item_notes(old)), first_span(old))
 let range = LineRange { first: first_span(old).line, last: last_line(old) }
 let items = replace_at(target.items, position, replacement)
-done(with_file(files, index, items, concat(drop_comments(target.comments, range), snippet.comments)))
+done(with_file(files, index, items, drop_comments(target.comments, range) + snippet.comments))
 }
 
 fn function_position(files: List[EditFile], index: Int, op: json.Json, name: Text) -> Int {
@@ -408,7 +406,7 @@ let target = files[index]
 var functions: List[Text] = []
 for item in target.items {
 if is_function(item) {
-set functions = append(functions, item_name(item))
+set functions += [item_name(item)]
 }
 }
 refuse(files, "E0704", "`\(target.path)` has no function `\(op_text(op, "fn"))`", "the functions are \(join(functions, ", "))")
@@ -426,7 +424,7 @@ let target = files[index]
 let f = function_at(target.items, position)
 var effects: List[ast.EffectName] = []
 for effect in op_texts(op, "uses") {
-set effects = append(effects, ast.EffectName { name: effect, span: f.name_span, scopes: [] })
+set effects += [ast.EffectName { name: effect, span: f.name_span, scopes: [] }]
 }
 done(with_file(files, index, replace_at(target.items, position, .FunctionItem(f with { effects: effects })), target.comments))
 }
@@ -497,7 +495,7 @@ fn rename_global(job: Job, name: Text, what: Text) -> Text = if job.action == "g
 fn rename_type_expr(job: Job, te: ast.TypeExpr) -> ast.TypeExpr {
 var args: List[ast.TypeExpr] = []
 for a in te.args {
-set args = append(args, rename_type_expr(job, a))
+set args += [rename_type_expr(job, a)]
 }
 te with { name: rename_global(job, te.name, "type"), args: args }
 }
@@ -507,8 +505,8 @@ var out: List[ast.Expr] = []
 var count = 0
 for e in items {
 let w = walk_expr(job, e)
-set out = append(out, w.expr)
-set count = count + w.count
+set out += [w.expr]
+set count += w.count
 }
 WalkedList { exprs: out, count: count }
 }
@@ -521,7 +519,7 @@ var name = f.name
 if job.action == "spans" and in_spans(job, f.span) {
 set name = job.to
 }
-set out = append(out, f with { name: name, value: value })
+set out += [f with { name: name, value: value }]
 }
 out
 }
@@ -529,7 +527,7 @@ out
 fn count_inits(job: Job, fields: List[ast.FieldInit]) -> Int {
 var count = 0
 for f in fields {
-set count = count + walk_expr(job, f.value).count
+set count += walk_expr(job, f.value).count
 }
 count
 }
@@ -643,7 +641,7 @@ match pattern.kind {
 .VariantPattern(type_name, variant, bindings) => {
 var names: List[ast.Binding] = []
 for b in bindings {
-set names = append(names, if job.action == "local" and b.name == job.from { b with { name: job.to } } else { b })
+set names += [if job.action == "local" and b.name == job.from { b with { name: job.to } } else { b }]
 }
 let changed = if job.action == "spans" and in_spans(job, pattern.span) { job.to } else { variant }
 pattern with { kind: .VariantPattern(rename_global(job, type_name, "type"), changed, names) }
@@ -658,12 +656,12 @@ var count = s.count
 var out: List[ast.Arm] = []
 for arm in arms {
 let body = walk_expr(job, arm.body)
-set count = count + body.count
-set out = append(out, ast.Arm { pattern: walk_pattern(job, arm.pattern), body: body.expr })
+set count += body.count
+set out += [ast.Arm { pattern: walk_pattern(job, arm.pattern), body: body.expr }]
 }
 if job.action == "arm" and printer.flat(printer.print_expr(job.p, scrutinee, false)) == job.scrutinee {
 set out = insert_arms(job, out)
-set count = count + 1
+set count += 1
 }
 walked(e, .Match(s.expr, out), count)
 }
@@ -680,7 +678,7 @@ set position = i + 1
 } else if length(arms) > 0 and arms[length(arms) - 1].pattern.kind == .Wildcard {
 set position = length(arms) - 1
 }
-concat(concat(slice(arms, 0, position), job.arms), slice(arms, position, length(arms)))
+slice(arms, 0, position) + job.arms + slice(arms, position, length(arms))
 }
 
 fn walk_block(job: Job, block: ast.Block) -> WalkedBlock {
@@ -698,18 +696,18 @@ var out: List[ast.Statement] = []
 var count = 0
 for s in statements {
 if job.action == "statement" and statement_text(job, s) == job.anchor {
-set count = count + 1
+set count += 1
 if job.mode == "before" {
-set out = concat(concat(out, job.statements), [s])
+set out = out + job.statements + [s]
 } else if job.mode == "after" {
-set out = concat(append(out, s), job.statements)
+set out = out + [s] + job.statements
 } else if job.mode == "replace" {
-set out = concat(out, relocate_first(job.statements, printer.statement_span(s)))
+set out += relocate_first(job.statements, printer.statement_span(s))
 }
 } else {
 let w = walk_statement(job, s)
-set out = append(out, w.statement)
-set count = count + w.count
+set out += [w.statement]
+set count += w.count
 }
 }
 WalkedStatements { statements: out, count: count }
@@ -778,7 +776,7 @@ fn walk_function(job: Job, f: ast.Function) -> WalkedFunction {
 var params: List[ast.Param] = []
 for param in f.params {
 let name = if job.action == "local" and param.name == job.from { job.to } else { param.name }
-set params = append(params, param with { name: name, type_expr: rename_type_expr(job, param.type_expr) })
+set params += [param with { name: name, type_expr: rename_type_expr(job, param.type_expr) }]
 }
 let body = match f.body.kind {
 .BlockExpr(_) => walk_expr(job, f.body)
@@ -806,7 +804,7 @@ fn walk_fields(job: Job, fields: List[ast.Field], type_name: Text) -> List[ast.F
 var out: List[ast.Field] = []
 for f in fields {
 let name = if job.action == "spans" and in_spans(job, f.span) { job.to } else { f.name }
-set out = append(out, f with { name: name, type_expr: rename_type_expr(job, f.type_expr) })
+set out += [f with { name: name, type_expr: rename_type_expr(job, f.type_expr) }]
 }
 out
 }
@@ -822,14 +820,14 @@ let changed = match item {
 var variants: List[ast.VariantDecl] = []
 for v in e.variants {
 let name = if job.action == "spans" and in_spans(job, v.span) { job.to } else { v.name }
-set variants = append(variants, v with { name: name, fields: walk_fields(job, v.fields, "") })
+set variants += [v with { name: name, fields: walk_fields(job, v.fields, "") }]
 }
 ast.Item.EnumItem(e with { name: rename_global(job, e.name, "type"), variants: variants })
 }
 .ImportItem(i) => item
 .TestItem(name, span, body) => ast.Item.TestItem(name, span, walk_expr(job, body).expr)
 }
-set out = append(out, changed)
+set out += [changed]
 }
 out
 }
@@ -900,7 +898,7 @@ set kept = drop_comments(kept, LineRange { first: old.first, last: old.last })
 let old = find_statement(job, f)
 set kept = drop_comments(kept, LineRange { first: old.first - 2, last: old.last })
 }
-let comments = concat(kept, snippet.comments)
+let comments = kept + snippet.comments
 done(with_file(files, index, replace_at(target.items, position, .FunctionItem(w.function)), comments))
 }
 
@@ -914,9 +912,9 @@ fn find_in_block(job: Job, block: ast.Block) -> List[LineRange] {
 var out: List[LineRange] = []
 for s in block_statements(block) {
 if statement_text(job, s) == job.anchor {
-set out = append(out, LineRange { first: printer.statement_span(s).line, last: printer.statement_end_line(s) })
+set out += [LineRange { first: printer.statement_span(s).line, last: printer.statement_end_line(s) }]
 }
-set out = concat(out, find_in_statement(job, s))
+set out += find_in_statement(job, s)
 }
 out
 }
@@ -926,8 +924,8 @@ match s {
 .Let(_, _, _, value, _) => find_in_expr(job, value)
 .Set(_, _, value) => find_in_expr(job, value)
 .SetPlace(_, value) => find_in_expr(job, value)
-.For(_, _, iterable, body) => concat(find_in_expr(job, iterable), find_in_block(job, body))
-.While(condition, body) => concat(find_in_expr(job, condition), find_in_block(job, body))
+.For(_, _, iterable, body) => find_in_expr(job, iterable) + find_in_block(job, body)
+.While(condition, body) => find_in_expr(job, condition) + find_in_block(job, body)
 .ExprStatement(expr) => find_in_expr(job, expr)
 }
 }
@@ -935,9 +933,9 @@ match s {
 fn find_in_expr(job: Job, e: ast.Expr) -> List[LineRange] {
 match e.kind {
 .If(condition, then_block, else_branch) => {
-let base = concat(find_in_expr(job, condition), find_in_block(job, then_block))
+let base = find_in_expr(job, condition) + find_in_block(job, then_block)
 match else_branch {
-.Some(other) => concat(base, find_in_expr(job, other))
+.Some(other) => base + find_in_expr(job, other)
 .None => base
 }
 }
@@ -945,7 +943,7 @@ match else_branch {
 .Match(scrutinee, arms) => {
 var out = find_in_expr(job, scrutinee)
 for arm in arms {
-set out = concat(out, find_in_expr(job, arm.body))
+set out += find_in_expr(job, arm.body)
 }
 out
 }
@@ -1080,18 +1078,14 @@ set spans = put(spans, key_text, true)
 }
 let owner = find_item(decl_files[index].items, parts[0]) else return spans
 match owner {
-.EnumItem(e) => {
-for v in e.variants {
+.EnumItem(e) => for v in e.variants {
 if v.name == parts[1] {
 set spans = put(spans, span_key(v.span), true)
 }
 }
-}
-.RecordItem(r) => {
-for f in r.fields {
+.RecordItem(r) => for f in r.fields {
 if f.name == parts[1] {
 set spans = put(spans, span_key(f.span), true)
-}
 }
 }
 _ => {}
@@ -1110,8 +1104,8 @@ fn collect_items(items: List[ast.Item], wanted: Text, member: Text, kind: Text) 
 var out: List[Text] = []
 for item in items {
 match item {
-.FunctionItem(f) => set out = concat(out, collect(f.body, wanted, member, kind))
-.TestItem(_, _, body) => set out = concat(out, collect(body, wanted, member, kind))
+.FunctionItem(f) => set out += collect(f.body, wanted, member, kind)
+.TestItem(_, _, body) => set out += collect(body, wanted, member, kind)
 _ => {}
 }
 }
@@ -1121,7 +1115,7 @@ out
 fn collect_list(items: List[ast.Expr], wanted: Text, member: Text, kind: Text) -> List[Text] {
 var out: List[Text] = []
 for e in items {
-set out = concat(out, collect(e, wanted, member, kind))
+set out += collect(e, wanted, member, kind)
 }
 out
 }
@@ -1130,9 +1124,9 @@ fn collect_inits(fields: List[ast.FieldInit], owner: ast.Type, wanted: Text, mem
 var out: List[Text] = []
 for f in fields {
 if kind == "field" and f.name == member and named(owner, wanted) {
-set out = append(out, span_key(f.span))
+set out += [span_key(f.span)]
 }
-set out = concat(out, collect(f.value, wanted, member, kind))
+set out += collect(f.value, wanted, member, kind)
 }
 out
 }
@@ -1143,12 +1137,12 @@ for s in block_statements(block) {
 let found = match s {
 .Let(_, _, _, value, _) => collect(value, wanted, member, kind)
 .Set(_, _, value) => collect(value, wanted, member, kind)
-.SetPlace(target, value) => concat(collect(target, wanted, member, kind), collect(value, wanted, member, kind))
-.For(_, _, iterable, body) => concat(collect(iterable, wanted, member, kind), collect_block(body, wanted, member, kind))
-.While(condition, body) => concat(collect(condition, wanted, member, kind), collect_block(body, wanted, member, kind))
+.SetPlace(target, value) => collect(target, wanted, member, kind) + collect(value, wanted, member, kind)
+.For(_, _, iterable, body) => collect(iterable, wanted, member, kind) + collect_block(body, wanted, member, kind)
+.While(condition, body) => collect(condition, wanted, member, kind) + collect_block(body, wanted, member, kind)
 .ExprStatement(expr) => collect(expr, wanted, member, kind)
 }
-set out = concat(out, found)
+set out += found
 }
 out
 }
@@ -1156,22 +1150,22 @@ out
 fn collect(e: ast.Expr, wanted: Text, member: Text, kind: Text) -> List[Text] {
 match e.kind {
 .ListLiteral(items) => collect_list(items, wanted, member, kind)
-.MapLiteral(keys_list, values_list) => concat(collect_list(keys_list, wanted, member, kind), collect_list(values_list, wanted, member, kind))
+.MapLiteral(keys_list, values_list) => collect_list(keys_list, wanted, member, kind) + collect_list(values_list, wanted, member, kind)
 .Call(_, _, args) => collect_list(args, wanted, member, kind)
-.CallValue(callee, args) => concat(collect(callee, wanted, member, kind), collect_list(args, wanted, member, kind))
-.Index(target, index) => concat(collect(target, wanted, member, kind), collect(index, wanted, member, kind))
+.CallValue(callee, args) => collect(callee, wanted, member, kind) + collect_list(args, wanted, member, kind)
+.Index(target, index) => collect(target, wanted, member, kind) + collect(index, wanted, member, kind)
 .FieldAccess(target, name, name_span) => {
 let inner = collect(target, wanted, member, kind)
-if kind == "field" and name == member and named(target.ty, wanted) { append(inner, span_key(name_span)) } else { inner }
+if kind == "field" and name == member and named(target.ty, wanted) { inner + [span_key(name_span)] } else { inner }
 }
-.RecordUpdate(target, fields) => concat(collect(target, wanted, member, kind), collect_inits(fields, target.ty, wanted, member, kind))
+.RecordUpdate(target, fields) => collect(target, wanted, member, kind) + collect_inits(fields, target.ty, wanted, member, kind)
 .Unary(_, operand) => collect(operand, wanted, member, kind)
 .Try(operand) => collect(operand, wanted, member, kind)
-.Binary(_, _, left, right) => concat(collect(left, wanted, member, kind), collect(right, wanted, member, kind))
+.Binary(_, _, left, right) => collect(left, wanted, member, kind) + collect(right, wanted, member, kind)
 .If(condition, then_block, else_branch) => {
-let base = concat(collect(condition, wanted, member, kind), collect_block(then_block, wanted, member, kind))
+let base = collect(condition, wanted, member, kind) + collect_block(then_block, wanted, member, kind)
 match else_branch {
-.Some(other) => concat(base, collect(other, wanted, member, kind))
+.Some(other) => base + collect(other, wanted, member, kind)
 .None => base
 }
 }
@@ -1181,24 +1175,24 @@ var out = collect(scrutinee, wanted, member, kind)
 for arm in arms {
 match arm.pattern.kind {
 .VariantPattern(_, variant, _) => if kind == "variant" and variant == member and named(scrutinee.ty, wanted) {
-set out = append(out, span_key(arm.pattern.span))
+set out += [span_key(arm.pattern.span)]
 }
 _ => {}
 }
-set out = concat(out, collect(arm.body, wanted, member, kind))
+set out += collect(arm.body, wanted, member, kind)
 }
 out
 }
 .RecordLiteral(_, _, fields) => collect_inits(fields, e.ty, wanted, member, kind)
 .VariantLiteral(_, variant, variant_span, args) => {
 let inner = collect_list(args, wanted, member, kind)
-if kind == "variant" and variant == member and named(e.ty, wanted) { append(inner, span_key(variant_span)) } else { inner }
+if kind == "variant" and variant == member and named(e.ty, wanted) { inner + [span_key(variant_span)] } else { inner }
 }
 .Return(value) => match value {
 .Some(v) => collect(v, wanted, member, kind)
 .None => []
 }
-.OrElse(value, otherwise) => concat(collect(value, wanted, member, kind), collect(otherwise, wanted, member, kind))
+.OrElse(value, otherwise) => collect(value, wanted, member, kind) + collect(otherwise, wanted, member, kind)
 _ => []
 }
 }

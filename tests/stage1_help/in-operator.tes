@@ -1,0 +1,7 @@
+// help: Tessera has no `in` operator: write `contains(list, item)`
+fn main() -> Unit uses io {
+let xs = [1]
+if 1 in xs {
+print("x")
+}
+}

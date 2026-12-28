@@ -1,1 +1,1 @@
-fn main() -> Unit uses io, env("TESSERA_TEST_UNSET_VARIABLE") = print(environment_variable("HOME"))
+fn main() -> Unit uses io, env("TESSERA_TEST_UNSET_VARIABLE") = print(value_or(environment_variable("HOME"), ""))

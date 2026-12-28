@@ -1,0 +1,7 @@
+// help: write `.None` (an `Option` without a value)
+fn main() -> Unit uses io {
+let o = parse_int("1")
+if o == None {
+print("n")
+}
+}

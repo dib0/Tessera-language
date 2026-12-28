@@ -1,0 +1,6 @@
+// help: write `set i += 1`
+fn main() -> Unit uses io {
+var i = 0
+set i++
+print("\(i)")
+}

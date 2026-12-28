@@ -35,7 +35,7 @@ return a
 }
 let last = a[count - 1]
 let joined = last with { text: last.text + b[0].text }
-concat(append(slice(a, 0, count - 1), joined), slice(b, 1, length(b)))
+slice(a, 0, count - 1) + [joined] + slice(b, 1, length(b))
 }
 
 fn cat_text(a: List[Line], text: Text) -> List[Line] = cat(a, plain(text))
@@ -46,7 +46,7 @@ note "Only for pieces known to be one line."
 pub fn flat(lines: List[Line]) -> Text {
 var parts: List[Text] = []
 for l in lines {
-set parts = append(parts, l.text)
+set parts += [l.text]
 }
 join(parts, "\n")
 }
@@ -83,14 +83,14 @@ let digits = code_points("0123456789abcdef")
 var remaining = value
 var reversed: List[Int] = []
 while remaining > 0 {
-set reversed = append(reversed, digits[remaining % 16])
+set reversed += [digits[remaining % 16]]
 set remaining = remaining / 16
 }
 var out: List[Int] = []
 var index = length(reversed) - 1
 while index >= 0 {
-set out = append(out, reversed[index])
-set index = index - 1
+set out += [reversed[index]]
+set index -= 1
 }
 from_code_points(out)
 }
@@ -106,7 +106,7 @@ let piece = match code {
 9 => "\\t"
 _ => if source.is_control(code) { "\\u{\(hex_digits(code))}" } else { from_code_point(code) }
 }
-set out = append(out, piece)
+set out += [piece]
 }
 join(out, "")
 }
@@ -120,11 +120,11 @@ if te.name == "fn" and length(te.args) >= 2 {
 let count = length(te.args)
 var params: List[Text] = []
 for a in slice(te.args, 0, count - 2) {
-set params = append(params, type_expr_text(a))
+set params += [type_expr_text(a)]
 }
 var effects: List[Text] = []
 for e in te.args[count - 1].args {
-set effects = append(effects, e.name)
+set effects += [e.name]
 }
 let uses_text = if length(effects) == 0 { "" } else { " uses \(join(effects, ", "))" }
 return "fn(\(join(params, ", "))) -> \(type_expr_text(te.args[count - 2]))\(uses_text)"
@@ -134,7 +134,7 @@ return te.name
 }
 var args: List[Text] = []
 for a in te.args {
-set args = append(args, type_expr_text(a))
+set args += [type_expr_text(a)]
 }
 "\(te.name)[\(join(args, ", "))]"
 }
@@ -198,7 +198,7 @@ fn postfix_target(p: Printer, e: ast.Expr, header: Bool) -> List[Line] = print_o
 fn print_args(p: Printer, args: List[ast.Expr]) -> List[Line] {
 var pieces: List[List[Line]] = []
 for a in args {
-set pieces = append(pieces, print_expr(p, a, false))
+set pieces += [print_expr(p, a, false)]
 }
 comma_list(pieces)
 }
@@ -209,7 +209,7 @@ return plain("{}")
 }
 var pieces: List[List[Line]] = []
 for f in fields {
-set pieces = append(pieces, text_cat("\(f.name): ", print_expr(p, f.value, false)))
+set pieces += [text_cat("\(f.name): ", print_expr(p, f.value, false))]
 }
 cat_text(text_cat("{ ", comma_list(pieces)), " }")
 }
@@ -265,7 +265,7 @@ return plain("[:]")
 }
 var pieces: List[List[Line]] = []
 for i in range(0, length(keys)) {
-set pieces = append(pieces, cat(cat_text(print_expr(p, keys[i], false), ": "), print_expr(p, values[i], false)))
+set pieces += [cat(cat_text(print_expr(p, keys[i], false), ": "), print_expr(p, values[i], false))]
 }
 cat_text(text_cat("[", comma_list(pieces)), "]")
 }
@@ -352,7 +352,7 @@ if op != .Add {
 return []
 }
 let before = interpolation_pieces(left)
-if length(before) == 0 { [] } else { append(before, right) }
+if length(before) == 0 { [] } else { before + [right] }
 }
 _ => [e]
 }
@@ -383,12 +383,12 @@ if is_empty_text(piece) and not between_calls {
 return ""
 }
 } else {
-set calls = calls + 1
+set calls += 1
 if i > 0 and not is_text_literal(pieces[i - 1]) {
 return ""
 }
 }
-set out = append(out, text)
+set out += [text]
 }
 if calls == 0 {
 return ""
@@ -414,7 +414,7 @@ var current = e
 while true {
 match current.kind {
 .If(condition, then_block, else_branch) => {
-set branches = append(branches, IfBranch { condition: condition, block: then_block })
+set branches += [IfBranch { condition: condition, block: then_block }]
 match else_branch {
 .None => return IfChain { branches: branches, otherwise: .None }
 .Some(next) => match next.kind {
@@ -458,7 +458,7 @@ let value = inline_value(p, b.block)
 if value == "" or not is_single(condition) {
 set inline = false
 } else {
-set parts = append(parts, "if \(condition[0].text) { \(value) }")
+set parts += ["if \(condition[0].text) { \(value) }"]
 }
 }
 let last_value = inline_value(p, last)
@@ -488,13 +488,13 @@ return plain("{}")
 }
 var out = plain("{")
 for s in block.statements {
-set out = concat(out, print_statement(p, s))
+set out += print_statement(p, s)
 }
 match block.tail {
-.Some(tail) => set out = concat(out, anchor_first(print_expr(p, tail, false), anchor_of(p, tail.span)))
+.Some(tail) => set out += anchor_first(print_expr(p, tail, false), anchor_of(p, tail.span))
 .None => {}
 }
-append(out, Line { text: "}", anchor: anchor_of(p, source.Span { file: block.span.file, line: block.span.end_line, col: 1, end_line: block.span.end_line, end_col: 1 }), top: false })
+out + [Line { text: "}", anchor: anchor_of(p, source.Span { file: block.span.file, line: block.span.end_line, col: 1, end_line: block.span.end_line, end_col: 1 }), top: false }]
 }
 
 fn anchor_first(lines: List[Line], anchor: Int) -> List[Line] {
@@ -507,9 +507,9 @@ replace_at(lines, 0, lines[0] with { anchor: anchor })
 fn print_match(p: Printer, e: ast.Expr, scrutinee: ast.Expr, arms: List[ast.Arm]) -> List[Line] {
 var out = cat_text(text_cat("match ", print_operand(p, scrutinee, true, false)), " {")
 for arm in arms {
-set out = concat(out, anchor_first(print_arm(p, arm), anchor_of(p, arm.pattern.span)))
+set out += anchor_first(print_arm(p, arm), anchor_of(p, arm.pattern.span))
 }
-append(out, Line { text: "}", anchor: anchor_of(p, source.Span { file: e.span.file, line: e.span.end_line, col: 1, end_line: e.span.end_line, end_col: 1 }), top: false })
+out + [Line { text: "}", anchor: anchor_of(p, source.Span { file: e.span.file, line: e.span.end_line, col: 1, end_line: e.span.end_line, end_col: 1 }), top: false }]
 }
 
 pub fn print_arm(p: Printer, arm: ast.Arm) -> List[Line] = text_cat("\(pattern_text(arm.pattern)) => ", print_arm_body(p, arm.body))
@@ -550,7 +550,7 @@ return head
 }
 var names: List[Text] = []
 for b in bindings {
-set names = append(names, b.name)
+set names += [b.name]
 }
 "\(head)(\(join(names, ", ")))"
 }
@@ -637,7 +637,7 @@ anchor_first(lines, anchor_of(p, statement_span(s)))
 fn notes_lines(p: Printer, notes: List[ast.Note]) -> List[Line] {
 var out: List[Line] = []
 for n in notes {
-set out = append(out, Line { text: "note \(quote(n.text))", anchor: anchor_of(p, n.span), top: false })
+set out += [Line { text: "note \(quote(n.text))", anchor: anchor_of(p, n.span), top: false }]
 }
 out
 }
@@ -647,7 +647,7 @@ fn pub_prefix(public: Bool) -> Text = if public { "pub " } else { "" }
 fn fields_text(fields: List[ast.Field]) -> Text {
 var parts: List[Text] = []
 for f in fields {
-set parts = append(parts, "\(f.name): \(type_expr_text(f.type_expr))")
+set parts += ["\(f.name): \(type_expr_text(f.type_expr))"]
 }
 join(parts, ", ")
 }
@@ -658,7 +658,7 @@ return effect.name
 }
 var scopes: List[Text] = []
 for scope in effect.scopes {
-set scopes = append(scopes, quote(scope))
+set scopes += [quote(scope)]
 }
 "\(effect.name)(\(join(scopes, ", ")))"
 }
@@ -666,11 +666,11 @@ set scopes = append(scopes, quote(scope))
 pub fn function_header(f: ast.Function) -> Text {
 var params: List[Text] = []
 for param in f.params {
-set params = append(params, "\(param.name): \(type_expr_text(param.type_expr))")
+set params += ["\(param.name): \(type_expr_text(param.type_expr))"]
 }
 var effects: List[Text] = []
 for effect in f.effects {
-set effects = append(effects, effect_text(effect))
+set effects += [effect_text(effect)]
 }
 let uses_text = if length(effects) == 0 { "" } else { " uses \(join(effects, ", "))" }
 "\(pub_prefix(f.public))fn \(f.name)(\(join(params, ", "))) -> \(type_expr_text(f.return_type))\(uses_text)"
@@ -682,7 +682,7 @@ let body = match f.body.kind {
 .BlockExpr(block) => cat(cat_text(header, " "), print_block(p, block))
 _ => cat(cat_text(header, " = "), print_expr(p, f.body, false))
 }
-concat(notes_lines(p, f.notes), body)
+notes_lines(p, f.notes) + body
 }
 
 pub fn import_text(i: ast.Import) -> Text {
@@ -696,24 +696,24 @@ pub fn print_item(p: Printer, item: ast.Item) -> List[Line] {
 let lines = match item {
 .FunctionItem(f) => print_function(p, f)
 .RecordItem(r) => {
-var out = concat(notes_lines(p, r.notes), anchored("\(pub_prefix(r.public))type \(r.name) {", anchor_of(p, r.name_span)))
+var out = notes_lines(p, r.notes) + anchored("\(pub_prefix(r.public))type \(r.name) {", anchor_of(p, r.name_span))
 if length(r.fields) == 0 {
 set out = cat_text(out, "}")
 } else {
 for f in r.fields {
-set out = concat(out, anchored("\(f.name): \(type_expr_text(f.type_expr))", anchor_of(p, f.span)))
+set out += anchored("\(f.name): \(type_expr_text(f.type_expr))", anchor_of(p, f.span))
 }
-set out = concat(out, plain("}"))
+set out += plain("}")
 }
 out
 }
 .EnumItem(e) => {
-var out = concat(notes_lines(p, e.notes), anchored("\(pub_prefix(e.public))enum \(e.name) {", anchor_of(p, e.name_span)))
+var out = notes_lines(p, e.notes) + anchored("\(pub_prefix(e.public))enum \(e.name) {", anchor_of(p, e.name_span))
 for v in e.variants {
 let fields = if length(v.fields) == 0 { "" } else { "(\(fields_text(v.fields)))" }
-set out = concat(out, anchored("\(v.name)\(fields)", anchor_of(p, v.span)))
+set out += anchored("\(v.name)\(fields)", anchor_of(p, v.span))
 }
-concat(out, plain("}"))
+out + plain("}")
 }
 .ImportItem(i) => anchored(import_text(i), anchor_of(p, i.span))
 .TestItem(name, span, body) => {
@@ -745,9 +745,9 @@ var first = true
 for item in items {
 let current_import = is_import(item)
 if not first and not (previous_import and current_import) {
-set out = append(out, Line { text: "", anchor: 0, top: false })
+set out += [Line { text: "", anchor: 0, top: false }]
 }
-set out = concat(out, print_item(p, item))
+set out += print_item(p, item)
 set previous_import = current_import
 set first = false
 }
@@ -761,9 +761,9 @@ var result = out
 var previous = -1
 for c in group {
 if keep_blanks and previous >= 0 and c.line > previous + 1 {
-set result = append(result, "")
+set result += [""]
 }
-set result = append(result, c.text)
+set result += [c.text]
 set previous = c.line
 }
 result
@@ -774,7 +774,7 @@ pub fn anchor_lines(lines: List[Line]) -> List[Int] {
 var anchors: List[Int] = []
 for l in lines {
 if l.anchor > 0 {
-set anchors = append(anchors, l.anchor)
+set anchors += [l.anchor]
 }
 }
 let sorted = sort(anchors)
@@ -782,7 +782,7 @@ var unique: List[Int] = []
 for a in sorted {
 let count = length(unique)
 if count == 0 or unique[count - 1] != a {
-set unique = append(unique, a)
+set unique += [a]
 }
 }
 unique
@@ -808,7 +808,7 @@ pub fn comment_owners(anchors: List[Int], comments: List[lexer.Comment]) -> Map[
 var owners: Map[Int, List[lexer.Comment]] = [:]
 for c in comments {
 let owner = owner_of(anchors, c.line)
-set owners = put(owners, owner, append(value_or(get(owners, owner), []), c))
+set owners = put(owners, owner, value_or(get(owners, owner), []) + [c])
 }
 owners
 }
@@ -823,19 +823,19 @@ match get(owners, l.anchor) {
 .Some(group) => {
 set out = emit_group(out, group, l.top)
 if l.top and l.anchor > group[length(group) - 1].line + 1 {
-set out = append(out, "")
+set out += [""]
 }
 set owners = remove(owners, l.anchor)
 }
 .None => {}
 }
 }
-set out = append(out, l.text)
+set out += [l.text]
 }
 match get(owners, 0) {
 .Some(rest) => {
 if length(out) > 0 and out[length(out) - 1] != "" {
-set out = append(out, "")
+set out += [""]
 }
 set out = emit_group(out, rest, true)
 }

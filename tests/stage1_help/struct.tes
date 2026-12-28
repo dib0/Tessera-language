@@ -1,0 +1,7 @@
+// help: a record type is declared with `type Name { field: Type }`
+struct P {
+x: Int
+}
+fn main() -> Unit uses io {
+print("a")
+}

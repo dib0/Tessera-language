@@ -61,7 +61,7 @@ match ty {
 .Function(params, result, _) => {
 var names: List[Text] = []
 for p in params {
-set names = append(names, rust_type(p))
+set names += [rust_type(p)]
 }
 "fn(" + join(names, ", ") + ") -> " + rust_type(result)
 }
@@ -114,11 +114,11 @@ fn function_type_simple(te: ast.TypeExpr, defs: List[checker.TypeDef]) -> ast.Ty
 let count = length(te.args)
 var params: List[ast.Type] = []
 for index in range(0, count - 2) {
-set params = append(params, resolve_simple(te.args[index], defs))
+set params += [resolve_simple(te.args[index], defs)]
 }
 var effects: List[Text] = []
 for e in te.args[count - 1].args {
-set effects = append(effects, e.name)
+set effects += [e.name]
 }
 .Function(params, resolve_simple(te.args[count - 2], defs), effects)
 }
@@ -126,7 +126,7 @@ set effects = append(effects, e.name)
 fn replace_newlines(text: Text) -> Text {
 var out: List[Int] = []
 for c in code_points(text) {
-set out = append(out, if c == 10 { 32 } else { c })
+set out += [if c == 10 { 32 } else { c }]
 }
 from_code_points(out)
 }
@@ -142,7 +142,7 @@ set out = "\(out)    V_\(v.name),\n"
 } else {
 var types: List[Text] = []
 for f in v.fields {
-set types = append(types, rust_type(f.ty))
+set types += [rust_type(f.ty)]
 }
 set out = "\(out)    V_\(v.name)(\(join(types, ", "))),\n"
 }
@@ -225,7 +225,7 @@ _ => code(tg, "{}")
 }
 set g = block.gen
 set out = "\(out)fn t_test_\(test_number)() \(with_first_line(block.text, "t_enter(\(location(tg, span)));", 1))\n\n"
-set tests = append(tests, "(\(source.rust_string(name)), t_test_\(test_number) as fn())")
+set tests += ["(\(source.rust_string(name)), t_test_\(test_number) as fn())"]
 set test_number += 1
 }
 }
@@ -297,7 +297,7 @@ set out = "\(out)// note: \(replace_newlines(n.text))\n"
 }
 var params: List[Text] = []
 for p in f.params {
-set params = append(params, "v_\(p.name): \(rust_type(resolve_simple(p.type_expr, g.type_defs)))")
+set params += ["v_\(p.name): \(rust_type(resolve_simple(p.type_expr, g.type_defs)))"]
 }
 let ret = rust_type(resolve_simple(f.return_type, g.type_defs))
 let body = match f.body.kind {
@@ -313,7 +313,7 @@ for effect in f.effects {
 if length(effect.scopes) > 0 {
 var values: List[Text] = []
 for scope in effect.scopes {
-set values = append(values, "\"\(scope)\"")
+set values += ["\"\(scope)\""]
 }
 set first = "\(first) t_scope(\"\(effect.name)\", &[\(join(values, ", "))]);"
 }
@@ -483,7 +483,7 @@ fn without(names: List[Text], name: Text) -> List[Text] {
 var out: List[Text] = []
 for n in names {
 if n != name {
-set out = append(out, n)
+set out += [n]
 }
 }
 out
@@ -524,7 +524,7 @@ match block.tail {
 note "The variable names an expression reads, without looking into the statements of nested blocks."
 fn collect_names(e: ast.Expr, found: List[Text]) -> List[Text] {
 match e.kind {
-.Name(n) => if contains(found, n) { found } else { append(found, n) }
+.Name(n) => if contains(found, n) { found } else { found + [n] }
 .ListLiteral(items) => collect_list(items, found)
 .Call(_, _, args) => collect_list(args, found)
 .VariantLiteral(_, _, _, args) => collect_list(args, found)
@@ -573,7 +573,7 @@ var out: List[Text] = []
 for n in collect_names(e, []) {
 let u = scan_expr(e, n)
 if u.count == 1 and not u.has_jump_or_loop {
-set out = append(out, n)
+set out += [n]
 }
 }
 out
@@ -682,7 +682,7 @@ var texts: List[Text] = []
 for e in exprs {
 let result = gen_expr(g, e, indent)
 set g = result.gen
-set texts = append(texts, result.text)
+set texts += [result.text]
 }
 CodeList { gen: g, texts: texts }
 }
@@ -800,7 +800,7 @@ var parts: List[Text] = []
 for f in fields {
 let v = gen_expr(current, f.value, indent)
 set current = v.gen
-set parts = append(parts, "f_\(f.name): \(v.text)")
+set parts += ["f_\(f.name): \(v.text)"]
 }
 code(current, "Rc::new(T_\(type_name) { \(join(parts, ", ")) })")
 }
@@ -852,7 +852,7 @@ let k = gen_list(g, keys, indent)
 let v = gen_list(k.gen, values, indent)
 var pairs: List[Text] = []
 for index in range(0, length(k.texts)) {
-set pairs = append(pairs, "(\(k.texts[index]), \(v.texts[index]))")
+set pairs += ["(\(k.texts[index]), \(v.texts[index]))"]
 }
 let types = match e.ty {
 .Map(key, value) => "\(rust_type(key)), \(rust_type(value))"
@@ -944,12 +944,12 @@ if (is_option and variant != "None") or variant_has_fields(g.type_defs, type_nam
 var parts: List[Text] = []
 for b in bindings {
 if b.name == "_" {
-set parts = append(parts, "_")
+set parts += ["_"]
 } else {
 set g = g with { tmp: g.tmp + 1 }
 let tmp = "t\(g.tmp)"
 set prefix = "\(prefix)let v_\(b.name) = \(tmp).clone(); "
-set parts = append(parts, tmp)
+set parts += [tmp]
 }
 }
 let constructor = if is_option { rust_variant(variant) } else { "T_\(type_name)::V_\(variant)" }
@@ -961,20 +961,20 @@ set pattern = if is_option { variant } else { "T_\(type_name)::V_\(variant)" }
 }
 let body = gen_expr(g with { take_var: s.gen.take_var, moving: s.gen.moving }, arm.body, indent + 1)
 set g = body.gen
-set ends = append(ends, body.gen)
+set ends += [body.gen]
 set out = "\(out)\(pad(indent + 1))\(pattern) => { \(prefix)\(body.text) }\n"
 }
 code(merge_branches(s.gen, ends, g), "\(out)\(pad(indent))}")
 }
 
-fn call_with_location(name: Text, args: List[Text], loc: Text) -> Text = "\(name)(\(join(append(args, loc), ", ")))"
+fn call_with_location(name: Text, args: List[Text], loc: Text) -> Text = "\(name)(\(join(args + [loc], ", ")))"
 
 fn call_plain(name: Text, args: List[Text]) -> Text = "\(name)(\(join(args, ", ")))"
 
 fn references(args: List[Text]) -> List[Text] {
 var out: List[Text] = []
 for a in args {
-set out = append(out, "&" + a)
+set out += ["&" + a]
 }
 out
 }
@@ -992,15 +992,15 @@ for code in code_points(digits) {
 if code == 46 {
 set after_point = true
 } else if after_point {
-set fraction = append(fraction, code)
+set fraction += [code]
 } else {
-set whole = append(whole, code)
+set whole += [code]
 }
 }
 while length(fraction) < 9 {
-set fraction = append(fraction, 48)
+set fraction += [48]
 }
-var units = concat(whole, fraction)
+var units = whole + fraction
 while length(units) > 1 and units[0] == 48 {
 set units = slice(units, 1, length(units))
 }
@@ -1018,8 +1018,8 @@ var params: List[Text] = []
 var args: List[ast.Expr] = []
 match ty {
 .Function(types, _, _) => for index in range(0, length(types)) {
-set params = append(params, "v_t_arg\(index): \(rust_type(types[index]))")
-set args = append(args, ast.Expr { kind: .Name("t_arg\(index)"), span: source.span_of(0, 0, 0, 0), ty: types[index] })
+set params += ["v_t_arg\(index): \(rust_type(types[index]))"]
+set args += [ast.Expr { kind: .Name("t_arg\(index)"), span: source.span_of(0, 0, 0, 0), ty: types[index] }]
 }
 _ => {}
 }
@@ -1053,8 +1053,6 @@ _ => call_plain("t_int_to_text", a)
 .Map(_, _) => "t_map_length(&\(a[0]))"
 _ => "t_list_length(&\(a[0]))"
 }
-"append" => call_plain("t_append", a)
-"concat" => call_plain("t_concat_lists", a)
 "slice" => call_with_location("t_slice", a, loc)
 "replace_at" => call_with_location("t_replace_at", a, loc)
 "value_or" => call_plain("t_value_or", a)
@@ -1167,8 +1165,8 @@ _ => call_with_location("t_repeat", a, loc)
 "to_upper" => "t_to_upper(&" + a[0] + ")"
 "fail" => call_with_location("t_user_fail", a, loc)
 "file_exists" => call_plain("t_file_exists", a)
-"environment_variable" => call_with_location("t_environment_variable_at", a, loc)
-"run_process" => call_plain("t_run_process", a)
+"environment_variable" => call_with_location("t_environment_value_at", a, loc)
+"run_process" => call_with_location("t_start_process_at", a, loc)
 "rgb" => call_with_location("t_rgb", a, loc)
 "open_window" => call_with_location("t_open_window", a, loc)
 "fill_rectangle" => call_with_location("t_fill_rectangle", a, loc)

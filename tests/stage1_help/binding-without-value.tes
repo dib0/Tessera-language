@@ -1,0 +1,6 @@
+// help: a binding always starts with a value: `var count: Int = 0`
+fn main() -> Unit uses io {
+var x: Int
+set x = 1
+print("\(x)")
+}

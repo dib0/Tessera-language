@@ -1,0 +1,6 @@
+// help: type arguments are written in square brackets: `List[Int]`, `Map[Text, Int]`
+fn main() -> Unit uses io {
+let a: int = 1
+let b: List<Int> = [1]
+print("\(a)")
+}

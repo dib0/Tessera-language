@@ -1,0 +1,5 @@
+// help: Tessera has no anonymous functions: declare the function with a name and pass the name, e.g. `map(items, add_one)`
+fn main() -> Unit uses io {
+let ys = map([1, 2], fn(x: Int) -> Int = x + 1)
+print("\(length(ys))")
+}

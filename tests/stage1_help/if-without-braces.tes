@@ -1,0 +1,5 @@
+// help: the body of `if`, `while` and `for` is always a block: `if condition { ... }`
+fn main() -> Unit uses io {
+let a = 1
+if (a == 1) print("x")
+}

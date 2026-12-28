@@ -1,0 +1,6 @@
+// help: compare the text: `to_text(value) == ...`
+fn same(file: Path, name: Text) -> Bool = file == "data/\(name)"
+
+fn main() -> Unit uses io {
+print("\(same("data/a.txt", "a.txt"))")
+}

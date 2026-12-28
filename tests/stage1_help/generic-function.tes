@@ -1,0 +1,5 @@
+// help: a function cannot have type parameters of its own: write it for the type it is used with, e.g. `List[Int]`
+fn first<T>(xs: List<T>) -> T = xs[0]
+fn main() -> Unit uses io {
+print("\(first([1]))")
+}

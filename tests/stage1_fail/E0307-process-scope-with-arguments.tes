@@ -1,0 +1,6 @@
+fn main() -> Unit uses io, process("git status") {
+match run_process("git", ["status"]) {
+.Ok(status) => print("\(status)")
+.Error(reason) => print(reason)
+}
+}

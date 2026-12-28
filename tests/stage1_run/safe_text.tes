@@ -35,8 +35,8 @@ print(to_text(outer))
 let stored = "<em>kept</em>"
 let block: Html = "<div>\(trusted_html(stored)) \(stored)</div>"
 print(to_text(block))
-// A literal on the right of `==` is `Html` too.
-print(to_text(badge(true) == "<b>on</b>"))
+// `==` does not make a literal `Html` (draft 0.31): the markup is compared as text.
+print(to_text(to_text(badge(true)) == "<b>on</b>"))
 // `to_text` of `Html` is the markup; put back into `Html` as text, it is escaped.
 let again: Html = to_text(to_text(inner))
 print(to_text(again))

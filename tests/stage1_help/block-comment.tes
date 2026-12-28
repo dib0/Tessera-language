@@ -1,0 +1,5 @@
+// help: comments start with `//` and end at the end of the line; there are no block comments
+fn main() -> Unit uses io {
+/* c */
+print("a")
+}

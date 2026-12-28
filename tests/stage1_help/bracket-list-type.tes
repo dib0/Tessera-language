@@ -1,0 +1,5 @@
+// help: a list type is written `List[Int]`
+fn f(xs: [Int]) -> Int = length(xs)
+fn main() -> Unit uses io {
+print("\(f([1]))")
+}

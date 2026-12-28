@@ -39,7 +39,7 @@ match route {
 }
 
 fn open_database() -> Option[Database] uses db, env {
-let path = environment_variable("APP_DB")
+let path = value_or(environment_variable("APP_DB"), "")
 let db = db_open(if path == "" { ":memory:" } else { trusted_path(path) }) else return .None
 let _ = db_execute(db, "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)", []) else return .None
 .Some(db)

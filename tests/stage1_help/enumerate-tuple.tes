@@ -1,0 +1,7 @@
+// help: Tessera has no tuples: loop with `for i in range(0, length(items))` and read `items[i]`
+fn main() -> Unit uses io {
+let xs = ["a"]
+for (i, x) in enumerate(xs) {
+print("\(i)\(x)")
+}
+}

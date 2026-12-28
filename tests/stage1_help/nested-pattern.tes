@@ -1,0 +1,9 @@
+// help: a pattern goes one level deep: bind the inner value to a name here and `match` on that name inside the arm
+fn main() -> Unit uses io {
+let r: Result[Int, Option[Int]] = .Ok(1)
+match r {
+.Ok(v) => print("\(v)")
+.Error(.None) => print("n")
+.Error(.Some(_)) => print("s")
+}
+}

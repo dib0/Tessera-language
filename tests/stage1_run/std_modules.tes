@@ -9,7 +9,7 @@ let doc = json.parse("{\"name\": \"Ada\", \"age\": 36, \"tags\": [\"x\", \"y\\u0
 match doc {
 .Ok(value) => {
 print(json.encode(value))
-print("\(value_or(json.text_field(value, "name"), "?")) \(value_or(json.int_field(value, "age"), 0)) \(length(json.as_list(value_or(json.field(value, "tags"), .Null))))")
+print("\(value_or(json.text_field(value, "name"), "?")) \(value_or(json.int_field(value, "age"), 0)) \(length(value_or(json.as_list(value_or(json.field(value, "tags"), .Null)), [])))")
 }
 .Error(problem) => print("error: \(problem)")
 }

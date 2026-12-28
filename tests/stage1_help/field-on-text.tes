@@ -1,0 +1,4 @@
+// help: only a record has fields; for anything else call a function, e.g. `length(value)`
+fn main() -> Unit uses io {
+print("a".length)
+}

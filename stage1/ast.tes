@@ -251,7 +251,7 @@ match ty {
 .Function(params, result, effects) => {
 var names: List[Text] = []
 for p in params {
-set names = append(names, type_text(p))
+set names += [type_text(p)]
 }
 let effect_text = if length(effects) == 0 { "" } else { " uses " + join(effects, ", ") }
 "fn(" + join(names, ", ") + ") -> " + type_text(result) + effect_text

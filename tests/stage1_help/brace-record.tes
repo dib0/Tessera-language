@@ -1,0 +1,5 @@
+// help: a record is written `TypeName { field: value }` and a map `["key": value]`; braces alone are a block
+fn main() -> Unit uses io {
+let p = {x: 1, y: 2}
+print("a")
+}

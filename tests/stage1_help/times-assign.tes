@@ -1,0 +1,6 @@
+// help: only `+=` and `-=` exist: write the operation out, e.g. `set x = x * 2`
+fn main() -> Unit uses io {
+var x = 1
+set x *= 2
+print("\(x)")
+}
