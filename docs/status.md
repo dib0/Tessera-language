@@ -253,3 +253,16 @@ Measured on Linux x86-64, rustc 1.99.1, Chrome (headless), on 2026-12-04.
 | Rules | `create_element` refuses tags that run code or load a document; `set_element_attribute` refuses `on...`, `style`, `srcdoc` and addresses with a scheme other than `http`, `https`, `mailto`, `tel`; `on_event` refuses a kind that is not a name: R025. Handlers are registered only by `on_event` and `on_timer`, no longer by an attribute |
 | Where | `runtime/page.rs` (compiled programs), `stage1/interp.tes` (the error with the program's location), `browser/tessera.js` (the host, which refuses silently) |
 | New tests | `tests/stage1_runtime_fail/R025-page-script-element.tes`, `R025-page-event-attribute.tes`, `R025-page-script-address.tes`; 12 checks in `browser/test/test.html` (43 in total, all pass in headless Chrome), among them that a `data-tessera-on-click` attribute set by a program registers nothing and that the host refuses a call that skips the runtime |
+
+## Draft 0.31: review against the principles
+
+Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
+
+| | Result |
+|---|---|
+| Rules | `http.redirect` stays on the site (R010 otherwise), `http.redirect_external`; `http.with_cookie` encodes the value and `http.cookies` decodes it; `http.json` takes a `json.Json`; a file scope follows links (R016); `app request` leaves out headers the server would not send; a literal in the `then` branch of an `if` takes the type of the `else` branch; new `help:` lines for forms from other languages; no fix for `xs.push(item)` or a comma inside parentheses |
+| Where | `std/http.tes`, `runtime/core.rs` (`t_check_path_for`, also in `runtime/tests/core_stub.rs`), `runtime/web.rs` (`tw_request_command`), `stage1/checker.tes`, `stage1/parser.tes`, `stage1/lexer.tes` |
+| New tests | `tests/stage1_help/` (18 programs, each names the help it must get; `foreign_forms_get_a_help_line`), `fix_does_not_turn_a_push_into_a_discarded_value`, `a_link_does_not_lead_out_of_a_scope` (unix), `tests/stage1_run/if_literal_takes_else_type.tes`, `tests/stage1_runtime_fail/R010-http-redirect-to-another-site.tes`, `R010-http-cookie-name.tes`, five tests in `tests/std/http_test.tes`, the `/echo` route of `tests/web/app.tes` |
+| Harness | new suite `security` (six tasks, 33 held-out attack tests); see `harness/README.md` |
+| Not done | the open findings in section 19 of the specification |
+
