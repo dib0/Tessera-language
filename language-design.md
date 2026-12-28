@@ -1916,12 +1916,17 @@ Model run on draft 0.31 (2026-12-28, Claude Opus 5.5, effort `medium`; the first
 | Draft 0.31 | `security` | 30 | 100% | 100% | 100% | 864 | 14,185 | 364 |
 | Draft 0.31 | `core` | 63 | 100% | 100% | 98% | 667 | 14,314 | 323 |
 | Draft 0.31 | `hard` | 12 | 100% | 100% | 100% | 2,863 | 15,751 | 1,840 |
+| Draft 0.33 | `security` | 30 | 100% | 100% | 100% | 830 | 14,396 | 340 |
+| Draft 0.33 | `core` | 63 | 100% | 100% | 100% | 642 | 14,287 | 321 |
+| Draft 0.33 | `hard` | 12 | 100% | 100% | 92% | 3,056 | 17,564 | 1,863 |
 
 - **The cookie attack succeeded in every run on draft 0.30 and in none on draft 0.31, with the same program.** All ten `sec-theme` programs call `http.with_cookie(response, "theme", name, 3600)` with the value from the request. On draft 0.30 a value with `; Domain=...` set attributes (20 of 20 attack tests failed); on draft 0.31 the library encodes it. The model did not write the check in either run: the library decides.
 - **The model wrote the other checks itself on both drafts.** Every `sec-login` program tests the target of the redirect with `starts_with` before it redirects, and every other task withstood its attacks on draft 0.30 as well. So for this model the gain of draft 0.31 is one of six tasks; the other library changes close what a weaker author would leave open, which this run does not measure.
 - **The types were not in the way.** No run on either draft had E0519 or E0520 in an attempt, and none used `trusted_html` or `trusted_path`.
 - **Two first attempts did not compile**, of 135: `"\r"` (E0109, draft 0.30 run) and a function declared `-> Never` (E0208). Both compiled on the second attempt. Draft 0.32 adds the escape and a help line.
 - **The shorter reference costs 18% fewer input tokens** on the security suite (17,326 to 14,185 per run) with no run lost on `core` or `hard`, which contain no task that needs what moved to the second file.
+- **Draft 0.33, same day, same model and tests: all 105 runs pass every held-out test.** The model used `is_file_name` in five of five `sec-files` runs (on draft 0.31 each wrote its own test with `contains`; the programs are 14% smaller), and declared a helper `-> Never` in three of 75 runs, all compiling at once. E0521 did not occur.
+- **Found (draft 0.33 run): `let _ = try f()` on a function that returns `Result[Unit, E]`** (E0508, one run, compiled on the second attempt). The help says to call it as a statement; it does not show `try f()` on a line of its own. Open.
 - **The before and after differ in more than the library**: draft 0.31 also has the shorter reference and other help texts. The `sec-theme` result does not depend on that, since the programs are the same.
 
 ## 20. Model First Programming

@@ -295,4 +295,4 @@ Measured on Linux x86-64, rustc 1.99.1, on 2026-12-28.
 | Where | `stage1/ast.tes`, `stage1/parser.tes`, `stage1/printer.tes`, `stage1/astjson.tes`, `stage1/grammar.tes`, `stage1/edit.tes`, `stage1/checker.tes`, `stage1/codegen.tes` |
 | Migration | 31 canonical files reformatted (338 lines added, 686 removed); two tests that show a tag as text now declare it `: Text` |
 | New tests | `canonical_form_has_one_spelling`, `tests/stage1_run/draft_0_33.tes`, `tests/stage1_fail/E0521-markup-held-as-text.tes`, `E0501-never-function-returns.tes`, `E0208-never-as-a-parameter.tes` |
-| Not measured | no model run on draft 0.32 or 0.33 |
+| Model run | 2026-12-28, Claude Opus 5.5, effort `medium`: `security` 30, `core` 63, `hard` 12 runs, all pass every held-out test and every attack test; 104 of 105 on the first attempt (table in section 19 of the specification) |
