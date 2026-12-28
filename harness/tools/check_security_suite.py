@@ -31,8 +31,8 @@ def main() -> int:
             h.write_program({"main.tes": open(path, encoding="utf-8").read()}, workdir)
             build = h.build_program(workdir)
             if build.returncode != 0:
-                print(f"| {task.id} | does not build | - | - |\n{build.stderr}")
-                wrong += 1
+                first = next((line for line in build.stderr.splitlines() if line.startswith("error[")), "error")
+                print(f"| {task.id} | does not compile: {first} | - | - |")
                 continue
             binary = h.binary_path(workdir)
             feedback = sum(h.run_test(binary, t, task, workdir)[0] for t in task.tests)

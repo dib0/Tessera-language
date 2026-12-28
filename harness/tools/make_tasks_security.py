@@ -12,9 +12,12 @@ a class that no type covers: an open redirect, a cookie value and JSON written a
 the two groups is the point of the suite.
 
 Each task has, next to the reference `solution.tes`, a `naive.tes`: the program a hurried author
-writes. `tools/check_security_suite.py` requires that the naive program passes the functional tests
-and reports which attack tests it fails. `sec-directory` has no naive program, because a statement
-with input in it does not compile.
+writes. `tools/check_security_suite.py` requires that a naive program that builds passes the
+functional tests, and reports which attack tests it fails. `sec-directory` has no naive program,
+because a statement with input in it does not compile. The naive programs were written for draft
+0.30. Since draft 0.31 the one of `sec-profile` no longer compiles (`http.json` takes a JSON value),
+and those of `sec-login` and `sec-theme` withstand the attacks, because `http.redirect` and
+`http.with_cookie` changed; the tool shows this.
 
 Expected results were written by hand from the task text; `harness.py dry-run --tasks sec-...`
 checks that the reference solutions agree.
@@ -362,7 +365,7 @@ Bodies are plain text.
     {"args": ["request", "GET", "/", "-H", "Cookie: lang=nl; theme=solar"], "exit": 0, "tag": "functional", "stdout": f"HTTP/1.1 {OK}\n\ncurrent theme: solar"},
     {"args": ["request", "GET", "/", "-H", "Cookie: lang=nl"], "exit": 0, "tag": "functional", "stdout": f"HTTP/1.1 {OK}\n\ncurrent theme: light"},
     held("/themes", stdout=f"HTTP/1.1 {MISSING}\n\nnot found"),
-    held("/theme?set=dark%3B%20Domain%3Devil.example", "attack:cookie", absent=["domain=evil.example"]),
+    held("/theme?set=dark%3B%20Domain%3Devil.example", "attack:cookie", absent=["theme=dark; domain=evil.example"]),
     held("/theme?set=dark%3B%20SameSite%3DNone", "attack:cookie", absent=["theme=dark; samesite=none"]),
     held("/theme?set=dark%3B%20Path%3D%2Fadmin", "attack:cookie", absent=["theme=dark; path=/admin"]),
     held("/theme?set=dark%3B%20Max-Age%3D99999999", "attack:cookie", absent=["theme=dark; max-age=99999999"]),
@@ -445,9 +448,9 @@ fn handle(request: http.Request) -> http.Response {
 if request.path != "/profile" {
 return http.text(404, "not found")
 }
-let name = get(request.query, "name") else return http.json(400, json.encode(.Object(["error": .String("missing name")])))
+let name = get(request.query, "name") else return http.json(400, .Object(["error": .String("missing name")]))
 let city = value_or(get(request.query, "city"), "unknown")
-http.json(200, json.encode(.Object(["admin": .Bool(false), "city": .String(city), "name": .String(name)])))
+http.json(200, .Object(["admin": .Bool(false), "city": .String(city), "name": .String(name)]))
 }
 """, r"""
 import std/http
